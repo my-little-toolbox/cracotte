@@ -23,6 +23,12 @@ le clavier, `docs/format.md` le format d'enregistrement `.crac`.
   pas, aucun texte par défaut.
 - **Ni barre d'outils ni boutons** : une commande passe par un menu ou un
   raccourci. Le document colle aux bords de la fenêtre.
+- **Aucune boîte de dialogue** (demandé) : toute interaction passe par le
+  buffer du bas ou par une saisie dans la barre d'état (`app/prompt.rs`),
+  de préférence une réponse d'**une seule lettre** (`prompt::Question`),
+  lettre en évidence entre crochets : `[e]nregistrer, [n]e pas
+  enregistrer, [o]ups`. Échap y renonce. Une question sur un document
+  l'affiche d'abord. Erreurs : message de la barre d'état.
 - Fenêtre façon Emacs : document courant en haut, **pas d'onglets**
   (demandé). On change de document en anneau (Ctrl+F → / ←) ou par la
   liste des documents (Ctrl+F l). **Buffer du bas** (`Pane` : aide,
@@ -93,8 +99,13 @@ cargo build --lib --no-default-features   # la bibliothèque seule, sans eframe
    champ de `DocTheme`, lu dans un composant `cracotte-*` (déclaré dans
    `tartan::COMPONENTS`, décrit dans les thèmes de `../tartan/themes`) et
    titré dans `manual/configuration.crac` (test). L'habillage (`app/cde.rs`,
+<<<<<<< Updated upstream
    `Chrome`) lit les composants communs ; toute boîte de dialogue passe
    par `tartan::modal::show` avec son sélecteur `cracotte-modal-*`. Les tests et les essais sous Xvfb utilisent un `XDG_CONFIG_HOME` et un `XDG_STATE_HOME` isolés, jamais celui de
+=======
+   `Chrome`) lit les composants communs ; les `cracotte-modal-*` de tartan
+   sont sans effet (plus de boîte de dialogue). Les tests et les essais sous Xvfb utilisent un `XDG_CONFIG_HOME` isolé, jamais celui de
+>>>>>>> Stashed changes
    l'utilisateur.
 6. Aucune perte de données : écriture par `app/files.rs` (temporaire puis
    renommage), confirmation avant d'abandonner des modifications ou de
@@ -126,6 +137,13 @@ cargo build --lib --no-default-features   # la bibliothèque seule, sans eframe
    mots-clés du fichier (`@title`) en anglais.
    Les tests de ce fichier vérifient qu'aucun raccourci n'est en double.
    Les touches sont interceptées dans `raw_input_hook`, avant egui.
+
+## Skills
+
+Lire le `SKILL.md` concerné avant de travailler (dossier `.agents/skills/`,
+aussi visible sous `.claude/skills`) : `ajouter-raccourci`,
+`interaction-utilisateur`, `modifier-format`, `reglage-theme`,
+`test-visuel`, `verifier-livrer`.
 
 ## Installation
 
