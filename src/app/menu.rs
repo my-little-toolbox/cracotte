@@ -82,6 +82,7 @@ pub fn show(ui: &mut Ui, app: &CracotteApp, commands: &mut Vec<Command>) {
             menu(ui, "Case à cocher", |ui| {
                 entries(ui, Menu::Checkbox, commands)
             });
+            menu(ui, "Tâche", |ui| entries(ui, Menu::Task, commands));
             menu(ui, "Paragraphe", |ui| {
                 entries(ui, Menu::Paragraph, commands)
             });

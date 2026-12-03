@@ -1,7 +1,9 @@
 //! Opérations de l'éditeur sur le document, sans affichage. Les positions
 //! sont en caractères (comme les curseurs d'egui), pas en octets.
 
-use crate::document::{BlockId, Document, Kind, Link, MAX_DEPTH, MAX_LEVEL};
+use crate::document::{
+    BlockId, Document, Kind, Link, MAX_DEPTH, MAX_LEVEL, Priority, Task, TodoState,
+};
 use crate::inline;
 
 /// Où placer le curseur après une opération.
@@ -22,8 +24,19 @@ pub enum Op {
     HeadingLevel(i32),
     /// Case plus imbriquée (`+1`) ou moins (`-1`).
     Nest(i32),
-    /// Cocher ou décocher.
+    /// Cocher ou décocher une case, avec les cases qui en dépendent ; les
+    /// cases dont elle dépend sont cochées si toutes leurs cases le sont.
     Toggle,
+    /// Titre : sans état → À FAIRE → FAIT → sans état.
+    CycleTodo,
+    /// Titre : poser ou retirer un état.
+    SetTodo(Option<TodoState>),
+    /// Titre : poser ou retirer une priorité.
+    SetPriority(Option<Priority>),
+    /// Titre : priorité plus haute (`-1`) ou plus basse (`+1`).
+    ShiftPriority(i32),
+    /// Titre : avancement en pourcentage ou en fraction.
+    TogglePercent,
     /// Déplacer le bloc d'un cran vers le haut (`-1`) ou le bas (`+1`).
     Move(i32),
     /// Nouveau bloc vide après le bloc courant.
@@ -58,50 +71,161 @@ pub fn apply(doc: &mut Document, index: usize, at: usize, op: Op) -> Option<Care
         block: block.id,
         at,
     };
-    let before = block.kind;
+    let before = (block.kind, block.task);
+    let heading = matches!(block.kind, Kind::Heading(_));
     match op {
         Op::SetKind(kind) => {
-            block.kind = match (before, kind) {
+            block.kind = match (before.0, kind) {
                 // Garder l'état et l'imbrication d'une case déjà case.
-                (Kind::Item { .. }, Kind::Item { .. }) => before,
+                (Kind::Item { .. }, Kind::Item { .. }) => before.0,
                 _ => kind,
             };
+            // État et priorité n'existent que sur un titre.
+            if !matches!(block.kind, Kind::Heading(_)) {
+                block.task = Task::default();
+            }
             if block.kind != Kind::Paragraph {
                 block.text = block.text.replace('\n', " ");
             }
         }
         Op::HeadingLevel(delta) => {
-            if let Kind::Heading(level) = before {
+            if let Kind::Heading(level) = before.0 {
                 block.kind = Kind::Heading(shift(level, delta, 1, MAX_LEVEL));
             }
         }
         Op::Nest(delta) => {
-            if let Kind::Item { checked, depth } = before {
+            if let Kind::Item { checked, depth } = before.0 {
                 block.kind = Kind::Item {
                     checked,
                     depth: shift(depth, delta, 0, MAX_DEPTH),
                 };
             }
         }
-        Op::Toggle => {
-            if let Kind::Item { checked, depth } = before {
-                block.kind = Kind::Item {
-                    checked: !checked,
-                    depth,
-                };
-            }
+        Op::Toggle => return toggle_item(doc, index).then_some(here),
+        Op::CycleTodo if heading => block.task.state = TodoState::cycle(block.task.state),
+        Op::SetTodo(state) if heading => block.task.state = state,
+        Op::SetPriority(priority) if heading => block.task.priority = priority,
+        Op::ShiftPriority(delta) if heading => {
+            block.task.priority = Priority::shift(block.task.priority, delta);
         }
+        Op::TogglePercent if heading => block.task.percent = !block.task.percent,
+        Op::CycleTodo
+        | Op::SetTodo(_)
+        | Op::SetPriority(_)
+        | Op::ShiftPriority(_)
+        | Op::TogglePercent => return None,
         Op::Move(delta) => {
             let target = index as i64 + i64::from(delta);
             if target < 0 || target as usize >= doc.blocks.len() {
                 return None;
             }
             doc.blocks.swap(index, target as usize);
+            refresh(doc, index);
+            refresh(doc, target as usize);
             return Some(here);
         }
-        Op::Insert(new) => return Some(insert(doc, index, new)),
+        Op::Insert(new) => {
+            let caret = insert(doc, index, new);
+            refresh(doc, index + 1);
+            return Some(caret);
+        }
     }
-    (doc.blocks[index].kind != before).then_some(here)
+    let block = &doc.blocks[index];
+    let changed = (block.kind, block.task) != before;
+    if changed {
+        match op {
+            Op::CycleTodo | Op::SetTodo(_) => update_task_states(doc, index),
+            // Structure changée : listes et sections autour.
+            Op::SetKind(_) | Op::HeadingLevel(_) | Op::Nest(_) => refresh(doc, index),
+            _ => {}
+        }
+    }
+    changed.then_some(here)
+}
+
+/// Après un changement de structure autour du bloc `index` (case ajoutée,
+/// retirée, déplacée, imbriquée ; titre ajouté ou changé de niveau) : les
+/// cases et les titres tâches au-dessus du bloc et de ses voisins suivent
+/// ce qu'ils contiennent désormais, de niveau en niveau jusqu'en haut.
+pub fn refresh(doc: &mut Document, index: usize) {
+    for i in index.saturating_sub(1)..=index + 1 {
+        if i < doc.blocks.len() {
+            update_item_parents(doc, i);
+            update_task_states(doc, i);
+        }
+    }
+}
+
+/// Chaque case au-dessus de la case `index` est cochée si toutes les
+/// siennes le sont, décochée sinon, de proche en proche.
+fn update_item_parents(doc: &mut Document, index: usize) {
+    let mut child = index;
+    while let Some(parent) = doc.item_parent(child) {
+        let all = doc
+            .item_children(parent)
+            .iter()
+            .all(|&c| matches!(doc.blocks[c].kind, Kind::Item { checked: true, .. }));
+        if let Kind::Item { checked, .. } = &mut doc.blocks[parent].kind {
+            *checked = all;
+        }
+        child = parent;
+    }
+}
+
+/// Titre dont la section contient directement le bloc `index` (le plus
+/// proche au-dessus, de niveau inférieur s'il est lui-même un titre).
+fn parent_heading(doc: &Document, index: usize) -> Option<usize> {
+    let below = match doc.blocks.get(index)?.kind {
+        Kind::Heading(level) => level,
+        _ => MAX_LEVEL + 1,
+    };
+    (0..index)
+        .rev()
+        .find(|&i| matches!(doc.blocks[i].kind, Kind::Heading(level) if level < below))
+}
+
+/// Après un changement d'avancement au bloc `index` : chaque titre tâche
+/// au-dessus passe à FAIT quand tout ce qu'il compte est fait, et repasse à
+/// À FAIRE sinon (de proche en proche : un titre devenu FAIT compte dans
+/// l'avancement de celui qui le contient). Les titres sans état, ou sans
+/// rien à compter, ne changent pas.
+pub fn update_task_states(doc: &mut Document, index: usize) {
+    let mut child = index;
+    while let Some(heading) = parent_heading(doc, child) {
+        if doc.blocks[heading].task.state.is_some()
+            && let Some(section) = doc.section(heading)
+        {
+            let progress = doc.progress(section);
+            if progress.total > 0 {
+                doc.blocks[heading].task.state = Some(if progress.is_complete() {
+                    TodoState::Done
+                } else {
+                    TodoState::Todo
+                });
+            }
+        }
+        child = heading;
+    }
+}
+
+/// Coche ou décoche la case `index` et les cases qui en dépendent ; chaque
+/// case dont elle dépend est ensuite cochée si toutes les siennes le sont,
+/// décochée sinon (comme les listes à cocher d'Org). Faux si `index` n'est
+/// pas une case.
+pub fn toggle_item(doc: &mut Document, index: usize) -> bool {
+    let Some(Kind::Item { checked, depth }) = doc.blocks.get(index).map(|b| b.kind) else {
+        return false;
+    };
+    let value = !checked;
+    for (offset, block) in doc.blocks[index..].iter_mut().enumerate() {
+        match &mut block.kind {
+            Kind::Item { checked, depth: d } if offset == 0 || *d > depth => *checked = value,
+            _ => break,
+        }
+    }
+    update_item_parents(doc, index);
+    update_task_states(doc, index);
+    true
 }
 
 fn insert(doc: &mut Document, index: usize, new: NewBlock) -> Caret {
@@ -142,10 +266,12 @@ pub fn split(doc: &mut Document, index: usize, at: usize) -> Option<Caret> {
         && block.text.is_empty()
     {
         block.kind = Kind::Paragraph;
-        return Some(Caret {
+        let caret = Caret {
             block: block.id,
             at: 0,
-        });
+        };
+        refresh(doc, index);
+        return Some(caret);
     }
     let byte = byte_at(&block.text, at);
     let rest = block.text.split_off(byte);
@@ -176,6 +302,7 @@ pub fn split(doc: &mut Document, index: usize, at: usize) -> Option<Caret> {
         at: 0,
     };
     doc.blocks.insert(index + 1, new);
+    refresh(doc, index + 1);
     Some(caret)
 }
 
@@ -185,17 +312,22 @@ pub fn join_previous(doc: &mut Document, index: usize) -> Option<Caret> {
     let block = doc.blocks.get_mut(index)?;
     if block.kind != Kind::Paragraph {
         block.kind = Kind::Paragraph;
-        return Some(Caret {
+        block.task = Task::default();
+        let caret = Caret {
             block: block.id,
             at: 0,
-        });
+        };
+        refresh(doc, index);
+        return Some(caret);
     }
     let previous = index.checked_sub(1)?;
     if !doc.blocks[previous].kind.is_text() {
         return None;
     }
     let removed = doc.blocks.remove(index);
-    Some(append(&mut doc.blocks[previous], removed))
+    let caret = append(&mut doc.blocks[previous], removed);
+    refresh(doc, previous);
+    Some(caret)
 }
 
 /// Suppr en fin de bloc : le bloc de texte suivant rejoint celui-ci.
@@ -205,7 +337,9 @@ pub fn join_next(doc: &mut Document, index: usize) -> Option<Caret> {
         return None;
     }
     let removed = doc.blocks.remove(next);
-    Some(append(&mut doc.blocks[index], removed))
+    let caret = append(&mut doc.blocks[index], removed);
+    refresh(doc, index);
+    Some(caret)
 }
 
 /// Ajoute le texte et les liens de `removed` à la fin de `target` ; le
@@ -440,6 +574,140 @@ mod tests {
         assert!(!remove_link(&mut doc, 0, 15));
         assert_eq!(doc.blocks[0].links.len(), 1);
         assert_eq!(set_link(&mut doc, 0, (0, 0), "x", "  "), None);
+    }
+
+    #[test]
+    fn toggling_an_item_checks_its_children_and_updates_its_parents() {
+        let mut doc = parse("- [ ] a\n  - [ ] b\n    - [ ] c\n  - [x] d\n- [ ] e\n");
+        let checked = |doc: &Document| {
+            doc.blocks
+                .iter()
+                .map(|b| matches!(b.kind, Kind::Item { checked: true, .. }))
+                .collect::<Vec<_>>()
+        };
+        // c coché : b n'a plus que des cases cochées, puis a.
+        apply(&mut doc, 2, 0, Op::Toggle).unwrap();
+        assert_eq!(checked(&doc), [true, true, true, true, false]);
+        // b décoché : c aussi, et a.
+        apply(&mut doc, 1, 0, Op::Toggle).unwrap();
+        assert_eq!(checked(&doc), [false, false, false, true, false]);
+        // a coché : tout ce qui en dépend.
+        apply(&mut doc, 0, 0, Op::Toggle).unwrap();
+        assert_eq!(checked(&doc), [true, true, true, true, false]);
+        assert_eq!(apply(&mut doc, 0, 0, Op::CycleTodo), None);
+    }
+
+    #[test]
+    fn a_task_is_done_when_everything_it_counts_is_done() {
+        let mut doc = parse(
+            "* TODO Projet\n** TODO Étape\n- [x] a\n- [ ] b\n** Notes\n*** DONE Lire\n* TODO Autre\n",
+        );
+        let states = |doc: &Document| {
+            doc.blocks
+                .iter()
+                .filter(|b| matches!(b.kind, Kind::Heading(_)))
+                .map(|b| b.task.state)
+                .collect::<Vec<_>>()
+        };
+        let (todo, done) = (Some(TodoState::Todo), Some(TodoState::Done));
+        // b cochée : Étape est faite, donc Projet (Lire l'est déjà) ; Notes
+        // n'a pas d'état ; Autre n'est pas concerné.
+        apply(&mut doc, 3, 0, Op::Toggle).unwrap();
+        assert_eq!(states(&doc), [done, done, None, done, todo]);
+        // b décochée : tout repasse à faire, sauf Lire.
+        apply(&mut doc, 3, 0, Op::Toggle).unwrap();
+        assert_eq!(states(&doc), [todo, todo, None, done, todo]);
+        // Lire remis à faire à la main : rien à cocher dessous, il garde son
+        // état ; Projet reste à faire.
+        apply(&mut doc, 5, 0, Op::SetTodo(todo)).unwrap();
+        assert_eq!(states(&doc), [todo, todo, None, todo, todo]);
+        // Étape faite à la main (b pas cochée) : elle le reste ; Lire faite :
+        // Projet passe à FAIT.
+        apply(&mut doc, 1, 0, Op::SetTodo(done)).unwrap();
+        apply(&mut doc, 5, 0, Op::SetTodo(done)).unwrap();
+        assert_eq!(states(&doc), [done, done, None, done, todo]);
+    }
+
+    #[test]
+    fn structural_changes_reach_every_level_above() {
+        let checked = |doc: &Document, i: usize| {
+            matches!(doc.blocks[i].kind, Kind::Item { checked: true, .. })
+        };
+        let state = |doc: &Document, i: usize| doc.blocks[i].task.state;
+        let (todo, done) = (Some(TodoState::Todo), Some(TodoState::Done));
+        // Tout est fait, sur trois niveaux.
+        let mut doc = parse("* DONE Projet\n** DONE Étape\n- [x] a\n  - [x] a1\n* TODO Autre\n");
+        // Nouvelle case vide sous a1 : a, Étape et Projet repassent à faire.
+        apply(&mut doc, 3, 0, Op::Insert(NewBlock::Item)).unwrap();
+        assert!(!checked(&doc, 2));
+        assert_eq!((state(&doc, 0), state(&doc, 1)), (todo, todo));
+        assert_eq!(state(&doc, 5), todo);
+        // Retirée (redevenue texte) : tout redevient fait.
+        join_previous(&mut doc, 4).unwrap();
+        assert!(checked(&doc, 2));
+        assert_eq!((state(&doc, 0), state(&doc, 1)), (done, done));
+        // Une case non cochée imbriquée sous a : a se décoche, et au-dessus.
+        let mut doc = parse("* DONE P\n- [x] a\n- [ ] b\n");
+        // (état lu du fichier, incohérent : b n'est pas cochée)
+        apply(&mut doc, 2, 0, Op::Nest(1)).unwrap();
+        assert!(!checked(&doc, 1));
+        assert_eq!(state(&doc, 0), todo);
+        // Cochée : a aussi, donc P est fait.
+        apply(&mut doc, 2, 0, Op::Toggle).unwrap();
+        assert!(checked(&doc, 1));
+        assert_eq!(state(&doc, 0), done);
+        // Désimbriquée : a, sans case dessous, garde son état ; P reste fait.
+        apply(&mut doc, 2, 0, Op::Nest(-1)).unwrap();
+        assert_eq!(state(&doc, 0), done);
+        // Entrée sur une case : la nouvelle case vide défait le titre.
+        split(&mut doc, 2, 1).unwrap();
+        assert_eq!(state(&doc, 0), todo);
+    }
+
+    #[test]
+    fn a_moved_item_updates_the_sections_it_leaves_and_joins() {
+        let mut doc = parse("* TODO A\n- [x] a\n- [ ] b\n* TODO B\n- [x] c\n");
+        let states = |doc: &Document| (doc.blocks[0].task.state, doc.blocks[2].task.state);
+        let (todo, done) = (Some(TodoState::Todo), Some(TodoState::Done));
+        // b descend sous B : A n'a plus que a (fait), B attend b.
+        apply(&mut doc, 2, 0, Op::Move(1)).unwrap();
+        assert_eq!(doc.blocks[2].text, "B");
+        assert_eq!(states(&doc), (done, todo));
+        // b remonte : retour à l'état de départ, B est fait.
+        apply(&mut doc, 3, 0, Op::Move(-1)).unwrap();
+        assert_eq!(doc.blocks[3].text, "B");
+        assert_eq!(
+            (doc.blocks[0].task.state, doc.blocks[3].task.state),
+            (todo, done)
+        );
+    }
+
+    #[test]
+    fn states_and_priorities_live_on_headings_only() {
+        let mut doc = parse("* A\ntexte\n");
+        apply(&mut doc, 0, 0, Op::CycleTodo).unwrap();
+        assert_eq!(doc.blocks[0].task.state, Some(TodoState::Todo));
+        apply(&mut doc, 0, 0, Op::CycleTodo).unwrap();
+        assert_eq!(doc.blocks[0].task.state, Some(TodoState::Done));
+        apply(&mut doc, 0, 0, Op::ShiftPriority(-1)).unwrap();
+        apply(&mut doc, 0, 0, Op::ShiftPriority(-1)).unwrap();
+        assert_eq!(doc.blocks[0].task.priority, Some(Priority::B));
+        apply(&mut doc, 0, 0, Op::TogglePercent).unwrap();
+        assert_eq!(crate::serialize(&doc), "* DONE [#B] A [%]\ntexte\n");
+        assert_eq!(
+            apply(&mut doc, 0, 0, Op::SetPriority(Some(Priority::B))),
+            None
+        );
+        assert_eq!(
+            apply(&mut doc, 1, 0, Op::SetTodo(Some(TodoState::Todo))),
+            None
+        );
+        // Redevenu texte, le titre perd son état.
+        apply(&mut doc, 0, 0, Op::SetKind(Kind::Paragraph)).unwrap();
+        assert_eq!(doc.blocks[0].task, Task::default());
+        let mut doc = parse("* TODO A\n");
+        join_previous(&mut doc, 0).unwrap();
+        assert_eq!(doc.blocks[0].task, Task::default());
     }
 
     #[test]

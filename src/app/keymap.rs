@@ -1,6 +1,6 @@
 //! Raccourcis composés, à la manière d'Emacs : Ctrl+<préfixe> puis une
 //! touche. Le préfixe est mnémonique (f : fichier, t : titre, k : case,
-//! « checK », h : aide…). Ctrl+C, Ctrl+V, Ctrl+X restent copier, coller,
+//! « checK », e : état d'une tâche, h : aide…). Ctrl+C, Ctrl+V, Ctrl+X restent copier, coller,
 //! couper. Échap annule un préfixe en attente ; `h` après n'importe quel
 //! préfixe ouvre sa page du manuel (`manual/*.crac`) dans le buffer du bas.
 //!
@@ -13,7 +13,7 @@
 //! jamais le texte (et Ctrl+K, Ctrl+H, qui effacent du texte dans egui, ne
 //! lui parviennent pas).
 
-use cracotte::document::Kind;
+use cracotte::document::{Kind, Priority, TodoState};
 use cracotte::ops::{NewBlock, Op};
 use eframe::egui::{Event, Key, Modifiers};
 
@@ -26,6 +26,7 @@ pub enum Menu {
     Insert,
     Title,
     Checkbox,
+    Task,
     Paragraph,
     Block,
     Link,
@@ -35,10 +36,11 @@ pub enum Menu {
 
 /// Préfixes : lettre après Ctrl, domaine, et page du manuel qui le décrit
 /// (`manual/<page>.crac`).
-pub const PREFIXES: [(char, &str, &str); 8] = [
+pub const PREFIXES: [(char, &str, &str); 9] = [
     ('f', "Fichier", "fichier"),
     ('t', "Titre", "titre"),
     ('k', "Case à cocher", "case"),
+    ('e', "Tâche", "tache"),
     ('p', "Paragraphe", "paragraphe"),
     ('b', "Bloc", "bloc"),
     ('n', "Lien", "liens"),
@@ -190,6 +192,69 @@ pub const BINDINGS: &[Binding] = &[
     ),
     bind(('k', '+'), "Imbriquer", Menu::Checkbox, op(Op::Nest(1))),
     bind(('k', '-'), "Désimbriquer", Menu::Checkbox, op(Op::Nest(-1))),
+    // Tâche : état, priorité et avancement d'un titre
+    bind(('e', 'e'), "Changer d'état", Menu::Task, op(Op::CycleTodo)),
+    bind(
+        ('e', 't'),
+        "À faire",
+        Menu::Task,
+        op(Op::SetTodo(Some(TodoState::Todo))),
+    ),
+    bind(
+        ('e', 'f'),
+        "Fait",
+        Menu::Task,
+        op(Op::SetTodo(Some(TodoState::Done))),
+    ),
+    bind(('e', 's'), "Sans état", Menu::Task, op(Op::SetTodo(None))),
+    bind(
+        ('e', 'a'),
+        "Priorité A",
+        Menu::Task,
+        op(Op::SetPriority(Some(Priority::A))),
+    ),
+    bind(
+        ('e', 'b'),
+        "Priorité B",
+        Menu::Task,
+        op(Op::SetPriority(Some(Priority::B))),
+    ),
+    bind(
+        ('e', 'c'),
+        "Priorité C",
+        Menu::Task,
+        op(Op::SetPriority(Some(Priority::C))),
+    ),
+    bind(
+        ('e', '+'),
+        "Monter la priorité",
+        Menu::Task,
+        op(Op::ShiftPriority(-1)),
+    ),
+    bind(
+        ('e', '-'),
+        "Baisser la priorité",
+        Menu::Task,
+        op(Op::ShiftPriority(1)),
+    ),
+    bind(
+        ('e', 'p'),
+        "Sans priorité",
+        Menu::Task,
+        op(Op::SetPriority(None)),
+    ),
+    bind(
+        ('e', '%'),
+        "Avancement en pourcentage / fraction",
+        Menu::Task,
+        op(Op::TogglePercent),
+    ),
+    bind(
+        ('e', 'm'),
+        "Montrer les tâches à faire",
+        Menu::Task,
+        Command::ShowOpenTasks,
+    ),
     // Paragraphe
     bind(
         ('p', 't'),
@@ -548,6 +613,22 @@ mod tests {
             Outcome::Unknown(_)
         ));
         assert_eq!(chords.pending(), None);
+    }
+
+    #[test]
+    fn ctrl_e_then_percent_switches_the_progress_display() {
+        let mut chords = Chords::default();
+        // AZERTY : « % » est Maj+ù.
+        let mut events = vec![
+            key(Key::E, Modifiers::COMMAND),
+            key(Key::Quote, Modifiers::SHIFT),
+            text("%"),
+        ];
+        assert_eq!(
+            chords.filter(&mut events, true)[1],
+            Outcome::Run(Command::Block(Op::TogglePercent))
+        );
+        assert!(events.is_empty());
     }
 
     #[test]

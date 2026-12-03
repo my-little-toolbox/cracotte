@@ -15,11 +15,13 @@ pub fn parse(source: &str) -> Document {
         let mut continues = false;
         match syntax::classify(line) {
             Line::Blank => {}
-            Line::Heading { level, text } => {
-                doc.push(
+            Line::Heading { level, task, text } => {
+                let mut block = doc.new_block(
                     Kind::Heading(level.min(crate::document::MAX_LEVEL)),
                     text.to_owned(),
                 );
+                block.task = task;
+                doc.blocks.push(block);
             }
             Line::Item {
                 depth,
@@ -96,9 +98,7 @@ pub fn serialize(doc: &Document) -> String {
                 }
             }
             Kind::Heading(level) => {
-                out.push_str(&"*".repeat(level));
-                out.push(' ');
-                out.push_str(&single_line(block));
+                out.push_str(&heading(level, block));
                 out.push('\n');
             }
             Kind::Item { checked, depth } => {
@@ -116,6 +116,31 @@ pub fn serialize(doc: &Document) -> String {
         previous = Some(block.kind);
     }
     out
+}
+
+/// `** TODO [#A] texte [%]`.
+fn heading(level: usize, block: &Block) -> String {
+    let task = block.task;
+    let mut parts = vec!["*".repeat(level)];
+    parts.extend(task.state.map(|s| s.keyword().to_owned()));
+    parts.extend(task.priority.map(|p| format!("[#{}]", p.letter())));
+    let mut text = single_line(block);
+    // Un texte qui commence par un mot-clé d'état ne doit pas se relire
+    // comme un état.
+    if parts.len() == 1 && syntax::keyword(&text).is_some() {
+        text.insert(0, '\\');
+    }
+    if !text.is_empty() {
+        parts.push(text);
+    }
+    if task.percent {
+        parts.push(syntax::PERCENT_COOKIE.to_owned());
+    }
+    // `* ` même sans texte : une étoile seule ne se relirait pas en titre.
+    if parts.len() == 1 {
+        parts.push(String::new());
+    }
+    parts.join(" ")
 }
 
 /// Texte d'un titre ou d'une case, liens compris, sur une ligne.
@@ -144,6 +169,7 @@ fn escape(line: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::document::{Priority, Task, TodoState};
 
     fn kinds(doc: &Document) -> Vec<(Kind, &str)> {
         doc.blocks
@@ -221,14 +247,37 @@ mod tests {
                 "",
             ),
             (Kind::Heading(1), ""),
+            (Kind::Heading(3), "TODO n'est pas un état"),
+            (Kind::Heading(2), "[#A] n'est pas une priorité [%]"),
+            (Kind::Heading(1), "Tâche"),
+            (Kind::Heading(1), "DONE"),
+            (Kind::Heading(4), ""),
             (Kind::Directive, "api https://exemple.fr"),
         ] {
             doc.push(kind, text.to_owned());
         }
+        let n = doc.blocks.len();
+        doc.blocks[n - 4].task = Task {
+            state: Some(TodoState::Todo),
+            priority: Some(Priority::A),
+            percent: true,
+        };
+        doc.blocks[n - 3].task.priority = Some(Priority::B);
+        doc.blocks[n - 2].task = Task {
+            state: Some(TodoState::Done),
+            priority: None,
+            percent: true,
+        };
         let text = serialize(&doc);
+        assert!(text.contains("* TODO [#A] Tâche [%]\n"), "{text}");
+        assert!(text.contains("* [#B] DONE\n"), "{text}");
+        assert!(text.contains("**** DONE [%]\n"), "{text}");
+        assert!(text.contains("*** \\TODO n'est"), "{text}");
         let back = parse(&text);
         assert_eq!(back.title, doc.title);
         assert_eq!(kinds(&back), kinds(&doc), "{text}");
+        let tasks = |d: &Document| d.blocks.iter().map(|b| b.task).collect::<Vec<_>>();
+        assert_eq!(tasks(&back), tasks(&doc), "{text}");
         assert_eq!(serialize(&back), text);
     }
 

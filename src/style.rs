@@ -7,7 +7,7 @@ use egui::{
     pos2,
 };
 
-use crate::document::{Kind, Link, Progress};
+use crate::document::{Kind, Link, Progress, Task, TodoState};
 use crate::theme::DocTheme;
 
 /// Taille du texte courant ; les titres en sont proportionnels.
@@ -51,9 +51,20 @@ pub fn format(kind: Kind, theme: &DocTheme) -> TextFormat {
     format
 }
 
-/// Mise en page d'un bloc ; les liens sont soulignés, couleur `link`.
-pub fn job(text: &str, kind: Kind, links: &[Link], theme: &DocTheme, wrap_width: f32) -> LayoutJob {
-    let plain = format(kind, theme);
+/// Mise en page d'un bloc ; les liens sont soulignés, couleur `link`. Un
+/// titre FAIT est éteint, comme une case cochée.
+pub fn job(
+    text: &str,
+    kind: Kind,
+    task: Task,
+    links: &[Link],
+    theme: &DocTheme,
+    wrap_width: f32,
+) -> LayoutJob {
+    let mut plain = format(kind, theme);
+    if task.state == Some(TodoState::Done) {
+        plain.color = theme.done_text;
+    }
     let mut linked = plain.clone();
     linked.color = theme.link;
     linked.underline = Stroke::new(1.0, theme.link);
@@ -143,7 +154,15 @@ pub fn fold_arrow(painter: &Painter, rect: Rect, folded: bool, color: Color32) {
     painter.add(Shape::convex_polygon(points, color, Stroke::NONE));
 }
 
-pub fn checkbox(painter: &Painter, rect: Rect, checked: bool, hovered: bool, theme: &DocTheme) {
+/// Case ; `partial` : pas cochée, mais une case qui en dépend l'est (un
+/// trait, comme `[-]` dans Org).
+pub fn checkbox(
+    painter: &Painter,
+    rect: Rect,
+    (checked, partial): (bool, bool),
+    hovered: bool,
+    theme: &DocTheme,
+) {
     let r = rect.shrink(rect.width() * 0.12);
     painter.rect_stroke(
         r,
@@ -158,11 +177,51 @@ pub fn checkbox(painter: &Painter, rect: Rect, checked: bool, hovered: bool, the
         let b = pos2(m.left() + m.width() * 0.4, m.bottom());
         painter.line_segment([a, b], stroke);
         painter.line_segment([b, m.right_top()], stroke);
+    } else if partial {
+        let m = r.shrink(r.width() * 0.25);
+        painter.line_segment(
+            [pos2(m.left(), m.center().y), pos2(m.right(), m.center().y)],
+            Stroke::new(2.0, theme.todo),
+        );
     }
 }
 
-/// `[2/5]` après un titre dont la section contient des cases.
-pub fn progress_job(progress: Progress, kind: Kind, theme: &DocTheme) -> Option<LayoutJob> {
+/// « À FAIRE [#A] » devant un titre : état et priorité, s'il en a.
+pub fn task_job(task: Task, kind: Kind, theme: &DocTheme) -> Option<LayoutJob> {
+    if task.state.is_none() && task.priority.is_none() {
+        return None;
+    }
+    let mut job = LayoutJob::default();
+    if let Some(state) = task.state {
+        let color = match state {
+            TodoState::Todo => theme.todo_keyword,
+            TodoState::Done => theme.done_keyword,
+        };
+        job.append(state.label(), 0.0, TextFormat::simple(font(kind), color));
+    }
+    if let Some(priority) = task.priority {
+        let gap = if task.state.is_some() {
+            TEXT_SIZE * 0.4
+        } else {
+            0.0
+        };
+        job.append(
+            &format!("[#{}]", priority.letter()),
+            gap,
+            TextFormat::simple(font(kind), theme.priority),
+        );
+    }
+    Some(job)
+}
+
+/// `[2/5]` (ou `[40%]`) après un titre dont la section contient des tâches,
+/// ou une case dont dépendent d'autres cases.
+pub fn progress_job(
+    progress: Progress,
+    percent: bool,
+    kind: Kind,
+    theme: &DocTheme,
+) -> Option<LayoutJob> {
     if progress.total == 0 {
         return None;
     }
@@ -173,7 +232,11 @@ pub fn progress_job(progress: Progress, kind: Kind, theme: &DocTheme) -> Option<
     };
     let size = font(kind).size * 0.75;
     Some(LayoutJob::simple_singleline(
-        format!("[{}/{}]", progress.done, progress.total),
+        if percent {
+            format!("[{}%]", progress.percent())
+        } else {
+            format!("[{}/{}]", progress.done, progress.total)
+        },
         FontId::proportional(size),
         color,
     ))

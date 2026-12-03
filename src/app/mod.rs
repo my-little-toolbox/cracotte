@@ -58,6 +58,8 @@ pub enum Command {
     /// Replier ou déplier la section du curseur.
     FoldSection,
     FoldAll(bool),
+    /// Replier tout ce qui ne mène pas à un titre À FAIRE.
+    ShowOpenTasks,
     /// Thème choisi, par son identifiant (enregistré dans les préférences).
     SetTheme(String),
     CycleTheme,
@@ -275,6 +277,10 @@ impl CracotteApp {
                         .map(|b| b.id);
                     buffer.editor.folded.extend(headings);
                 }
+            }
+            Command::ShowOpenTasks => {
+                let buffer = self.buffer_mut();
+                buffer.editor.folded = buffer.doc.folds_for_open_tasks().into_iter().collect();
             }
             Command::SetTheme(id) => self.set_theme(id),
             Command::CycleTheme => {

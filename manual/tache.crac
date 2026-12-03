@@ -1,0 +1,47 @@
+@title Ctrl+E — Tâche
+
+[← Sommaire de l'aide](doc://index)
+
+Tapez Ctrl+E puis l'une de ces touches. Échap annule. E comme « état ».
+
+Un titre peut devenir une tâche, à la manière du mode Org d'Emacs : il porte alors un état, À FAIRE ou FAIT, affiché devant son texte. Un clic sur l'état le fait passer au suivant. Le texte d'un titre FAIT s'éteint.
+
+* Priorités
+Un titre peut aussi porter une priorité, [#A] (la plus haute), [#B] ou [#C], affichée après son état. Monter la priorité d'un titre qui n'en a pas lui donne C ; baisser la priorité C la retire.
+
+* Avancement
+Un titre affiche l'avancement de sa section, par exemple [3/5] : ses cases à cocher, sous-sections comprises, et ses sous-titres qui sont des tâches. Un sous-titre À FAIRE ou FAIT compte pour une tâche, quel que soit son contenu, que son propre avancement détaille : c'est ainsi qu'on découpe une tâche en tâches plus petites. Un sous-titre sans état ne compte pas ; son contenu compte.
+
+L'avancement devient vert quand tout est fait. Un titre À FAIRE passe alors de lui-même à FAIT ; il suffit de décocher une de ses cases, ou de remettre à faire un de ses sous-titres, pour qu'il repasse à À FAIRE. Cela se propage de niveau en niveau, jusqu'au titre le plus haut, et vaut aussi quand on ajoute une case (Entrée, Ctrl+K n), qu'on en retire une, qu'on l'imbrique ou qu'on la déplace. Un titre sans état ne change pas, et l'état choisi à la main pour un titre reste tant qu'on ne touche pas à ce qu'il contient. Il s'affiche en fraction, [3/5], ou en pourcentage, [60%], au choix de chaque titre.
+
+Une case dont dépendent d'autres cases affiche aussi le sien : voir [Ctrl+K — Case à cocher](doc://case).
+
+* Raccourcis
+** Ctrl+E e — Changer d'état
+Fait passer le titre courant de sans état à À FAIRE, puis à FAIT, puis de nouveau sans état.
+** Ctrl+E t — À faire
+Met le titre courant à l'état À FAIRE.
+** Ctrl+E f — Fait
+Met le titre courant à l'état FAIT.
+** Ctrl+E s — Sans état
+Retire l'état du titre courant : ce n'est plus une tâche.
+** Ctrl+E a — Priorité A
+Donne au titre courant la priorité la plus haute.
+** Ctrl+E b — Priorité B
+Donne au titre courant la priorité moyenne.
+** Ctrl+E c — Priorité C
+Donne au titre courant la priorité la plus basse.
+** Ctrl+E + — Monter la priorité
+C devient B, B devient A ; sans priorité, le titre reçoit C.
+** Ctrl+E - — Baisser la priorité
+A devient B, B devient C ; C est retirée.
+** Ctrl+E p — Sans priorité
+Retire la priorité du titre courant.
+** Ctrl+E % — Avancement en pourcentage / fraction
+Affiche l'avancement du titre courant en pourcentage, [60%], ou de nouveau en fraction, [3/5].
+** Ctrl+E m — Montrer les tâches à faire
+Replie tout ce qui ne mène pas à un titre À FAIRE : restent dépliés les titres au-dessus d'une tâche à faire. Ctrl+D d déplie tout de nouveau.
+** Ctrl+E h — Aide
+Affiche cette page.
+
+[← Sommaire de l'aide](doc://index)

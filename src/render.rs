@@ -1,7 +1,9 @@
 //! Rendu d'un document en lecture seule, même apparence que l'éditeur :
 //! c'est la partie qu'une autre application egui (Wasabi) intègre pour un
 //! aperçu. Seuls les titres (repli) et les liens réagissent : un clic sur
-//! un lien renvoie sa cible, que l'appelant ouvre comme il l'entend.
+//! un lien renvoie sa cible, que l'appelant ouvre comme il l'entend. États
+//! (À FAIRE, FAIT), priorités et avancements s'affichent comme dans
+//! l'éditeur.
 
 use std::collections::BTreeSet;
 
@@ -18,12 +20,40 @@ pub struct ViewState {
     pub folded: BTreeSet<BlockId>,
 }
 
-/// Une ligne affichée : bloc, avancement de sa section s'il est un titre,
-/// et s'il est replié.
+/// Une ligne affichée : bloc, avancement (de sa section s'il est un titre,
+/// des cases qui en dépendent s'il est une case), s'il est replié, et pour
+/// une case, si elle est en partie faite.
 pub(crate) struct Visible {
     pub index: usize,
     pub progress: Option<Progress>,
     pub folded: bool,
+    pub partial: bool,
+}
+
+impl Visible {
+    /// `[2/5]` ou `[40%]` après le bloc, mis en page.
+    pub fn progress_galley(
+        &self,
+        ui: &Ui,
+        doc: &Document,
+        theme: &DocTheme,
+    ) -> Option<std::sync::Arc<egui::Galley>> {
+        let block = &doc.blocks[self.index];
+        let job = style::progress_job(self.progress?, block.task.percent, block.kind, theme)?;
+        Some(ui.ctx().fonts_mut(|f| f.layout_job(job)))
+    }
+
+    /// État et priorité devant un titre, mis en page.
+    pub fn task_galley(
+        &self,
+        ui: &Ui,
+        doc: &Document,
+        theme: &DocTheme,
+    ) -> Option<std::sync::Arc<egui::Galley>> {
+        let block = &doc.blocks[self.index];
+        let job = style::task_job(block.task, block.kind, theme)?;
+        Some(ui.ctx().fonts_mut(|f| f.layout_job(job)))
+    }
 }
 
 /// Blocs visibles (sections repliées et directives exclues), dans l'ordre.
@@ -39,10 +69,25 @@ pub(crate) fn visible(doc: &Document, folded: &BTreeSet<BlockId>) -> Vec<Visible
         if let Some(section) = section.filter(|_| is_folded) {
             hidden_until = section.end;
         }
+        let (progress, partial) = match block.kind {
+            Kind::Item { checked, depth } => {
+                // Une case qui en dépend, même plus bas, est cochée.
+                let below = doc.blocks[index + 1..]
+                    .iter()
+                    .map_while(|b| match b.kind {
+                        Kind::Item { checked, depth: d } if d > depth => Some(checked),
+                        _ => None,
+                    })
+                    .any(|c| c);
+                (Some(doc.item_progress(index)), !checked && below)
+            }
+            _ => (section.map(|s| doc.progress(s)), false),
+        };
         out.push(Visible {
             index,
-            progress: section.map(|s| doc.progress(s)),
+            progress,
             folded: is_folded,
+            partial,
         });
     }
     out
@@ -88,19 +133,26 @@ pub fn show(
                 }
                 Kind::Item { checked, .. } => {
                     let (rect, _) = ui.allocate_exact_size(Vec2::splat(size), Sense::hover());
-                    style::checkbox(ui.painter(), rect, checked, false, theme);
+                    style::checkbox(ui.painter(), rect, (checked, line.partial), false, theme);
                 }
                 _ => {}
             }
+            if let Some(galley) = line.task_galley(ui, doc, theme) {
+                ui.add(Label::new(galley));
+            }
             // Mise en page faite ici, à la largeur restante : dans une rangée
             // horizontale, un `Label` ne revient pas à la ligne de lui-même.
-            let progress = line
-                .progress
-                .and_then(|p| style::progress_job(p, block.kind, theme))
-                .map(|job| ui.ctx().fonts_mut(|f| f.layout_job(job)));
+            let progress = line.progress_galley(ui, doc, theme);
             let reserved = progress.as_ref().map_or(0.0, |g| g.size().x + 8.0);
             let width = (ui.available_width() - reserved).max(40.0);
-            let job = style::job(&block.text, block.kind, &block.links, theme, width);
+            let job = style::job(
+                &block.text,
+                block.kind,
+                block.task,
+                &block.links,
+                theme,
+                width,
+            );
             let galley = ui.ctx().fonts_mut(|f| f.layout_job(job));
             let response = ui.add(Label::new(galley.clone()).sense(Sense::click()));
             let hovered = response

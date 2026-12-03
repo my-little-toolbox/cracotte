@@ -2,12 +2,12 @@
 
 [À propos de Cracotte](doc://a-propos)
 
-Cracotte est un traitement de texte à la manière du mode Org d'Emacs : des titres que l'on replie, des paragraphes, des listes à cocher, le tout édité directement dans la page.
+Cracotte est un traitement de texte à la manière du mode Org d'Emacs : des titres que l'on replie, des tâches à faire, des paragraphes, des listes à cocher, le tout édité directement dans la page.
 
 Cette aide s'affiche dans le buffer du bas, en lecture seule. Son curseur se déplace aux flèches comme dans un document ; Entrée ou un clic sur un lien l'ouvre. Pg.préc et Pg.suiv la font défiler d'une page. Échap la ferme.
 
 * Les raccourcis composés
-Toute commande passe par un menu ou par un raccourci composé : Ctrl+lettre (le préfixe), puis une seconde touche. Le préfixe est mnémonique : f pour fichier, t pour titre, k pour case (« checK »)…
+Toute commande passe par un menu ou par un raccourci composé : Ctrl+lettre (le préfixe), puis une seconde touche. Le préfixe est mnémonique : f pour fichier, t pour titre, k pour case (« checK »), e pour l'état d'une tâche…
 
 Le préfixe en attente s'affiche en bas à gauche, dans le buffer de raccourcis. Échap l'annule. Après n'importe quel préfixe, h affiche sa page d'aide.
 
@@ -21,6 +21,8 @@ Nouveau, ouvrir, enregistrer, fermer ; passer d'un document ouvert à l'autre.
 Titres de section, titre du document, niveaux, repli.
 ** [Ctrl+K h — Case à cocher](doc://case)
 Cocher, imbriquer, transformer en case.
+** [Ctrl+E h — Tâche](doc://tache)
+À faire, fait, priorités, avancement des sections.
 ** [Ctrl+P h — Paragraphe](doc://paragraphe)
 Nouveau paragraphe, transformer en texte.
 ** [Ctrl+B h — Bloc](doc://bloc)
