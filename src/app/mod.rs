@@ -9,7 +9,6 @@ mod buffer_list;
 mod buffers;
 mod cde;
 mod conf;
-mod dialogs;
 mod file_browser;
 mod files;
 mod help;
@@ -34,10 +33,9 @@ use cracotte::{Document, style};
 use eframe::egui::{self, CentralPanel, Frame, Panel, ScrollArea, ViewportCommand};
 
 use buffers::{Buffer, BufferId};
-use dialogs::Dialog;
 use file_browser::{Choice, FileBrowser, Purpose};
 use help::HelpPane;
-use prompt::{FileNamePrompt, LinkPrompt, Prompt};
+use prompt::{Answer, FileNamePrompt, LinkPrompt, Prompt, Question};
 
 /// Ce que l'utilisateur demande ; exécuté par `CracotteApp::run`.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -99,16 +97,10 @@ pub enum Command {
     PromptSubmit,
     /// Échap pendant une saisie.
     PromptCancel,
-    CloseDialog,
     /// Page d'accueil : ouvrir le fichier récent n° `index` (à partir de 0).
     OpenRecent(usize),
-}
-
-/// Action qui abandonnerait des modifications : demandée d'abord.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum Pending {
-    Close(BufferId),
-    Quit,
+    /// Lettre tapée en réponse à la question de la barre d'état.
+    Answer(Answer),
 }
 
 pub struct CracotteApp {
@@ -148,7 +140,6 @@ pub struct CracotteApp {
     /// Préférences (`~/.config/cracotte/preferences.conf`).
     settings: preferences::Settings,
     settings_path: Option<PathBuf>,
-    dialog: Option<Dialog>,
     /// Saisie en cours dans la barre d'état (texte et cible d'un lien, nom
     /// du fichier à enregistrer).
     prompt: Option<Prompt>,
@@ -163,6 +154,11 @@ pub struct CracotteApp {
     /// Barre d'état : dernier message.
     message: String,
     allow_close: bool,
+    /// Sortie en cours : documents modifiés qu'on a choisi de ne pas
+    /// enregistrer. `None` : on ne quitte pas.
+    quitting: Option<Vec<BufferId>>,
+    /// Document à fermer une fois enregistré (Ctrl+F f, réponse `e`).
+    closing: Option<BufferId>,
     title: String,
 }
 
@@ -187,13 +183,14 @@ impl CracotteApp {
             restyle: false,
             settings: preferences::Settings::default(),
             settings_path: preferences::default_path(),
-            dialog: None,
             prompt: None,
             start_dir: start_dir(),
             chords: keymap::Chords::default(),
             queued: Vec::new(),
             message: String::new(),
             allow_close: false,
+            quitting: None,
+            closing: None,
             title: String::new(),
         };
         app.load_settings();
@@ -250,21 +247,30 @@ impl CracotteApp {
             Command::SaveAs(path) => {
                 let path = absolute(path);
                 if path.exists() && self.buffer().path.as_ref() != Some(&path) {
-                    self.dialog = Some(Dialog::Overwrite(path));
+                    let buffer = self.buffer().id;
+                    self.prompt = Some(Prompt::Ask(Question::Overwrite { buffer, path }));
+                    self.message.clear();
                 } else {
                     self.save_to(self.active, path);
                 }
             }
             Command::Close => {
-                let id = self.buffer().id;
-                self.guard(Pending::Close(id), self.buffer().is_dirty());
+                let buffer = self.buffer();
+                let id = buffer.id;
+                if buffer.is_dirty() {
+                    let name = buffer.file_name();
+                    self.prompt = Some(Prompt::Ask(Question::Close { buffer: id, name }));
+                    self.message.clear();
+                } else {
+                    self.close_buffer(id);
+                }
             }
             Command::NextBuffer(delta) => {
                 let count = self.buffers.len() as i64;
                 self.switch_to((self.active as i64 + i64::from(delta)).rem_euclid(count) as usize);
             }
             Command::SwitchTo(index) => self.switch_to(index),
-            Command::Quit => self.guard(Pending::Quit, self.any_dirty()),
+            Command::Quit => self.start_quit(),
             Command::Block(op) => {
                 let buffer = self.buffer_mut();
                 if editor::apply(&mut buffer.doc, &mut buffer.editor, op) {
@@ -366,6 +372,8 @@ impl CracotteApp {
                 _ => {}
             },
             Command::ClosePane => {
+                // Enregistrer sous abandonné : on ne quitte ni ne ferme plus.
+                self.give_up();
                 self.pane = None;
                 self.focus_document();
             }
@@ -389,6 +397,7 @@ impl CracotteApp {
             Command::PromptCancel => {
                 let naming = matches!(self.prompt, Some(Prompt::FileName(_)));
                 self.prompt = None;
+                self.give_up();
                 self.message = "Annulé.".to_owned();
                 // Le nom abandonné, on peut choisir un autre dossier.
                 if naming && matches!(self.pane, Some(Pane::Files(_))) {
@@ -397,12 +406,12 @@ impl CracotteApp {
                     self.focus_document();
                 }
             }
-            Command::CloseDialog => self.dialog = None,
             Command::OpenRecent(index) => {
                 if let Some(path) = self.recent.files().get(index).cloned() {
                     self.open(path);
                 }
             }
+            Command::Answer(answer) => self.answer(answer),
         }
     }
 
@@ -626,7 +635,7 @@ impl CracotteApp {
         let prompt = match &mut self.prompt {
             Some(Prompt::Link(prompt)) => prompt,
             Some(Prompt::FileName(_)) => return self.submit_file_name(),
-            None => return,
+            Some(Prompt::Ask(_)) | None => return,
         };
         if !prompt.submit() {
             return;
@@ -770,29 +779,102 @@ impl CracotteApp {
         }
     }
 
-    /// Exécute `pending` tout de suite, ou demande d'abord s'il faut
-    /// abandonner les modifications.
-    fn guard(&mut self, pending: Pending, dirty: bool) {
-        if dirty {
-            self.dialog = Some(Dialog::Discard(pending));
-        } else {
-            self.perform(pending);
+    fn close_buffer(&mut self, id: BufferId) {
+        if let Some(index) = self.buffers.iter().position(|b| b.id == id) {
+            self.buffers.remove(index);
+            if self.buffers.is_empty() {
+                self.add_buffer(None, Document::default());
+            }
+            self.switch_to(self.active.min(self.buffers.len() - 1));
         }
     }
 
-    fn perform(&mut self, pending: Pending) {
-        self.dialog = None;
-        match pending {
-            Pending::Close(id) => {
-                if let Some(index) = self.buffers.iter().position(|b| b.id == id) {
-                    self.buffers.remove(index);
-                    if self.buffers.is_empty() {
-                        self.add_buffer(None, Document::default());
+    /// On renonce à quitter ou à fermer un document.
+    fn give_up(&mut self) {
+        self.quitting = None;
+        self.closing = None;
+    }
+
+    /// Quitter : chaque document modifié est affiché puis proposé à
+    /// l'enregistrement, un à un, dans la barre d'état (`e` enregistrer, `n`
+    /// ne pas enregistrer, `o` oups).
+    fn start_quit(&mut self) {
+        self.quitting = Some(Vec::new());
+        self.continue_quit();
+    }
+
+    /// Question pour le document modifié suivant, ou sortie s'il n'en reste
+    /// pas.
+    fn continue_quit(&mut self) {
+        let Some(skipped) = &self.quitting else {
+            return;
+        };
+        match next_to_ask(&self.buffers, skipped) {
+            Some(index) => {
+                self.pane = None;
+                self.switch_to(index);
+                let buffer = &self.buffers[index];
+                self.prompt = Some(Prompt::Ask(Question::Quit {
+                    buffer: buffer.id,
+                    name: buffer.file_name(),
+                }));
+                self.message.clear();
+            }
+            None => {
+                self.prompt = None;
+                self.allow_close = true;
+            }
+        }
+    }
+
+    /// Lettre tapée en réponse à la question de la barre d'état.
+    fn answer(&mut self, answer: Answer) {
+        let Some(Prompt::Ask(question)) = self.prompt.take() else {
+            return;
+        };
+        if answer == Answer::Cancel {
+            self.message = match question {
+                Question::Quit { .. } => "Sortie annulée.",
+                Question::Close { .. } => "Fermeture annulée.",
+                Question::Overwrite { .. } => "Rien n'a été enregistré.",
+            }
+            .to_owned();
+            return self.give_up();
+        }
+        let (Question::Quit { buffer, .. }
+        | Question::Close { buffer, .. }
+        | Question::Overwrite { buffer, .. }) = question;
+        let Some(index) = self.buffers.iter().position(|b| b.id == buffer) else {
+            return self.continue_quit();
+        };
+        let closing = matches!(question, Question::Close { .. });
+        match (question, answer) {
+            // `save_to` ferme le document ou passe au suivant ; sans nom, on
+            // le choisit d'abord dans le buffer du bas.
+            (Question::Quit { .. } | Question::Close { .. }, Answer::Save) => {
+                if closing {
+                    self.closing = Some(buffer);
+                }
+                match self.buffers[index].path.clone() {
+                    Some(path) => self.save_to(index, path),
+                    None => {
+                        self.browse(Purpose::SaveAs);
+                        self.message = "Enregistrer d'abord : choisissez où.".to_owned();
                     }
-                    self.switch_to(self.active.min(self.buffers.len() - 1));
                 }
             }
-            Pending::Quit => self.allow_close = true,
+            (Question::Quit { .. }, Answer::Discard) => {
+                if let Some(skipped) = &mut self.quitting {
+                    skipped.push(buffer);
+                }
+                self.continue_quit();
+            }
+            (Question::Close { .. }, Answer::Discard) => {
+                self.close_buffer(buffer);
+                self.message = "Document fermé sans être enregistré.".to_owned();
+            }
+            (Question::Overwrite { path, .. }, Answer::Replace) => self.save_to(index, path),
+            _ => {}
         }
     }
 
@@ -821,7 +903,7 @@ impl CracotteApp {
                 Document::default()
             }
             Err(e) => {
-                self.dialog = Some(Dialog::Error(format!("{} : {e}", path.display())));
+                self.message = format!("Erreur : {} : {e}", path.display());
                 return;
             }
         };
@@ -839,54 +921,25 @@ impl CracotteApp {
     }
 
     fn save_to(&mut self, index: usize, path: PathBuf) {
-        self.dialog = None;
         let text = self.buffers[index].text();
         match files::write(&path, &text) {
             Ok(()) => {
                 self.message = format!("Écrit {}", path.display());
                 self.remember(&path);
                 self.buffers[index].mark_saved(path, text);
+                // Enregistré (directement ou par Enregistrer sous) avant de
+                // le fermer ou de quitter.
+                let id = self.buffers[index].id;
+                if self.closing.take_if(|c| *c == id).is_some() {
+                    self.close_buffer(id);
+                }
+                self.continue_quit();
             }
-            Err(e) => self.dialog = Some(Dialog::Error(format!("{} : {e}", path.display()))),
-        }
-    }
-
-    /// « Enregistrer » dans la boîte « Abandonner les modifications ? ».
-    fn save_then(&mut self, pending: Pending) {
-        let targets: Vec<usize> = match &pending {
-            Pending::Close(id) => self
-                .buffers
-                .iter()
-                .position(|b| b.id == *id)
-                .into_iter()
-                .collect(),
-            Pending::Quit => (0..self.buffers.len())
-                .filter(|&i| self.buffers[i].is_dirty())
-                .collect(),
-        };
-        for index in targets {
-            if let Some(path) = self.buffers[index].path.clone() {
-                self.save_to(index, path);
+            Err(e) => {
+                self.give_up();
+                self.message = format!("Erreur : {} : {e}", path.display());
             }
         }
-        let still_dirty = match &pending {
-            Pending::Close(id) => self.buffers.iter().any(|b| b.id == *id && b.is_dirty()),
-            Pending::Quit => self.any_dirty(),
-        };
-        if !still_dirty {
-            self.perform(pending);
-        }
-    }
-
-    /// « Enregistrer » possible sans demander de nom.
-    fn can_save(&self, pending: &Pending) -> bool {
-        self.buffers.iter().all(|b| {
-            let concerned = match pending {
-                Pending::Close(id) => b.id == *id,
-                Pending::Quit => b.is_dirty(),
-            };
-            !concerned || b.path.is_some()
-        })
     }
 
     fn update_title(&mut self, ctx: &egui::Context) {
@@ -910,7 +963,9 @@ impl CracotteApp {
         }
         if ctx.input(|i| i.viewport().close_requested()) && self.any_dirty() {
             ctx.send_viewport_cmd(ViewportCommand::CancelClose);
-            self.dialog = Some(Dialog::Discard(Pending::Quit));
+            if self.quitting.is_none() {
+                self.start_quit();
+            }
         }
     }
 
@@ -1156,7 +1211,33 @@ impl eframe::App for CracotteApp {
     fn raw_input_hook(&mut self, _ctx: &egui::Context, raw_input: &mut egui::RawInput) {
         // Saisie dans la barre d'état : Entrée et Échap lui reviennent, aucun
         // raccourci composé ne s'ouvre ; le reste va au champ.
-        if self.prompt.is_some() && self.dialog.is_none() {
+        // Question à une lettre : toute frappe lui revient, rien n'atteint
+        // le document.
+        if let Some(Prompt::Ask(question)) = &self.prompt {
+            raw_input.events.retain(|event| match event {
+                egui::Event::Text(text) => {
+                    if let Some(answer) = question.answer(text) {
+                        self.queued.push(Command::Answer(answer));
+                    }
+                    false
+                }
+                egui::Event::Key {
+                    key: egui::Key::Escape,
+                    pressed: true,
+                    ..
+                } => {
+                    self.queued.push(Command::Answer(Answer::Cancel));
+                    false
+                }
+                egui::Event::Key { .. }
+                | egui::Event::Copy
+                | egui::Event::Cut
+                | egui::Event::Paste(_) => false,
+                _ => true,
+            });
+            return;
+        }
+        if self.prompt.is_some() {
             raw_input.events.retain(|event| {
                 let command = match event {
                     egui::Event::Key {
@@ -1177,9 +1258,8 @@ impl eframe::App for CracotteApp {
             });
             return;
         }
-        let enabled = self.dialog.is_none();
         let had_prefix = self.chords.pending().is_some();
-        for outcome in self.chords.filter(&mut raw_input.events, enabled) {
+        for outcome in self.chords.filter(&mut raw_input.events, true) {
             match outcome {
                 keymap::Outcome::Started => self.message.clear(),
                 keymap::Outcome::Run(command) => self.queued.push(command),
@@ -1187,7 +1267,7 @@ impl eframe::App for CracotteApp {
                 keymap::Outcome::Unknown(message) => self.message = message,
             }
         }
-        if !enabled || had_prefix || self.chords.pending().is_some() {
+        if had_prefix || self.chords.pending().is_some() {
             return;
         }
         if self.welcome && !self.pane_focus {
@@ -1326,33 +1406,45 @@ impl eframe::App for CracotteApp {
             .show(ui, |ui| self.page(ui));
         self.settle_focus(&ctx);
 
-        if let Some(dialog) = &mut self.dialog {
-            let can_save = match dialog {
-                Dialog::Discard(pending) => {
-                    let pending = pending.clone();
-                    self.can_save(&pending)
-                }
-                _ => false,
-            };
-            if let Some(dialog) = &mut self.dialog {
-                dialogs::show(&ctx, dialog, can_save, &mut commands);
-            }
-        }
-        // Réponses aux boîtes « Abandonner les modifications ? » et « Remplacer ? ».
-        if matches!(self.dialog, Some(Dialog::Answered(_)))
-            && let Some(Dialog::Answered(answer)) = self.dialog.take()
-        {
-            match answer {
-                dialogs::Answer::Discard(pending) => self.perform(pending),
-                dialogs::Answer::SaveThen(pending) => self.save_then(pending),
-                dialogs::Answer::Overwrite(path) => self.save_to(self.active, path),
-            }
-        }
-
         for command in commands {
             self.run(command);
         }
         self.handle_close(&ctx);
         self.update_title(&ctx);
+    }
+}
+
+/// Premier document modifié, dans l'ordre d'ouverture, qu'on n'a pas
+/// choisi d'abandonner.
+fn next_to_ask(buffers: &[Buffer], skipped: &[BufferId]) -> Option<usize> {
+    buffers
+        .iter()
+        .position(|b| b.is_dirty() && !skipped.contains(&b.id))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn buffer(id: BufferId, text: Option<&str>) -> Buffer {
+        let mut buffer = Buffer::new(id, None, Document::default());
+        if let Some(text) = text {
+            buffer.doc = cracotte::parse(text);
+            buffer.refresh_dirty();
+        }
+        buffer
+    }
+
+    #[test]
+    fn quitting_asks_each_modified_document_in_turn() {
+        let buffers = vec![
+            buffer(1, None),
+            buffer(2, Some("Modifié\n")),
+            buffer(3, None),
+            buffer(4, Some("Aussi\n")),
+        ];
+        assert_eq!(next_to_ask(&buffers, &[]), Some(1));
+        assert_eq!(next_to_ask(&buffers, &[2]), Some(3));
+        assert_eq!(next_to_ask(&buffers, &[2, 4]), None);
     }
 }

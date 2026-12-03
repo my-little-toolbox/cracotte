@@ -104,9 +104,12 @@ elle, un `.crac` aurait l'icône d'un fichier texte. Wasabi a la même.
   des documents ; barre d'état dont la première zone est le **buffer de
   raccourcis** (préfixe en attente). Titre de fenêtre marqué `*` quand le
   document courant est modifié.
-- Enregistrement sûr (fichier temporaire puis renommage) ; confirmation
-  avant de fermer un document modifié, de quitter ou de remplacer un
-  fichier.
+- Enregistrement sûr (fichier temporaire puis renommage). Aucune boîte
+  de dialogue : avant de fermer un document modifié, de quitter ou de
+  remplacer un fichier, la barre d'état pose la question et l'on répond
+  d'une lettre, mise en évidence entre crochets (`[e]nregistrer, [n]e pas
+  enregistrer, [o]ups`) ; en quittant, chaque document modifié est
+  affiché à son tour.
 - Thèmes communs avec Wasabi (projet [tartan](../tartan), feuilles de style
   à la CSS) : « CDE Emacs » (par défaut) et « CDE Classic » (sable et bleu
   canard), plus egui clair et sombre, intégrés.
@@ -122,8 +125,7 @@ Selon la norme freedesktop, dans `$XDG_CONFIG_HOME/cracotte/` (par défaut
   `$XDG_DATA_HOME/tartan/<famille>/<variante>.css` (par défaut
   `~/.local/share/tartan/`), puis `$XDG_DATA_DIRS/tartan/`. Ils décrivent
   l'habillage (composants communs : `menu`, `button`…) et le document
-  (composants `cracotte-*`), et le rendu des boîtes de dialogue (`mode: web`
-  ou `system`). Sans thème installé : egui sombre. Exemple de variante :
+  (composants `cracotte-*`). Sans thème installé : egui sombre. Exemple de variante :
   [`exemples/themes/cde/ocean.css`](exemples/themes/cde/ocean.css). Les
   composants sont décrits dans l'aide (`Ctrl+H c`). Installation des thèmes
   livrés : `../tartan/install.sh`.
@@ -226,7 +228,7 @@ src/app/preferences.rs preferences.conf
 manual/           le manuel, en .crac (sommaire : index.crac)
 src/app/buffer_list.rs liste des documents ouverts (buffer du bas)
 src/app/file_browser.rs choix d'un fichier à ouvrir ou du dossier où enregistrer (buffer du bas)
-src/app/          fenêtre : style CDE, menus, dialogues, lignes de mode
+src/app/          fenêtre : style CDE, menus, questions, lignes de mode
 ```
 
 ## Limites

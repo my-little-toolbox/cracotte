@@ -13,9 +13,9 @@ Affiche les fichiers dans le buffer du bas, qui prend le clavier : d'abord .. (l
 ** Ctrl+F s — Enregistrer
 Enregistre le document ; s'il n'a pas de nom, fait comme Ctrl+F a.
 ** Ctrl+F a — Enregistrer sous…
-Affiche les dossiers dans le buffer du bas, comme Ctrl+F o, avec en plus la ligne ./ : « enregistrer dans ce dossier ». Une fois dans le bon dossier, choisissez ./ : le nom du fichier se tape dans la barre d'état (Entrée enregistre, l'extension .crac s'ajoute à un nom qui n'en a pas ; Échap revient au choix du dossier). Choisir un document existant propose son nom. Demande avant de remplacer un fichier existant.
+Affiche les dossiers dans le buffer du bas, comme Ctrl+F o, avec en plus la ligne ./ : « enregistrer dans ce dossier ». Une fois dans le bon dossier, choisissez ./ : le nom du fichier se tape dans la barre d'état (Entrée enregistre, l'extension .crac s'ajoute à un nom qui n'en a pas ; Échap revient au choix du dossier). Choisir un document existant propose son nom. Si le fichier existe déjà, la barre d'état demande : [r]emplacer ou [o]ups (Échap aussi).
 ** Ctrl+F f — Fermer le document
-Ferme le document courant. Demande avant d'abandonner des modifications.
+Ferme le document courant. S'il a été modifié, la barre d'état demande quoi faire, d'une lettre : [e]nregistrer puis fermer (un document sans nom passe d'abord par le choix du dossier et du nom, comme Ctrl+F a), [n]e pas enregistrer et fermer, ou [o]ups (Échap aussi) : le document reste ouvert.
 ** Ctrl+F → — Document suivant
 Passe au document ouvert suivant ; après le dernier, revient au premier.
 ** Ctrl+F ← — Document précédent
@@ -23,7 +23,7 @@ Passe au document ouvert précédent, en boucle.
 ** Ctrl+F l — Liste des documents
 Affiche les documents ouverts dans le buffer du bas ; un clic sur le nom du document, dans la ligne de mode, fait de même. Le document courant est marqué », un document modifié est précédé de *. Un clic, ou ↑ ↓ puis Entrée, bascule sur l'un d'eux.
 ** Ctrl+F q — Quitter
-Ferme Cracotte. Demande avant d'abandonner des modifications.
+Ferme Cracotte. Chaque document modifié est affiché à son tour, et la barre d'état demande s'il faut l'enregistrer ; on répond d'une lettre : [e]nregistrer (un document sans nom passe d'abord par le choix du dossier et du nom, comme Ctrl+F a), [n]e pas enregistrer, ou [o]ups (Échap aussi), qui annule la sortie, comme Échap pendant le choix du fichier. Fermer la fenêtre fait de même.
 ** Ctrl+F h — Aide
 Affiche cette page.
 
