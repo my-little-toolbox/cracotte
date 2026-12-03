@@ -29,7 +29,7 @@ background et color (#rgb, #rrggbb ou #rrggbbaa), padding et margin (1 à 4 long
 ** Composants communs
 window, panel, menu-bar, menu-bar-item, menu, menu-item, menu-separator, menu-arrow, button, dialog-button, toolbar-button, field, list, list-item, scrollbar, scrollbar-thumb, scrollbar-arrow, tooltip, tab, status-bar, progress, dialog, dialog-title, link.
 ** Boîtes de dialogue
-mode: web les affiche dans la fenêtre, mode: system dans une fenêtre du système à part. Le mode se cherche dans la boîte, puis sa famille (modal-message, modal-confirm, modal-prompt), puis modal. Boîtes de Cracotte : cracotte-modal-open et cracotte-modal-save-as (modal-prompt), cracotte-modal-discard et cracotte-modal-overwrite (modal-confirm), cracotte-modal-error (modal-message).
+mode: web les affiche dans la fenêtre, mode: system dans une fenêtre du système à part. Le mode se cherche dans la boîte, puis sa famille (modal-message, modal-confirm, modal-prompt), puis modal. Boîtes de Cracotte : cracotte-modal-discard et cracotte-modal-overwrite (modal-confirm), cracotte-modal-error (modal-message).
 
 * Les composants du document
 Propres à Cracotte, ils portent son nom en préfixe.
@@ -51,6 +51,10 @@ Contour des cases ; :selected, la coche et l'avancement complet.
 :selected, le texte d'une case cochée et le texte d'aide.
 ** cracotte-progress-count
 Avancement incomplet [1/3].
+** cracotte-todo-keyword
+État À FAIRE d'un titre ; :selected, l'état FAIT. Déclaré par les thèmes, pas encore utilisé par Cracotte.
+** cracotte-priority
+Priorité d'un titre [#A]. Déclaré par les thèmes, pas encore utilisé par Cracotte.
 ** cracotte-directive
 Directives.
 ** cracotte-link
@@ -62,6 +66,6 @@ Fond de la sélection, préfixe en attente.
 ** cracotte-mode-line
 Ligne de mode de la zone qui a le clavier ; :inactive, celle de l'autre zone.
 ** cracotte-modal-open
-Boîte « Ouvrir un document » ; de même cracotte-modal-save-as, cracotte-modal-discard, cracotte-modal-overwrite, cracotte-modal-error.
+Sans effet : ouvrir et enregistrer sous passent par le buffer du bas, plus par une boîte. De même cracotte-modal-save-as. Les boîtes restantes : cracotte-modal-discard, cracotte-modal-overwrite, cracotte-modal-error.
 
 [← Sommaire de l'aide](doc://index)

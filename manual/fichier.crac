@@ -9,11 +9,11 @@ Plusieurs documents peuvent être ouverts à la fois. Il n'y a pas d'onglets : l
 ** Ctrl+F n — Nouveau
 Ouvre un document vide, qui devient le document courant.
 ** Ctrl+F o — Ouvrir…
-Demande un chemin et ouvre le fichier, qui devient le document courant. S'il est déjà ouvert, y revient. Un chemin qui n'existe pas encore donne un document vide, créé au premier enregistrement.
+Affiche les fichiers dans le buffer du bas, qui prend le clavier : d'abord .. (le dossier parent, sauf à la racine), puis les dossiers, puis les documents .crac (les seuls fichiers montrés ; les fichiers cachés non plus). On part du dossier du document courant ; s'il n'a jamais été enregistré, du dossier où l'on a lancé Cracotte depuis un terminal, ou du dossier personnel s'il a été lancé depuis le bureau. Un clic, ou ↑ ↓ puis Entrée, entre dans un dossier ou ouvre un document, qui devient le document courant (s'il est déjà ouvert, on y revient). Retour arrière remonte au dossier parent, Échap abandonne.
 ** Ctrl+F s — Enregistrer
-Enregistre le document ; demande un nom s'il n'en a pas.
+Enregistre le document ; s'il n'a pas de nom, fait comme Ctrl+F a.
 ** Ctrl+F a — Enregistrer sous…
-Enregistre le document sous un autre nom. Demande avant de remplacer un fichier existant.
+Affiche les dossiers dans le buffer du bas, comme Ctrl+F o, avec en plus la ligne ./ : « enregistrer dans ce dossier ». Une fois dans le bon dossier, choisissez ./ : le nom du fichier se tape dans la barre d'état (Entrée enregistre, l'extension .crac s'ajoute à un nom qui n'en a pas ; Échap revient au choix du dossier). Choisir un document existant propose son nom. Demande avant de remplacer un fichier existant.
 ** Ctrl+F f — Fermer le document
 Ferme le document courant. Demande avant d'abandonner des modifications.
 ** Ctrl+F → — Document suivant
