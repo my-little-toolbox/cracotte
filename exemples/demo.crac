@@ -19,11 +19,16 @@ Un lien s'ouvre d'un clic ou par Entrée : [l'aide des liens](doc://liens), [le 
 - [ ] Pain de campagne
 - [x] Cracottes
 
-* Projet Cracotte
-** Premier jet
+* Projet Cracotte [%]
+** DONE [#A] Premier jet
 - [x] Titres, textes et listes à cocher
 - [x] Style CDE et thème Emacs (CDE Emacs)
+** TODO [#B] Tâches à la manière d'Org
+Un clic sur À FAIRE le fait passer à FAIT. Ctrl+E m ne montre que les tâches à faire.
+- [x] États et priorités
 - [ ] Rendu intégré à Wasabi
+  - [x] Le rendu en lecture seule
+  - [ ] L'aperçu des .crac
 ** Plus tard
 - [ ] Données lues par une API
 - [ ] Mise en forme dans le texte

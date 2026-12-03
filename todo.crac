@@ -34,7 +34,7 @@ L'idée de départ : aller chercher des données et les afficher dans le documen
 - [ ] Tab sur un titre : le replier ou le déplier, comme dans Org
 
 ** À la manière d'Org
-- [ ] États sur les titres (À FAIRE, FAIT) qui comptent dans l'avancement
+- [x] États sur les titres (À FAIRE, FAIT) qui comptent dans l'avancement, priorités, cases imbriquées
 - [ ] Dates, échéances et rappels
 - [ ] Étiquettes sur les titres, et filtrage
 - [ ] Agenda : les échéances de plusieurs documents dans le buffer du bas

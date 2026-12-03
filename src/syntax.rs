@@ -2,16 +2,21 @@
 //! `docs/format.md`). `serialize` échappe toute ligne de texte que ceci
 //! prendrait pour autre chose.
 
+use crate::document::{Priority, Task, TodoState};
+
 /// Nature d'une ligne. Les positions sont des indices d'octets dans la ligne.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Line<'a> {
     Blank,
-    /// `** Titre` : `text` sans les étoiles.
+    /// `** TODO [#A] Titre [%]` : `text` sans les étoiles, l'état, la
+    /// priorité ni le marqueur d'avancement (voir `task`).
     Heading {
         level: usize,
+        task: Task,
         text: &'a str,
     },
-    /// `  - [x] texte` : `marker` est la position du `[`.
+    /// `  - [x] texte` (`[-]`, case en partie faite, se lit comme `[ ]`) :
+    /// `marker` est la position du `[`.
     Item {
         depth: usize,
         checked: bool,
@@ -70,10 +75,60 @@ fn heading(line: &str) -> Option<Line<'_>> {
     if !(rest.is_empty() || rest.starts_with(' ')) {
         return None;
     }
-    Some(Line::Heading {
-        level,
-        text: rest.trim(),
-    })
+    let (task, text) = task(rest.trim());
+    Some(Line::Heading { level, task, text })
+}
+
+/// Marqueur d'avancement en pourcentage, en fin de titre.
+pub const PERCENT_COOKIE: &str = "[%]";
+/// Marqueur d'avancement en fraction : la valeur par défaut, lue mais
+/// jamais écrite.
+const FRACTION_COOKIE: &str = "[/]";
+
+/// Mot-clé d'état en tête de `text` (suivi d'une espace ou de rien), et ce
+/// qui le suit.
+pub fn keyword(text: &str) -> Option<(TodoState, &str)> {
+    let (word, rest) = text.split_once(' ').unwrap_or((text, ""));
+    TodoState::from_keyword(word).map(|state| (state, rest))
+}
+
+/// Texte d'un titre → état, priorité, marqueur d'avancement, et le texte
+/// qui reste (avec ses liens, encore à lire). `\TODO` en tête : le mot est
+/// du texte (l'enregistrement ajoute ce `\` de lui-même). Une priorité ou
+/// un marqueur écrits dans le texte ont leur `[` échappé (`inline::write`) :
+/// ils ne se relisent pas comme tels.
+pub fn task(text: &str) -> (Task, &str) {
+    let mut task = Task::default();
+    let mut rest = text;
+    if let Some(after) = rest.strip_prefix('\\')
+        && keyword(after).is_some()
+    {
+        rest = after;
+    } else {
+        if let Some((state, after)) = keyword(rest) {
+            task.state = Some(state);
+            rest = after.trim_start();
+        }
+        let mut chars = rest.chars();
+        if let (Some('['), Some('#'), Some(letter), Some(']')) =
+            (chars.next(), chars.next(), chars.next(), chars.next())
+            && let Some(priority) = Priority::from_letter(letter)
+            && (chars.as_str().is_empty() || chars.as_str().starts_with(' '))
+        {
+            task.priority = Some(priority);
+            rest = chars.as_str().trim_start();
+        }
+    }
+    for (cookie, percent) in [(PERCENT_COOKIE, true), (FRACTION_COOKIE, false)] {
+        if let Some(before) = rest.strip_suffix(cookie)
+            && (before.is_empty() || before.ends_with(' '))
+        {
+            task.percent = percent;
+            rest = before.trim_end();
+            break;
+        }
+    }
+    (task, rest)
 }
 
 fn item(line: &str) -> Option<Line<'_>> {
@@ -81,7 +136,7 @@ fn item(line: &str) -> Option<Line<'_>> {
     let rest = line[indent..].strip_prefix("- [")?;
     let mut chars = rest.chars();
     let checked = match chars.next()? {
-        ' ' => false,
+        ' ' | '-' => false,
         'x' | 'X' => true,
         _ => return None,
     };
@@ -108,6 +163,7 @@ mod tests {
             classify("** Titre "),
             Line::Heading {
                 level: 2,
+                task: Task::default(),
                 text: "Titre"
             }
         );
@@ -128,6 +184,46 @@ mod tests {
             }
         );
         assert_eq!(classify("\\* pas un titre"), Line::Text("* pas un titre"));
+        assert!(matches!(
+            classify("- [-] en partie"),
+            Line::Item { checked: false, .. }
+        ));
+    }
+
+    #[test]
+    fn a_heading_carries_its_state_priority_and_cookie() {
+        let full = Task {
+            state: Some(TodoState::Todo),
+            priority: Some(Priority::A),
+            percent: true,
+        };
+        assert_eq!(task("TODO [#A] Écrire [%]"), (full, "Écrire"));
+        assert_eq!(
+            task("DONE"),
+            (
+                Task {
+                    state: Some(TodoState::Done),
+                    ..Task::default()
+                },
+                ""
+            )
+        );
+        assert_eq!(
+            task("[#C] seul [/]"),
+            (
+                Task {
+                    priority: Some(Priority::C),
+                    ..Task::default()
+                },
+                "seul"
+            )
+        );
+        // Presque : du texte.
+        for text in ["TODOS", "todo x", "[#D] x", "[#A]x", "x[%]", "x \\[%]"] {
+            assert_eq!(task(text), (Task::default(), text), "{text}");
+        }
+        // Échappé : le mot-clé est du texte.
+        assert_eq!(task("\\TODO x"), (Task::default(), "TODO x"));
     }
 
     #[test]

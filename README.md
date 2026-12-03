@@ -64,6 +64,18 @@ elle, un `.crac` aurait l'icône d'un fichier texte. Wasabi a la même.
   lui redonne ; `Ctrl+D o` passe de l'un à l'autre (comme `C-x o`). La
   ligne de mode de la zone qui n'a pas le clavier est grisée.
 - Titres repliables (triangle), avancement `[2/5]` des sections.
+- **Tâches**, à la manière d'Org : un titre porte un état, À FAIRE ou FAIT
+  (`* TODO …` dans le fichier ; un clic sur l'état le fait passer au
+  suivant), et une priorité `[#A]` à `[#C]`. L'avancement d'une section
+  compte ses cases et ses sous-titres qui sont des tâches (un sous-titre
+  tâche compte pour un : on découpe une tâche en tâches plus petites), en
+  fraction `[3/5]` ou en pourcentage `[60%]`. Tout coché, un titre À FAIRE
+  passe à FAIT ; une case décochée, ajoutée vide ou déplacée dans sa section le remet à À FAIRE (de proche en proche). `Ctrl+E m` ne montre que le
+  chemin des tâches à faire.
+- Cases imbriquées comme dans Org : cocher une case coche celles qui en
+  dépendent ; une case se coche d'elle-même quand toutes les siennes le
+  sont, affiche leur avancement `[1/3]` et porte un trait si elle est en
+  partie faite.
 - **Liens** sur un passage du texte (`[texte](cible)` dans le fichier) :
   pages web, fichiers (`xdg-open`), autres documents Cracotte (`crac://`),
   pages de l'aide (`doc://`). Un clic ou Entrée (curseur sur le lien)
@@ -114,6 +126,7 @@ touche. Le préfixe en attente s'affiche dans le buffer de raccourcis, en bas
 | Ctrl+F | Fichier | `n` nouveau, `o` ouvrir, `s` enregistrer, `a` enregistrer sous, `f` fermer le document, `→` / `←` document suivant / précédent (en boucle), `l` liste des documents, `q` quitter |
 | Ctrl+T | Titre | `d` titre du document, `n` nouveau titre, `1` `2` `3` titre 1/2/3, `+` monter d'un cran (Titre 2 → Titre 1), `-` descendre, `r` replier / déplier la section |
 | Ctrl+K | Case à cocher (« checK ») | `k` cocher / décocher, `n` nouvelle case, `t` transformer en case, `+` imbriquer, `-` désimbriquer |
+| Ctrl+E | Tâche (« État ») | `e` changer d'état, `t` à faire, `f` fait, `s` sans état, `a` `b` `c` priorité A/B/C, `+` `-` monter / baisser la priorité, `p` sans priorité, `%` avancement en pourcentage / fraction, `m` montrer les tâches à faire |
 | Ctrl+P | Paragraphe | `n` nouveau paragraphe, `t` transformer en texte |
 | Ctrl+B | Bloc | `↑` monter le bloc, `↓` descendre |
 | Ctrl+N | Lien | `n` créer un lien, `e` le modifier, `d` le supprimer |

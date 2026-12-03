@@ -28,6 +28,93 @@ pub struct Block {
     pub text: String,
     /// Liens posés sur des passages du texte, triés, sans chevauchement.
     pub links: Vec<Link>,
+    /// État, priorité et affichage de l'avancement d'un titre (vide pour
+    /// les autres blocs).
+    pub task: Task,
+}
+
+/// État d'une tâche, posé sur un titre : `* TODO …`, `* DONE …` dans le
+/// fichier, « À FAIRE », « FAIT » dans la page.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum TodoState {
+    Todo,
+    Done,
+}
+
+impl TodoState {
+    /// Mot-clé du fichier (en anglais, comme toute la syntaxe).
+    pub fn keyword(self) -> &'static str {
+        match self {
+            TodoState::Todo => "TODO",
+            TodoState::Done => "DONE",
+        }
+    }
+
+    pub fn from_keyword(word: &str) -> Option<Self> {
+        [TodoState::Todo, TodoState::Done]
+            .into_iter()
+            .find(|s| s.keyword() == word)
+    }
+
+    /// Libellé affiché devant le titre.
+    pub fn label(self) -> &'static str {
+        match self {
+            TodoState::Todo => "À FAIRE",
+            TodoState::Done => "FAIT",
+        }
+    }
+
+    /// Sans état → À FAIRE → FAIT → sans état, comme `C-c C-t` dans Org.
+    pub fn cycle(state: Option<Self>) -> Option<Self> {
+        match state {
+            None => Some(TodoState::Todo),
+            Some(TodoState::Todo) => Some(TodoState::Done),
+            Some(TodoState::Done) => None,
+        }
+    }
+}
+
+/// Priorité d'un titre : `[#A]` (la plus haute), `[#B]`, `[#C]`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+pub enum Priority {
+    A,
+    B,
+    C,
+}
+
+impl Priority {
+    pub const ALL: [Priority; 3] = [Priority::A, Priority::B, Priority::C];
+
+    pub fn letter(self) -> char {
+        match self {
+            Priority::A => 'A',
+            Priority::B => 'B',
+            Priority::C => 'C',
+        }
+    }
+
+    pub fn from_letter(c: char) -> Option<Self> {
+        Self::ALL.into_iter().find(|p| p.letter() == c)
+    }
+
+    /// Priorité plus haute (`delta < 0`) ou plus basse, sur l'échelle
+    /// A, B, C, sans priorité : monter depuis « sans » donne C, descendre
+    /// depuis C la retire.
+    pub fn shift(priority: Option<Self>, delta: i32) -> Option<Self> {
+        let rank = priority.map_or(3, |p| p as i32);
+        let rank = (rank + delta).clamp(0, 3);
+        Self::ALL.get(rank as usize).copied()
+    }
+}
+
+/// Ce qu'un titre porte en plus de son texte.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct Task {
+    pub state: Option<TodoState>,
+    pub priority: Option<Priority>,
+    /// Avancement affiché en pourcentage (`[60%]`) plutôt qu'en fraction
+    /// (`[3/5]`) ; `[%]` en fin de titre dans le fichier.
+    pub percent: bool,
 }
 
 /// Lien sur les caractères `start..end` du texte d'un bloc (positions en
@@ -96,7 +183,7 @@ pub struct Section {
     pub end: usize,
 }
 
-/// Avancement : cases cochées sur le total.
+/// Avancement : tâches faites (cases cochées, titres FAIT) sur le total.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct Progress {
     pub done: usize,
@@ -106,6 +193,16 @@ pub struct Progress {
 impl Progress {
     pub fn is_complete(self) -> bool {
         self.total > 0 && self.done == self.total
+    }
+
+    /// Pourcentage fait, arrondi vers le bas (0 sans tâche).
+    pub fn percent(self) -> usize {
+        (self.done * 100).checked_div(self.total).unwrap_or(0)
+    }
+
+    fn count(&mut self, done: bool) {
+        self.done += usize::from(done);
+        self.total += 1;
     }
 }
 
@@ -136,6 +233,7 @@ impl Document {
             kind,
             text,
             links: Vec::new(),
+            task: Task::default(),
         }
     }
 
@@ -167,18 +265,92 @@ impl Document {
         Some(Section { heading, end })
     }
 
-    /// Avancement des cases de la section, sous-sections comprises.
+    /// Avancement de la section : ses cases, sous-sections comprises, et
+    /// ses sous-titres qui ont un état. Un sous-titre à faire ou fait compte
+    /// pour une tâche, ce qu'il contient n'est pas recompté (son propre
+    /// avancement le détaille) ; un sous-titre sans état est transparent.
     pub fn progress(&self, section: Section) -> Progress {
-        self.blocks[section.heading + 1..section.end]
-            .iter()
-            .filter_map(|b| match b.kind {
-                Kind::Item { checked, .. } => Some(checked),
-                _ => None,
+        let mut progress = Progress::default();
+        let mut index = section.heading + 1;
+        while index < section.end {
+            let block = &self.blocks[index];
+            match (block.kind, block.task.state) {
+                (Kind::Item { checked, .. }, _) => progress.count(checked),
+                (Kind::Heading(_), Some(state)) => {
+                    progress.count(state == TodoState::Done);
+                    index = self.section(index).map_or(index + 1, |s| s.end);
+                    continue;
+                }
+                _ => {}
+            }
+            index += 1;
+        }
+        progress
+    }
+
+    /// Case dont la case `index` dépend directement (la plus proche
+    /// au-dessus, moins imbriquée, dans la même liste).
+    pub fn item_parent(&self, index: usize) -> Option<usize> {
+        let Kind::Item { depth, .. } = self.blocks.get(index)?.kind else {
+            return None;
+        };
+        for i in (0..index).rev() {
+            match self.blocks[i].kind {
+                Kind::Item { depth: d, .. } if d < depth => return Some(i),
+                Kind::Item { .. } => {}
+                _ => return None,
+            }
+        }
+        None
+    }
+
+    /// Cases qui dépendent directement de la case `index`.
+    pub fn item_children(&self, index: usize) -> Vec<usize> {
+        let Some(Kind::Item { depth, .. }) = self.blocks.get(index).map(|b| b.kind) else {
+            return Vec::new();
+        };
+        let mut children = Vec::new();
+        // Plus petite imbrication vue depuis `index` : une case n'en dépend
+        // directement que si aucune case moins imbriquée ne la précède.
+        let mut lowest = usize::MAX;
+        for (i, block) in self.blocks.iter().enumerate().skip(index + 1) {
+            match block.kind {
+                Kind::Item { depth: d, .. } if d > depth => {
+                    if d <= lowest {
+                        children.push(i);
+                        lowest = d;
+                    }
+                }
+                _ => break,
+            }
+        }
+        children
+    }
+
+    /// Avancement des cases qui dépendent directement de la case `index`.
+    pub fn item_progress(&self, index: usize) -> Progress {
+        let mut progress = Progress::default();
+        for child in self.item_children(index) {
+            if let Kind::Item { checked, .. } = self.blocks[child].kind {
+                progress.count(checked);
+            }
+        }
+        progress
+    }
+
+    /// Titres à replier pour ne montrer que les tâches à faire (comme
+    /// `C-c / t` dans Org) : tous, sauf ceux dont la section contient un
+    /// sous-titre À FAIRE.
+    pub fn folds_for_open_tasks(&self) -> Vec<BlockId> {
+        (0..self.blocks.len())
+            .filter_map(|index| {
+                let section = self.section(index)?;
+                let open = self.blocks[index + 1..section.end]
+                    .iter()
+                    .any(|b| b.task.state == Some(TodoState::Todo));
+                (!open).then_some(self.blocks[index].id)
             })
-            .fold(Progress::default(), |p, checked| Progress {
-                done: p.done + usize::from(checked),
-                total: p.total + 1,
-            })
+            .collect()
     }
 
     /// Numéro de ligne (à partir de 1) du caractère `at` du bloc `block`,
@@ -238,6 +410,55 @@ mod tests {
         // Sans titre, le premier bloc est la ligne 1.
         let doc = parse("* A\n");
         assert_eq!(doc.line_number(doc.blocks[0].id, 0), Some(1));
+    }
+
+    #[test]
+    fn a_subheading_with_a_state_counts_as_one_task() {
+        let doc = parse(
+            "* Projet\n- [x] a\n** TODO B\n- [x] b1\n- [ ] b2\n** DONE C\n** Notes\n- [ ] d\n*** DONE E\n",
+        );
+        let p = doc.progress(doc.section(0).unwrap());
+        // a, B, C, d, E : B et C comptent sans leurs cases.
+        assert_eq!((p.done, p.total), (3, 5));
+        assert_eq!(p.percent(), 60);
+        let b = doc.progress(doc.section(2).unwrap());
+        assert_eq!((b.done, b.total), (1, 2));
+    }
+
+    #[test]
+    fn items_know_their_parent_and_children() {
+        let doc = parse("- [ ] a\n  - [x] b\n    - [ ] c\n  - [ ] d\n- [ ] e\ntexte\n  - [ ] f\n");
+        assert_eq!(doc.item_children(0), vec![1, 3]);
+        assert_eq!(doc.item_children(1), vec![2]);
+        assert_eq!(doc.item_parent(2), Some(1));
+        assert_eq!(doc.item_parent(3), Some(0));
+        assert_eq!(doc.item_parent(4), None);
+        // Un paragraphe coupe la liste.
+        assert_eq!(doc.item_parent(6), None);
+        let p = doc.item_progress(0);
+        assert_eq!((p.done, p.total), (1, 2));
+    }
+
+    #[test]
+    fn showing_open_tasks_folds_everything_else() {
+        let doc = parse("* A\n** TODO B\ntexte\n** C\n* D\n** DONE E\n");
+        let ids = |indices: &[usize]| {
+            indices
+                .iter()
+                .map(|&i| doc.blocks[i].id)
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(doc.folds_for_open_tasks(), ids(&[1, 3, 4, 5]));
+    }
+
+    #[test]
+    fn priorities_and_states_cycle() {
+        use super::{Priority, TodoState};
+        assert_eq!(Priority::shift(None, -1), Some(Priority::C));
+        assert_eq!(Priority::shift(Some(Priority::A), -1), Some(Priority::A));
+        assert_eq!(Priority::shift(Some(Priority::C), 1), None);
+        assert_eq!(TodoState::cycle(None), Some(TodoState::Todo));
+        assert_eq!(TodoState::cycle(Some(TodoState::Done)), None);
     }
 
     #[test]

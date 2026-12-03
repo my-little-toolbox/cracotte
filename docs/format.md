@@ -14,7 +14,8 @@ soit la langue du document.
 | `@title Mon document` | titre du document, **facultatif** (affiché en tête du rendu) |
 | `@name value` | directive ; autre que `@title`, gardée mais non affichée (réservée aux blocs à venir) |
 | `* Titre`, `** Sous-titre`, … | titre ; le nombre d'étoiles est le niveau ; une espace après les étoiles |
-| `- [ ] à faire` / `- [x] fait` | élément de liste à cocher (`X` accepté) |
+| `* TODO Titre`, `* DONE Titre` | titre qui est une tâche, À FAIRE ou FAIT (voir *Tâches*) |
+| `- [ ] à faire` / `- [x] fait` | élément de liste à cocher (`X` accepté ; `[-]`, en partie fait, se lit `[ ]`) |
 | `  - [ ] sous-élément` | deux espaces de retrait par niveau d'imbrication |
 | ligne vide | sépare deux paragraphes ou deux listes |
 | autre ligne | texte ; les lignes consécutives forment un paragraphe (retours à la ligne gardés) |
@@ -48,8 +49,34 @@ blocs, sauf entre deux cases et après un titre ; paragraphes vides omis.
 
 Chaque titre ouvre une section qui va jusqu'au titre suivant de même niveau
 ou de niveau supérieur. Elle se replie d'un clic sur son triangle. Une
-section qui contient des cases affiche son avancement, `[2/5]`, sous-sections
-comprises.
+section qui contient des tâches affiche son avancement, `[2/5]` : ses
+cases, sous-sections comprises, et ses sous-titres qui ont un état ; un
+sous-titre À FAIRE ou FAIT compte pour une tâche, sans ce qu'il contient.
+
+## Tâches
+
+Après les étoiles d'un titre, dans cet ordre, tous facultatifs :
+
+```
+** TODO [#A] Écrire le rapport [%]
+```
+
+| Élément | Sens |
+|---|---|
+| `TODO` / `DONE` | état : À FAIRE / FAIT (mot-clé en majuscules, suivi d'une espace ou de la fin de ligne) |
+| `[#A]`, `[#B]`, `[#C]` | priorité, A la plus haute |
+| `[%]` en fin de ligne | avancement affiché en pourcentage, `[60%]` ; `[/]` (fraction, la valeur par défaut) se lit mais ne s'écrit pas |
+
+Un texte de titre qui commence par `TODO` ou `DONE` sans être un état
+s'écrit `* \TODO …` ; un `[#A]` ou un `[%]` du texte a son `[` échappé
+(`\[#A]`). L'enregistrement les ajoute de lui-même.
+
+Les cases imbriquées dépendent de la case au-dessus d'elles, moins
+imbriquée : l'éditeur coche une case quand toutes les siennes le sont et
+affiche leur avancement. De même, il passe un titre tâche à `DONE` quand
+tout ce qu'il compte est fait, et le remet à `TODO` sinon, après chaque
+case cochée, ajoutée, retirée, imbriquée ou déplacée. Le fichier garde
+simplement l'état obtenu.
 
 ## Réservé
 

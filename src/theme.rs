@@ -19,10 +19,16 @@ pub struct DocTheme {
     pub checkbox: Color32,
     /// Case cochée, avancement complet.
     pub done: Color32,
-    /// Texte d'un élément coché.
+    /// Texte d'un élément coché, d'un titre FAIT.
     pub done_text: Color32,
     /// Avancement incomplet `[1/3]`.
     pub todo: Color32,
+    /// État « À FAIRE » d'un titre.
+    pub todo_keyword: Color32,
+    /// État « FAIT » d'un titre.
+    pub done_keyword: Color32,
+    /// Priorité d'un titre, `[#A]`.
+    pub priority: Color32,
     pub directive: Color32,
     pub cursor: Color32,
     pub selection: Color32,
@@ -60,6 +66,9 @@ impl DocTheme {
             done,
             done_text: v.weak_text_color(),
             todo: v.error_fg_color,
+            todo_keyword: v.error_fg_color,
+            done_keyword: done,
+            priority: v.strong_text_color(),
             directive: v.weak_text_color(),
             cursor: v.text_cursor.stroke.color,
             selection: v.selection.bg_fill,
@@ -110,6 +119,11 @@ impl DocTheme {
                 .color
                 .unwrap_or(f.done_text),
             todo: color("cracotte-progress-count").unwrap_or(f.todo),
+            todo_keyword: color("cracotte-todo-keyword").unwrap_or(f.todo_keyword),
+            done_keyword: state("cracotte-todo-keyword", "selected")
+                .color
+                .unwrap_or(f.done_keyword),
+            priority: color("cracotte-priority").unwrap_or(f.priority),
             directive: color("cracotte-directive").unwrap_or(f.directive),
             cursor: background("cracotte-cursor").unwrap_or(f.cursor),
             selection: background("cracotte-selection").unwrap_or(f.selection),

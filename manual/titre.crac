@@ -4,7 +4,7 @@
 
 Tapez Ctrl+T puis l'une de ces touches. Échap annule.
 
-Un titre ouvre une section, qui va jusqu'au titre suivant de même niveau ou de niveau supérieur. Un clic sur son triangle la replie. Une section qui contient des cases affiche son avancement, par exemple [2/5].
+Un titre ouvre une section, qui va jusqu'au titre suivant de même niveau ou de niveau supérieur. Un clic sur son triangle la replie. Une section qui contient des cases ou des tâches affiche son avancement, par exemple [2/5]. Un titre peut devenir une tâche, À FAIRE ou FAIT, avec une priorité : voir [Ctrl+E — Tâche](doc://tache).
 
 ** Ctrl+T d — Titre du document
 Ajoute un titre au document, ou y place le curseur. Le titre du document est facultatif : vidé, il disparaît.

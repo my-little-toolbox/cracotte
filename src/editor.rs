@@ -170,6 +170,8 @@ pub fn show(ui: &mut Ui, doc: &mut Document, theme: &DocTheme, state: &mut Edito
 
     let lines = render::visible(doc, &state.folded);
     let mut action: Option<(usize, Action)> = None;
+    // Clic sur une case ou sur l'état d'un titre : appliqué après l'image.
+    let mut clicked: Option<(usize, Op)> = None;
     let mut previous = None;
     for (position, line) in lines.iter().enumerate() {
         let id = block_id(doc.blocks[line.index].id);
@@ -182,7 +184,10 @@ pub fn show(ui: &mut Ui, doc: &mut Document, theme: &DocTheme, state: &mut Edito
         let kind = doc.blocks[line.index].kind;
         ui.add_space(style::space_before(kind, previous));
         previous = Some(kind);
-        changed |= block(ui, doc, line, id, theme, state);
+        changed |= block(ui, doc, line, id, theme, state, &mut clicked);
+    }
+    if let Some((index, op)) = clicked {
+        changed |= ops::apply(doc, index, 0, op).is_some();
     }
 
     // Un clic sous le dernier bloc place le curseur à la fin du document.
@@ -266,7 +271,8 @@ fn title(
     response.changed()
 }
 
-/// Une ligne : marge (flèche de repli ou case), champ de saisie, avancement.
+/// Une ligne : marge (flèche de repli ou case), état et priorité d'un
+/// titre, champ de saisie, avancement.
 fn block(
     ui: &mut Ui,
     doc: &mut Document,
@@ -274,9 +280,13 @@ fn block(
     id: Id,
     theme: &DocTheme,
     state: &mut EditorState,
+    clicked: &mut Option<(usize, Op)>,
 ) -> bool {
     let mut changed = false;
+    let task = line.task_galley(ui, doc, theme);
+    let progress = line.progress_galley(ui, doc, theme);
     let block = &mut doc.blocks[line.index];
+    let block_task = block.task;
     let kind = block.kind;
     let request = state.focus_request.filter(|c| c.block == block.id);
     if let Some(caret) = request {
@@ -298,34 +308,43 @@ fn block(
                     render::toggle(&mut state.folded, block.id);
                 }
             }
-            Kind::Item { checked, depth } => {
+            Kind::Item { checked, .. } => {
                 let sense = if state.read_only {
                     Sense::hover()
                 } else {
                     Sense::click()
                 };
                 let (rect, response) = ui.allocate_exact_size(Vec2::splat(size), sense);
-                style::checkbox(ui.painter(), rect, checked, response.hovered(), theme);
+                let hovered = response.hovered() && !state.read_only;
+                style::checkbox(ui.painter(), rect, (checked, line.partial), hovered, theme);
                 if response.clicked() {
-                    block.kind = Kind::Item {
-                        checked: !checked,
-                        depth,
-                    };
-                    changed = true;
+                    *clicked = Some((line.index, Op::Toggle));
                 }
             }
             _ => {}
         }
+        // État et priorité : un clic fait passer à l'état suivant.
+        if let Some(galley) = task {
+            let sense = if state.read_only || block_task.state.is_none() {
+                Sense::hover()
+            } else {
+                Sense::click()
+            };
+            let (rect, response) = ui.allocate_exact_size(galley.size(), sense);
+            ui.painter().galley(rect.min, galley, theme.text);
+            if response.clicked() {
+                *clicked = Some((line.index, Op::CycleTodo));
+            }
+            if sense == Sense::click() && response.hovered() {
+                ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
+            }
+        }
 
-        let progress = line
-            .progress
-            .and_then(|p| style::progress_job(p, kind, theme))
-            .map(|job| ui.ctx().fonts_mut(|f| f.layout_job(job)));
         let reserved = progress.as_ref().map_or(0.0, |g| g.size().x + 8.0);
         let before = (!block.links.is_empty()).then(|| block.text.clone());
         let links = &block.links;
         let mut layouter = |ui: &Ui, text: &dyn TextBuffer, wrap_width: f32| -> Arc<Galley> {
-            let job = style::job(text.as_str(), kind, links, theme, wrap_width);
+            let job = style::job(text.as_str(), kind, block_task, links, theme, wrap_width);
             ui.ctx().fonts_mut(|f| f.layout_job(job))
         };
         let newline =

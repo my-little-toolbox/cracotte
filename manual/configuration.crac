@@ -48,9 +48,13 @@ Titres de niveau 4.
 ** cracotte-checkbox
 Contour des cases ; :selected, la coche et l'avancement complet.
 ** cracotte-item
-:selected, le texte d'une case cochée et le texte d'aide.
+:selected, le texte d'une case cochée, d'un titre FAIT, et le texte d'aide.
 ** cracotte-progress-count
-Avancement incomplet [1/3].
+Avancement incomplet [1/3], trait d'une case en partie faite.
+** cracotte-todo-keyword
+État À FAIRE d'un titre ; :selected, l'état FAIT.
+** cracotte-priority
+Priorité d'un titre, [#A].
 ** cracotte-directive
 Directives.
 ** cracotte-link
