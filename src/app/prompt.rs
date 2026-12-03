@@ -2,7 +2,11 @@
 //! la frappe s'affichent à la place des messages. Sert à créer et modifier
 //! un lien (Ctrl+N n, Ctrl+N e) : d'abord son texte, puis sa cible ; s'il y
 //! avait une sélection, son texte est déjà connu et l'on passe à la cible.
-//! Entrée valide une étape, Échap abandonne.
+//! Sert aussi au nom du fichier à enregistrer, une fois son dossier choisi
+//! dans le buffer du bas (Ctrl+F a). Entrée valide une étape, Échap
+//! abandonne.
+
+use std::path::PathBuf;
 
 use cracotte::document::BlockId;
 use cracotte::theme::DocTheme;
@@ -96,9 +100,55 @@ impl LinkPrompt {
     }
 }
 
+/// Nom du fichier à enregistrer dans `dir`.
+#[derive(Debug, Clone)]
+pub struct FileNamePrompt {
+    /// Document à enregistrer.
+    pub buffer: BufferId,
+    pub dir: PathBuf,
+    pub input: String,
+    pub chord: String,
+    focus: bool,
+}
+
+impl FileNamePrompt {
+    pub fn new(buffer: BufferId, dir: PathBuf, name: String, chord: String) -> Self {
+        Self {
+            buffer,
+            dir,
+            input: name,
+            chord,
+            focus: true,
+        }
+    }
+}
+
+/// Saisie en cours dans la barre d'état.
+#[derive(Debug, Clone)]
+pub enum Prompt {
+    Link(LinkPrompt),
+    FileName(FileNamePrompt),
+}
+
+impl Prompt {
+    /// Raccourci, invite, frappe et demande de clavier.
+    fn parts(&mut self) -> (&str, String, &mut String, &mut bool) {
+        match self {
+            Prompt::Link(p) => (&p.chord, p.label().to_owned(), &mut p.input, &mut p.focus),
+            Prompt::FileName(p) => (
+                &p.chord,
+                format!("Nom du fichier (dans {}/) : ", p.dir.display()).replace("//", "/"),
+                &mut p.input,
+                &mut p.focus,
+            ),
+        }
+    }
+}
+
 /// Dessine la saisie dans la barre d'état : le raccourci à gauche (buffer de
 /// raccourcis), l'invite, puis le champ.
-pub fn show(ui: &mut Ui, prompt: &mut LinkPrompt, theme: &DocTheme, zone_width: f32) {
+pub fn show(ui: &mut Ui, prompt: &mut Prompt, theme: &DocTheme, zone_width: f32) {
+    let (chord, label, input, focus) = prompt.parts();
     let font = FontId::monospace(13.0);
     ui.horizontal(|ui| {
         let height = ui.text_style_height(&eframe::egui::TextStyle::Monospace) + 2.0;
@@ -106,20 +156,18 @@ pub fn show(ui: &mut Ui, prompt: &mut LinkPrompt, theme: &DocTheme, zone_width: 
         ui.painter().text(
             rect.left_center() + vec2(4.0, 0.0),
             Align2::LEFT_CENTER,
-            &prompt.chord,
+            chord,
             font.clone(),
             theme.text,
         );
         ui.add_space(6.0);
         ui.add(Label::new(
-            RichText::new(prompt.label())
-                .font(font.clone())
-                .color(theme.title),
+            RichText::new(label).font(font.clone()).color(theme.title),
         ));
         ui.visuals_mut().selection.bg_fill = theme.selection;
         // Curseur plein, comme dans le document.
         let cursor = cracotte::style::BlockCursor::before(ui);
-        let output = TextEdit::singleline(&mut prompt.input)
+        let output = TextEdit::singleline(input)
             .id(Id::unique("cracotte-minibuffer"))
             .frame(Frame::new())
             .margin(Margin::ZERO)
@@ -130,7 +178,7 @@ pub fn show(ui: &mut Ui, prompt: &mut LinkPrompt, theme: &DocTheme, zone_width: 
         cursor.paint(ui, &output, theme.cursor, theme.background);
         let response = output.response;
         // Le champ garde le clavier tant que la saisie dure.
-        if std::mem::take(&mut prompt.focus) || !response.has_focus() {
+        if std::mem::take(focus) || !response.has_focus() {
             response.request_focus();
         }
     });

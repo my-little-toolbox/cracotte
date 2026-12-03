@@ -1,16 +1,15 @@
 //! Boîtes de dialogue modales, façon CDE : bandeau de titre bleu canard,
-//! boutons en relief alignés en bas.
+//! boutons en relief alignés en bas. Ouvrir et Enregistrer sous n'en sont
+//! pas : le fichier se choisit dans le buffer du bas (`file_browser.rs`).
 
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 
-use eframe::egui::{self, Context, Key, Margin, RichText, TextEdit};
+use eframe::egui::{self, Context, Key, Margin, RichText};
 
 use super::cde;
 use super::{Command, Pending};
 
 pub enum Dialog {
-    Open(String),
-    SaveAs(String),
     /// « Abandonner les modifications ? » avant `Pending`.
     Discard(Pending),
     /// « Remplacer ce fichier ? » avant « Enregistrer sous ».
@@ -26,48 +25,10 @@ pub enum Answer {
     Overwrite(PathBuf),
 }
 
-impl Dialog {
-    pub fn open(current: Option<&Path>) -> Self {
-        Dialog::Open(draft(current))
-    }
-
-    pub fn save_as(current: Option<&Path>) -> Self {
-        Dialog::SaveAs(draft(current))
-    }
-}
-
-/// Texte de départ du champ : le fichier courant, sinon le dossier courant.
-fn draft(current: Option<&Path>) -> String {
-    match current {
-        Some(path) => path.display().to_string(),
-        None => std::env::current_dir()
-            .map(|d| format!("{}/", d.display()))
-            .unwrap_or_default(),
-    }
-}
-
-/// `~/` développé ; extension `.crac` ajoutée à un nom qui n'en a pas.
-fn path_from(text: &str, add_extension: bool) -> Option<PathBuf> {
-    let text = text.trim();
-    if text.is_empty() || text.ends_with('/') {
-        return None;
-    }
-    let mut path = match (text.strip_prefix("~/"), std::env::var_os("HOME")) {
-        (Some(rest), Some(home)) => PathBuf::from(home).join(rest),
-        _ => PathBuf::from(text),
-    };
-    if add_extension && path.extension().is_none() {
-        path.set_extension(cracotte::EXTENSION);
-    }
-    Some(path)
-}
-
 /// Sélecteur, famille et titre de chaque boîte, pour le thème tartan
 /// (`cracotte-modal-open { mode: system; }`…).
 fn spec(dialog: &Dialog) -> Option<tartan::modal::Spec<'static>> {
     let (selector, family, title) = match dialog {
-        Dialog::Open(_) => ("cracotte-modal-open", "modal-prompt", "Ouvrir un document"),
-        Dialog::SaveAs(_) => ("cracotte-modal-save-as", "modal-prompt", "Enregistrer sous"),
         Dialog::Discard(_) => (
             "cracotte-modal-discard",
             "modal-confirm",
@@ -99,8 +60,6 @@ pub fn show(ctx: &Context, dialog: &mut Dialog, can_save: bool, commands: &mut V
     let shown = tartan::modal::show(ctx, spec, |ui| {
         let mut next = None;
         match dialog {
-            Dialog::Open(text) => path_prompt(ui, text, false, commands, Command::Open),
-            Dialog::SaveAs(text) => path_prompt(ui, text, true, commands, Command::SaveAs),
             Dialog::Discard(pending) => {
                 let question = match pending {
                     Pending::Quit => {
@@ -156,35 +115,6 @@ pub fn show(ctx: &Context, dialog: &mut Dialog, can_save: bool, commands: &mut V
     }
 }
 
-fn path_prompt(
-    ui: &mut egui::Ui,
-    text: &mut String,
-    add_extension: bool,
-    commands: &mut Vec<Command>,
-    command: fn(PathBuf) -> Command,
-) {
-    ui.add_space(8.0);
-    ui.horizontal(|ui| {
-        ui.add_space(8.0);
-        ui.label("Fichier :");
-        let field = ui.add(TextEdit::singleline(text).desired_width(ui.available_width() - 8.0));
-        if !field.has_focus() && !field.lost_focus() {
-            field.request_focus();
-        }
-    });
-    let enter = ui.input(|i| i.key_pressed(Key::Enter));
-    buttons(ui, |ui| {
-        let ok = cde::button(ui, "OK").clicked() || enter;
-        if ok && let Some(path) = path_from(text, add_extension) {
-            commands.push(Command::CloseDialog);
-            commands.push(command(path));
-        }
-        if cde::button(ui, "Annuler").clicked() {
-            commands.push(Command::CloseDialog);
-        }
-    });
-}
-
 fn body(ui: &mut egui::Ui, text: &str) {
     ui.add_space(10.0);
     egui::Frame::new()
@@ -201,26 +131,4 @@ fn buttons(ui: &mut egui::Ui, add: impl FnOnce(&mut egui::Ui)) {
         add(ui);
     });
     ui.add_space(4.0);
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn save_as_adds_the_extension_only_when_missing() {
-        assert_eq!(
-            path_from(" /tmp/notes ", true),
-            Some(PathBuf::from("/tmp/notes.crac"))
-        );
-        assert_eq!(
-            path_from("/tmp/notes.txt", true),
-            Some(PathBuf::from("/tmp/notes.txt"))
-        );
-        assert_eq!(
-            path_from("/tmp/notes", false),
-            Some(PathBuf::from("/tmp/notes"))
-        );
-        assert_eq!(path_from("/tmp/", true), None);
-    }
 }

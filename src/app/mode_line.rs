@@ -9,6 +9,7 @@ use cracotte::theme::DocTheme;
 use eframe::egui::{Align2, FontId, Label, RichText, Sense, TextWrapMode, Ui, vec2};
 
 use super::buffers::Buffer;
+use super::file_browser::{FileBrowser, Purpose};
 use super::{cde, keymap};
 
 fn font() -> FontId {
@@ -135,6 +136,30 @@ pub fn buffer_list(ui: &mut Ui, scroll: (f32, f32, f32), theme: &DocTheme, activ
         format!(
             "%%  {:<20} {:<4}        (Liste)--↑ ↓ Entrée : ouvrir · Échap : fermer",
             "*Documents*",
+            position(scroll)
+        ),
+        theme,
+        active,
+    );
+}
+
+/// Ligne de mode du choix d'un fichier (`%%` : lecture seule).
+pub fn file_browser(
+    ui: &mut Ui,
+    browser: &FileBrowser,
+    scroll: (f32, f32, f32),
+    theme: &DocTheme,
+    active: bool,
+) {
+    let enter = match browser.purpose {
+        Purpose::Open => "ouvrir",
+        Purpose::SaveAs => "choisir",
+    };
+    line(
+        ui,
+        format!(
+            "%%  {:<20} {:<4}        (Fichiers)--↑ ↓ Entrée : {enter} · Retour arrière : dossier parent · Échap : fermer",
+            browser.name(),
             position(scroll)
         ),
         theme,

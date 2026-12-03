@@ -55,7 +55,15 @@ elle, un `.crac` aurait l'icône d'un fichier texte. Wasabi a la même.
   `*Buffer List*` d'Emacs : texte riche en lecture seule, redimensionnable
   en faisant glisser la ligne de mode du document (comme dans Emacs ; hauteur retenue), fermé par Échap, `Ctrl+H f` ou le menu
   *Aide*. Il affiche l'aide (`h` après n'importe quel préfixe : ses
-  commandes et ce qu'elles font) ou la liste des documents ouverts.
+  commandes et ce qu'elles font), la liste des documents ouverts ou le
+  choix d'un fichier.
+- **Ouvrir et enregistrer sous passent par le buffer du bas**, pas par une
+  boîte de dialogue : `..`, les dossiers, puis les seuls documents `.crac`.
+  Un clic, ou ↑ ↓ puis Entrée, entre dans un dossier ou ouvre un document ;
+  Retour arrière remonte. On part du dossier du document courant, sinon de
+  celui du lancement (terminal) ou du dossier personnel (bureau). Pour
+  enregistrer sous, `./` choisit le dossier affiché, puis le nom se tape
+  dans la barre d'état.
   **Il prend le clavier à l'ouverture** : dans l'aide, un curseur plein se
   déplace comme dans un document (lecture seule) et Entrée suit un lien ;
   dans la liste, ↑ ↓ choisissent. Pg.préc / Pg.suiv défilent d'une page.
@@ -199,6 +207,7 @@ src/app/conf.rs   dossier de configuration XDG, écriture atomique
 src/app/preferences.rs preferences.conf
 manual/           le manuel, en .crac (sommaire : index.crac)
 src/app/buffer_list.rs liste des documents ouverts (buffer du bas)
+src/app/file_browser.rs choix d'un fichier à ouvrir ou du dossier où enregistrer (buffer du bas)
 src/app/          fenêtre : style CDE, menus, dialogues, lignes de mode
 ```
 
