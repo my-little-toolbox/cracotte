@@ -1,7 +1,7 @@
 //! Application de bureau. De haut en bas : menus, document courant édité
 //! en WYSIWYG et sa ligne de mode, buffer du bas (aide ou liste des
-//! documents ouverts : texte riche en lecture seule, redimensionnable,
-//! fermable) et sa ligne de mode, barre d'état (buffer de raccourcis,
+//! documents ouverts, ou choix d'un fichier à ouvrir ou enregistrer : texte
+//! riche en lecture seule, redimensionnable, fermable) et sa ligne de mode, barre d'état (buffer de raccourcis,
 //! messages). Pas d'onglets : on change de document par Ctrl+F → / ← (en
 //! anneau) ou par la liste (Ctrl+F l).
 
@@ -10,6 +10,7 @@ mod buffers;
 mod cde;
 mod conf;
 mod dialogs;
+mod file_browser;
 mod files;
 mod help;
 mod keymap;
@@ -32,15 +33,15 @@ use eframe::egui::{self, CentralPanel, Frame, Panel, ScrollArea, ViewportCommand
 
 use buffers::{Buffer, BufferId};
 use dialogs::Dialog;
+use file_browser::{Choice, FileBrowser, Purpose};
 use help::HelpPane;
-use prompt::LinkPrompt;
+use prompt::{FileNamePrompt, LinkPrompt, Prompt};
 
 /// Ce que l'utilisateur demande ; exécuté par `CracotteApp::run`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Command {
     New,
     AskOpen,
-    Open(PathBuf),
     Save,
     AskSaveAs,
     SaveAs(PathBuf),
@@ -68,6 +69,10 @@ pub enum Command {
     ListBuffers,
     /// Dans la liste qui a le clavier : ligne suivante (`1`), précédente (`-1`).
     ListMove(i32),
+    /// Clic sur une ligne de la liste des fichiers : la choisir.
+    ListPick(usize),
+    /// Retour arrière dans la liste des fichiers : dossier parent.
+    ListUp,
     /// Faire défiler le buffer du bas qui a le clavier.
     PaneScroll(Scroll),
     /// Passer le clavier du document au buffer du bas, ou l'inverse.
@@ -135,8 +140,13 @@ pub struct CracotteApp {
     settings: preferences::Settings,
     settings_path: Option<PathBuf>,
     dialog: Option<Dialog>,
-    /// Saisie en cours dans la barre d'état (texte et cible d'un lien).
-    prompt: Option<LinkPrompt>,
+    /// Saisie en cours dans la barre d'état (texte et cible d'un lien, nom
+    /// du fichier à enregistrer).
+    prompt: Option<Prompt>,
+    /// Dossier de départ du choix d'un fichier quand le document courant n'en
+    /// a pas : celui du lancement depuis un terminal, sinon le dossier
+    /// personnel (lancement depuis le bureau).
+    start_dir: PathBuf,
     /// Raccourcis composés : préfixe en attente.
     chords: keymap::Chords,
     /// Commandes reconnues par `raw_input_hook`, exécutées à l'image.
@@ -168,6 +178,7 @@ impl CracotteApp {
             settings_path: preferences::default_path(),
             dialog: None,
             prompt: None,
+            start_dir: start_dir(),
             chords: keymap::Chords::default(),
             queued: Vec::new(),
             message: String::new(),
@@ -219,17 +230,12 @@ impl CracotteApp {
                 self.add_buffer(None, Document::default());
                 self.message = "Nouveau document.".to_owned();
             }
-            Command::AskOpen => {
-                self.dialog = Some(Dialog::open(self.buffer().path.as_deref()));
-            }
-            Command::Open(path) => self.open(path),
+            Command::AskOpen => self.browse(Purpose::Open),
             Command::Save => match self.buffer().path.clone() {
                 Some(path) => self.save_to(self.active, path),
-                None => self.dialog = Some(Dialog::save_as(None)),
+                None => self.browse(Purpose::SaveAs),
             },
-            Command::AskSaveAs => {
-                self.dialog = Some(Dialog::save_as(self.buffer().path.as_deref()));
-            }
+            Command::AskSaveAs => self.browse(Purpose::SaveAs),
             Command::SaveAs(path) => {
                 let path = absolute(path);
                 if path.exists() && self.buffer().path.as_ref() != Some(&path) {
@@ -298,11 +304,32 @@ impl CracotteApp {
                 self.focus_pane();
                 self.list_follow = true;
             }
-            Command::ListMove(delta) => {
-                if let Some(Pane::Buffers { selected }) = &mut self.pane {
+            Command::ListMove(delta) => match &mut self.pane {
+                Some(Pane::Buffers { selected }) => {
                     let count = self.buffers.len() as i64;
                     *selected = (*selected as i64 + i64::from(delta)).clamp(0, count - 1) as usize;
                     self.list_follow = true;
+                }
+                Some(Pane::Files(browser)) => {
+                    browser.move_by(delta);
+                    self.list_follow = true;
+                }
+                _ => {}
+            },
+            Command::ListPick(index) => {
+                // Pendant la saisie du nom, le dossier est déjà choisi.
+                if self.prompt.is_none()
+                    && let Some(Pane::Files(browser)) = &mut self.pane
+                {
+                    browser.selected = index;
+                    self.pane_focus = true;
+                    self.run(Command::ListActivate);
+                }
+            }
+            Command::ListUp => {
+                if let Some(Pane::Files(browser)) = &mut self.pane {
+                    let choice = browser.up();
+                    self.chosen(choice);
                 }
             }
             Command::PaneScroll(scroll) => self.pane_scroll = Some(scroll),
@@ -315,11 +342,18 @@ impl CracotteApp {
                     self.focus_pane();
                 }
             }
-            Command::ListActivate => {
-                if let Some(Pane::Buffers { selected }) = self.pane {
+            Command::ListActivate => match &mut self.pane {
+                Some(Pane::Buffers { selected }) => {
+                    let selected = *selected;
                     self.switch_to(selected);
                 }
-            }
+                Some(Pane::Files(browser)) => {
+                    if let Some(choice) = browser.activate() {
+                        self.chosen(choice);
+                    }
+                }
+                _ => {}
+            },
             Command::ClosePane => {
                 self.pane = None;
                 self.focus_document();
@@ -342,9 +376,15 @@ impl CracotteApp {
             Command::FollowLink { target, from_pane } => self.follow(&target, from_pane),
             Command::PromptSubmit => self.submit_prompt(),
             Command::PromptCancel => {
+                let naming = matches!(self.prompt, Some(Prompt::FileName(_)));
                 self.prompt = None;
                 self.message = "Annulé.".to_owned();
-                self.focus_document();
+                // Le nom abandonné, on peut choisir un autre dossier.
+                if naming && matches!(self.pane, Some(Pane::Files(_))) {
+                    self.focus_pane();
+                } else {
+                    self.focus_document();
+                }
             }
             Command::CloseDialog => self.dialog = None,
         }
@@ -518,20 +558,66 @@ impl CracotteApp {
                 ),
             }
         };
-        self.prompt = Some(prompt);
+        self.prompt = Some(Prompt::Link(prompt));
         self.pane_focus = false;
         self.message.clear();
     }
 
-    /// Entrée dans la saisie : étape suivante, ou lien posé.
+    /// Ctrl+F o, Ctrl+F a (ou Ctrl+F s sans nom) : choix du fichier dans le
+    /// buffer du bas, depuis le dossier du document courant, sinon
+    /// `start_dir`.
+    fn browse(&mut self, purpose: Purpose) {
+        let dir = self
+            .buffer()
+            .path
+            .as_deref()
+            .and_then(|p| p.parent())
+            .map_or_else(|| self.start_dir.clone(), PathBuf::from);
+        self.pane = Some(Pane::Files(FileBrowser::new(purpose, dir)));
+        self.prompt = None;
+        self.focus_pane();
+        self.list_follow = true;
+        self.pane_scroll = Some(Scroll::Top);
+        self.message.clear();
+    }
+
+    /// Suite d'une ligne choisie dans la liste des fichiers.
+    fn chosen(&mut self, choice: Choice) {
+        match choice {
+            Choice::Moved => {
+                self.list_follow = true;
+                self.pane_scroll = Some(Scroll::Top);
+            }
+            Choice::Open(path) => {
+                self.pane = None;
+                self.focus_document();
+                self.open(path);
+            }
+            Choice::Name { dir, name } => {
+                let chord = format!("{} a", keymap::prefix_text('f'));
+                let prompt = FileNamePrompt::new(self.buffer().id, dir, name, chord);
+                self.prompt = Some(Prompt::FileName(prompt));
+                self.pane_focus = false;
+                self.message.clear();
+            }
+            Choice::Error(message) => self.message = message,
+        }
+    }
+
+    /// Entrée dans la saisie : étape suivante, lien posé ou document
+    /// enregistré.
     fn submit_prompt(&mut self) {
-        let Some(prompt) = &mut self.prompt else {
-            return;
+        let prompt = match &mut self.prompt {
+            Some(Prompt::Link(prompt)) => prompt,
+            Some(Prompt::FileName(_)) => return self.submit_file_name(),
+            None => return,
         };
         if !prompt.submit() {
             return;
         }
-        let prompt = self.prompt.take().expect("saisie en cours");
+        let Some(Prompt::Link(prompt)) = self.prompt.take() else {
+            return;
+        };
         let Some(buffer) = self.buffers.iter_mut().find(|b| b.id == prompt.buffer) else {
             return;
         };
@@ -555,6 +641,27 @@ impl CracotteApp {
                 self.focus_document();
             }
         }
+    }
+
+    /// Entrée sur le nom du fichier : enregistrement dans le dossier choisi
+    /// (« Remplacer ? » si le fichier existe).
+    fn submit_file_name(&mut self) {
+        let Some(Prompt::FileName(prompt)) = &self.prompt else {
+            return;
+        };
+        let Some(path) = file_browser::save_path(&prompt.dir, &prompt.input) else {
+            self.message = "Donnez un nom de fichier.".to_owned();
+            return;
+        };
+        let Some(index) = self.buffers.iter().position(|b| b.id == prompt.buffer) else {
+            self.prompt = None;
+            return;
+        };
+        self.prompt = None;
+        self.pane = None;
+        self.active = index;
+        self.focus_document();
+        self.run(Command::SaveAs(path));
     }
 
     /// Ouvre la cible d'un lien (clic ou Entrée).
@@ -837,6 +944,9 @@ impl CracotteApp {
                 Pane::Buffers { .. } => {
                     mode_line::buffer_list(ui, self.pane_metrics, &theme, active);
                 }
+                Pane::Files(browser) => {
+                    mode_line::file_browser(ui, browser, self.pane_metrics, &theme, active);
+                }
             });
         let (offset, visible, content) = self.pane_metrics;
         let target = self.pane_scroll.take().map(|scroll| {
@@ -890,6 +1000,12 @@ impl CracotteApp {
                                         commands.push(Command::SwitchTo(index));
                                     }
                                 }
+                                Pane::Files(browser) => {
+                                    let clicked = file_browser::show(ui, browser, follow, &theme);
+                                    if let Some(index) = clicked {
+                                        commands.push(Command::ListPick(index));
+                                    }
+                                }
                             }
                         });
                     })
@@ -928,6 +1044,23 @@ pub enum Scroll {
     Bottom,
 }
 
+/// Dossier de départ du choix d'un fichier : celui où l'on a lancé
+/// Cracotte depuis un terminal ; lancé depuis le bureau (pas de terminal),
+/// le dossier personnel.
+fn start_dir() -> PathBuf {
+    use std::io::IsTerminal;
+    let here = std::env::current_dir().ok();
+    let chosen = if std::io::stdin().is_terminal() {
+        here.clone()
+    } else {
+        None
+    };
+    chosen
+        .or_else(file_browser::home)
+        .or(here)
+        .unwrap_or_else(|| PathBuf::from("/"))
+}
+
 /// Chemin absolu : un même fichier ouvert deux fois est reconnu, et la liste
 /// des documents montre son dossier.
 fn absolute(path: PathBuf) -> PathBuf {
@@ -941,6 +1074,8 @@ enum Pane {
     Buffers {
         selected: usize,
     },
+    /// Choix d'un fichier à ouvrir, ou du dossier où enregistrer.
+    Files(FileBrowser),
 }
 
 impl eframe::App for CracotteApp {
@@ -985,11 +1120,13 @@ impl eframe::App for CracotteApp {
             return;
         }
         // Échap ferme le buffer du bas. Quand il a le clavier, il prend les
-        // flèches, les pages, Début et Fin (et Entrée dans la liste).
+        // flèches, les pages, Début et Fin (et Entrée dans une liste, Retour
+        // arrière dans celle des fichiers).
         // Dans l'aide, les flèches, Début et Fin déplacent son curseur
         // (champ en lecture seule) : seules les pages font défiler.
         let focused = self.pane_focus;
-        let list = focused && matches!(self.pane, Some(Pane::Buffers { .. }));
+        let list = focused && matches!(self.pane, Some(Pane::Buffers { .. } | Pane::Files(_)));
+        let files = focused && matches!(self.pane, Some(Pane::Files(_)));
         raw_input.events.retain(|event| {
             let egui::Event::Key {
                 key,
@@ -1008,6 +1145,7 @@ impl eframe::App for CracotteApp {
                 egui::Key::ArrowUp if list => Command::ListMove(-1),
                 egui::Key::ArrowDown if list => Command::ListMove(1),
                 egui::Key::Enter if list => Command::ListActivate,
+                egui::Key::Backspace if files => Command::ListUp,
 
                 egui::Key::PageUp if focused => Command::PaneScroll(Scroll::Pages(-1)),
                 egui::Key::PageDown if focused => Command::PaneScroll(Scroll::Pages(1)),
@@ -1042,7 +1180,7 @@ impl eframe::App for CracotteApp {
                 Some(prompt) => prompt::show(ui, prompt, &theme, mode_line::SHORTCUT_ZONE),
                 None => mode_line::status(ui, self.chords.pending(), &self.message, &theme),
             });
-        if self.pane_focus && matches!(self.pane, Some(Pane::Buffers { .. })) {
+        if self.pane_focus && matches!(self.pane, Some(Pane::Buffers { .. } | Pane::Files(_))) {
             // La liste a le clavier : aucun champ du document ne le garde.
             ctx.memory_mut(|m| {
                 if let Some(id) = m.focused() {
