@@ -12,6 +12,9 @@ Identifiant du thème : egui-light ou egui-dark (thèmes d'egui, toujours prése
 ** pane_height
 Hauteur du buffer du bas, en points ; réglée en faisant glisser la ligne de mode du document.
 
+* Les fichiers récents
+La page d'accueil propose les cinq derniers fichiers ouverts ou enregistrés. Ce n'est pas un réglage : la liste se range, toujours selon freedesktop, dans $XDG_STATE_HOME/cracotte/recent-files, c'est-à-dire ~/.local/state/cracotte/recent-files en général, un chemin par ligne, le plus récent d'abord. On peut supprimer ce fichier pour vider la liste.
+
 * Les thèmes tartan
 Les thèmes sont communs à Cracotte et à Wasabi : ce sont des feuilles de style, à la manière de CSS, du projet tartan. Une modification se voit dans les deux applications ; chacune garde son propre choix de thème. Ils se rangent dans $XDG_DATA_HOME/tartan/, c'est-à-dire ~/.local/share/tartan/ en général, puis dans les dossiers de $XDG_DATA_DIRS (/usr/local/share/tartan/, /usr/share/tartan/). Sans thème installé, Cracotte prend egui sombre.
 

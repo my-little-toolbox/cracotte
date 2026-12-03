@@ -20,7 +20,9 @@ mod menu;
 mod mode_line;
 mod preferences;
 mod prompt;
+mod recent;
 mod scrollbar;
+mod welcome;
 
 use std::path::PathBuf;
 
@@ -98,6 +100,8 @@ pub enum Command {
     /// Échap pendant une saisie.
     PromptCancel,
     CloseDialog,
+    /// Page d'accueil : ouvrir le fichier récent n° `index` (à partir de 0).
+    OpenRecent(usize),
 }
 
 /// Action qui abandonnerait des modifications : demandée d'abord.
@@ -127,6 +131,11 @@ pub struct CracotteApp {
     pane_rect: Option<egui::Rect>,
     /// Logo de l'application, chargé à la première page qui le demande.
     logo: Option<egui::TextureHandle>,
+    /// Page d'accueil affichée à la place du document (démarrage sans
+    /// fichier), jusqu'à Échap ou l'ouverture d'un document.
+    welcome: bool,
+    /// Derniers fichiers ouverts (`$XDG_STATE_HOME/cracotte/recent-files`).
+    recent: recent::Recent,
     /// Ligne de mode du document quand elle sert de poignée : la saisir ne
     /// change pas la zone qui a le clavier.
     grip_rect: Option<egui::Rect>,
@@ -170,6 +179,8 @@ impl CracotteApp {
             pane_metrics: (0.0, 0.0, 0.0),
             pane_rect: None,
             logo: None,
+            welcome: paths.is_empty(),
+            recent: recent::Recent::load(),
             grip_rect: None,
             catalog: tartan::Catalog::discover(),
             colors: DocTheme::egui_dark(),
@@ -387,6 +398,11 @@ impl CracotteApp {
                 }
             }
             Command::CloseDialog => self.dialog = None,
+            Command::OpenRecent(index) => {
+                if let Some(path) = self.recent.files().get(index).cloned() {
+                    self.open(path);
+                }
+            }
         }
     }
 
@@ -797,6 +813,7 @@ impl CracotteApp {
         let doc = match files::read(&path) {
             Ok(text) => {
                 self.message = format!("Lu {}", path.display());
+                self.remember(&path);
                 cracotte::parse(&text)
             }
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
@@ -814,12 +831,20 @@ impl CracotteApp {
         self.add_buffer(Some(path), doc);
     }
 
+    /// `path` passe en tête des fichiers récents.
+    fn remember(&mut self, path: &std::path::Path) {
+        if let Err(e) = self.recent.push(path) {
+            self.message = format!("Fichiers récents non enregistrés : {e}");
+        }
+    }
+
     fn save_to(&mut self, index: usize, path: PathBuf) {
         self.dialog = None;
         let text = self.buffers[index].text();
         match files::write(&path, &text) {
             Ok(()) => {
                 self.message = format!("Écrit {}", path.display());
+                self.remember(&path);
                 self.buffers[index].mark_saved(path, text);
             }
             Err(e) => self.dialog = Some(Dialog::Error(format!("{} : {e}", path.display()))),
@@ -892,6 +917,13 @@ impl CracotteApp {
     /// Le document courant, édité en place, collé aux bords de la fenêtre.
     fn page(&mut self, ui: &mut egui::Ui) {
         let theme = self.doc_theme();
+        if self.welcome {
+            let logo = self.logo_texture(ui.ctx());
+            if let Some(index) = welcome::show(ui, logo.as_ref(), &theme, self.recent.files()) {
+                self.queued.push(Command::OpenRecent(index));
+            }
+            return;
+        }
         let buffer = &mut self.buffers[self.active];
         let salt = format!("page-{}", buffer.id);
         let area = ScrollArea::vertical().auto_shrink(false);
@@ -1022,10 +1054,49 @@ impl CracotteApp {
 }
 
 impl CracotteApp {
+    /// Touches de la page d'accueil, qui a le clavier : un chiffre ouvre le
+    /// fichier récent de ce numéro, Échap (buffer du bas fermé) laisse place
+    /// au nouveau document. Les autres touches de frappe ne font rien : le
+    /// document caché ne les reçoit pas. Les raccourcis composés sont déjà
+    /// passés.
+    fn welcome_keys(&mut self, raw_input: &mut egui::RawInput) {
+        let pane_open = self.pane.is_some();
+        raw_input.events.retain(|event| match event {
+            egui::Event::Key {
+                key: egui::Key::Escape,
+                pressed: true,
+                modifiers,
+                ..
+            } if modifiers.is_none() => {
+                if pane_open {
+                    return true; // Échap ferme d'abord le buffer du bas.
+                }
+                self.welcome = false;
+                false
+            }
+            egui::Event::Key { modifiers, .. } => {
+                modifiers.ctrl || modifiers.alt || modifiers.command
+            }
+            // Le chiffre tel que tapé : sur un clavier français, il prend Maj.
+            egui::Event::Text(text) => {
+                if let Some(n) = text
+                    .parse::<usize>()
+                    .ok()
+                    .filter(|n| (1..=recent::MAX).contains(n))
+                {
+                    self.queued.push(Command::OpenRecent(n - 1));
+                }
+                false
+            }
+            egui::Event::Paste(_) | egui::Event::Ime(_) => false,
+            _ => true,
+        });
+    }
+
     /// Texture du logo (rendu du SVG de l'application, une seule fois).
     fn logo_texture(&mut self, ctx: &egui::Context) -> Option<egui::TextureHandle> {
         if self.logo.is_none() {
-            let image = crate::icon::logo(192)?;
+            let image = crate::icon::logo(256)?;
             self.logo = Some(ctx.load_texture("cracotte-logo", image, Default::default()));
         }
         self.logo.clone()
@@ -1116,7 +1187,13 @@ impl eframe::App for CracotteApp {
                 keymap::Outcome::Unknown(message) => self.message = message,
             }
         }
-        if !enabled || had_prefix || self.chords.pending().is_some() || self.pane.is_none() {
+        if !enabled || had_prefix || self.chords.pending().is_some() {
+            return;
+        }
+        if self.welcome && !self.pane_focus {
+            self.welcome_keys(raw_input);
+        }
+        if self.pane.is_none() {
             return;
         }
         // Échap ferme le buffer du bas. Quand il a le clavier, il prend les
@@ -1239,6 +1316,10 @@ impl eframe::App for CracotteApp {
             if grip.drag_stopped() {
                 self.save_settings();
             }
+        }
+        // Un document ouvert ou créé autrement (menus) efface aussi l'accueil.
+        if self.welcome && (self.buffers.len() != 1 || !self.buffer().is_blank()) {
+            self.welcome = false;
         }
         CentralPanel::default()
             .frame(Frame::new().fill(theme.background))

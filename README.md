@@ -17,6 +17,11 @@ cargo run -- exemples/demo.crac
 
 Un chemin qui n'existe pas ouvre un document vide, créé au premier
 enregistrement (comme `find-file`). Plusieurs fichiers peuvent être donnés.
+Sans fichier, une **page d'accueil** s'affiche, comme celle de Vim : logo,
+nom aux couleurs de l'arc-en-ciel (lisibles sur tout thème), version et les
+cinq derniers fichiers ouverts, numérotés (leur chiffre ou un clic les
+ouvre ; liste dans `$XDG_STATE_HOME/cracotte/recent-files`). Échap, et
+elle seule, l'efface et laisse place à un nouveau document.
 
 ## Installer
 

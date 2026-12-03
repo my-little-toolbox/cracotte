@@ -1,5 +1,8 @@
 //! Fichiers de configuration, selon la norme freedesktop (XDG Base
 //! Directory) : `$XDG_CONFIG_HOME/cracotte/`, par défaut `~/.config/cracotte/`.
+//! Ce que Cracotte retient d'une session à l'autre sans être un réglage
+//! (fichiers récents) va dans `$XDG_STATE_HOME/cracotte/`, par défaut
+//! `~/.local/state/cracotte/`.
 //! Lecture d'un fichier peut-être absent, écriture atomique.
 
 use std::fs::{File, OpenOptions};
@@ -16,23 +19,37 @@ pub fn config_dir() -> Option<PathBuf> {
     )
 }
 
+/// Dossier d'état de Cracotte (historique, fichiers récents).
+pub fn state_dir() -> Option<PathBuf> {
+    base_dir(
+        std::env::var_os("XDG_STATE_HOME").map(PathBuf::from),
+        std::env::var_os("HOME").map(PathBuf::from),
+        ".local/state",
+    )
+}
+
 /// `$XDG_CONFIG_HOME` s'il est absolu (une valeur vide ou relative est
 /// ignorée, comme le veut la norme), sinon `~/.config`.
 fn config_dir_from(xdg: Option<PathBuf>, home: Option<PathBuf>) -> Option<PathBuf> {
+    base_dir(xdg, home, ".config")
+}
+
+/// Variable XDG si elle est absolue, sinon `~/<default>` ; puis `cracotte`.
+fn base_dir(xdg: Option<PathBuf>, home: Option<PathBuf>, default: &str) -> Option<PathBuf> {
     let base = xdg
         .filter(|p| p.is_absolute())
-        .or_else(|| Some(home.filter(|p| p.is_absolute())?.join(".config")))?;
+        .or_else(|| Some(home.filter(|p| p.is_absolute())?.join(default)))?;
     Some(base.join("cracotte"))
 }
 
 /// Écrit un fichier de configuration : son dossier est créé au besoin, le
 /// fichier n'est jamais à moitié écrit.
-pub fn write_config(path: &Path, text: &str) -> io::Result<()> {
+pub fn write_config(path: &Path, text: impl AsRef<[u8]>) -> io::Result<()> {
     if let Some(parent) = path.parent() {
         std::fs::create_dir_all(parent)?;
     }
     let (temporary, mut file) = create_temporary(path)?;
-    file.write_all(text.as_bytes())
+    file.write_all(text.as_ref())
         .and_then(|()| file.sync_all())
         .and_then(|()| {
             drop(file);
@@ -101,6 +118,10 @@ mod tests {
             Some(PathBuf::from("/home/moi/.config/cracotte"))
         );
         assert_eq!(config_dir_from(Some("".into()), None), None);
+        assert_eq!(
+            base_dir(None, home, ".local/state"),
+            Some(PathBuf::from("/home/moi/.local/state/cracotte"))
+        );
     }
 
     #[test]
