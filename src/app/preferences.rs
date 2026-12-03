@@ -46,7 +46,7 @@ pub fn load(path: &Path) -> Settings {
 }
 
 pub fn save(path: &Path, settings: &Settings) -> io::Result<()> {
-    super::conf::write_config(path, &serialize(settings))
+    super::conf::write_config(path, serialize(settings))
 }
 
 fn parse(text: &str) -> Settings {

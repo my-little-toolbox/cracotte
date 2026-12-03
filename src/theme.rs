@@ -5,7 +5,8 @@
 //! et « egui sombre », du style d'egui (`from_visuals`). Aucune couleur de
 //! thème n'est écrite ici : leur seule source est le thème.
 
-use egui::{Color32, Margin, Visuals};
+use egui::ecolor::Hsva;
+use egui::{Color32, Margin, Rgba, Visuals};
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct DocTheme {
@@ -156,6 +157,46 @@ impl DocTheme {
     pub fn level(&self, level: usize) -> Color32 {
         self.levels[level.saturating_sub(1) % self.levels.len()]
     }
+
+    /// `count` couleurs de l'arc-en-ciel, du rouge au violet, lisibles sur
+    /// le fond du document : chaque teinte est assombrie (fond clair) ou
+    /// éclaircie (fond sombre) jusqu'à un contraste de `RAINBOW_CONTRAST`.
+    /// Rien n'est tiré du thème : seul le fond compte, quel qu'il soit.
+    pub fn rainbow(&self, count: usize) -> Vec<Color32> {
+        let background = self.background;
+        let toward = if contrast(Color32::BLACK, background) > contrast(Color32::WHITE, background)
+        {
+            Color32::BLACK
+        } else {
+            Color32::WHITE
+        };
+        (0..count)
+            .map(|i| {
+                // Du rouge (0) au violet (0,8) : le tour complet reviendrait au rouge.
+                let hue = 0.8 * i as f32 / count.saturating_sub(1).max(1) as f32;
+                let pure = Color32::from(Hsva::new(hue, 0.8, 1.0, 1.0));
+                (0..=20)
+                    .map(|step| pure.lerp_to_gamma(toward, step as f32 / 20.0))
+                    .find(|c| contrast(*c, background) >= RAINBOW_CONTRAST)
+                    .unwrap_or(toward)
+            })
+            .collect()
+    }
+}
+
+/// Contraste minimal des lettres de l'arc-en-ciel (WCAG, grand texte : 3).
+pub const RAINBOW_CONTRAST: f32 = 3.5;
+
+/// Rapport de contraste WCAG entre deux couleurs opaques (1 à 21).
+pub fn contrast(a: Color32, b: Color32) -> f32 {
+    let (la, lb) = (luminance(a), luminance(b));
+    (la.max(lb) + 0.05) / (la.min(lb) + 0.05)
+}
+
+/// Luminance relative (WCAG) : `Rgba` est déjà en couleurs linéaires.
+fn luminance(c: Color32) -> f32 {
+    let c = Rgba::from(c);
+    0.2126 * c.r() + 0.7152 * c.g() + 0.0722 * c.b()
 }
 
 #[cfg(test)]
@@ -172,6 +213,35 @@ mod tests {
                 assert_ne!(fill, text);
             }
             assert_ne!(theme.mode_line, theme.mode_line_inactive);
+        }
+    }
+
+    /// Les lettres de l'arc-en-ciel se lisent sur tout fond, et restent
+    /// toutes différentes.
+    #[test]
+    fn the_rainbow_is_readable_on_any_background() {
+        for background in [
+            Color32::WHITE,
+            Color32::BLACK,
+            Color32::from_rgb(0xae, 0xb2, 0xc3),
+            Color32::from_rgb(0x2f, 0x4f, 0x4f),
+            Color32::from_gray(0x80),
+        ] {
+            let theme = DocTheme {
+                background,
+                ..DocTheme::egui_light()
+            };
+            let colors = theme.rainbow(8);
+            assert_eq!(colors.len(), 8);
+            for c in &colors {
+                assert!(
+                    contrast(*c, background) >= RAINBOW_CONTRAST,
+                    "{c:?} sur {background:?}"
+                );
+            }
+            for pair in colors.windows(2) {
+                assert_ne!(pair[0], pair[1]);
+            }
         }
     }
 

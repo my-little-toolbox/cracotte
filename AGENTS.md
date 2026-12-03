@@ -86,13 +86,15 @@ cargo build --lib --no-default-features   # la bibliothèque seule, sans eframe
    `$XDG_CONFIG_HOME/cracotte/` (`app/conf.rs`, écriture atomique, jamais
    de lien symbolique suivi). Un réglage persistant s'ajoute à `Settings`
    **et** à `preferences.rs` (`parse` et `serialize`), et à la page
-   `manual/configuration.crac`. Les thèmes sont ceux de tartan
+   `manual/configuration.crac`. Ce qui n'est pas un réglage (fichiers
+   récents, `app/recent.rs`) va dans `$XDG_STATE_HOME/cracotte/`
+   (`conf::state_dir`). Les thèmes sont ceux de tartan
    (`../tartan`, partagés avec Wasabi) : une couleur du document est un
    champ de `DocTheme`, lu dans un composant `cracotte-*` (déclaré dans
    `tartan::COMPONENTS`, décrit dans les thèmes de `../tartan/themes`) et
    titré dans `manual/configuration.crac` (test). L'habillage (`app/cde.rs`,
    `Chrome`) lit les composants communs ; toute boîte de dialogue passe
-   par `tartan::modal::show` avec son sélecteur `cracotte-modal-*`. Les tests et les essais sous Xvfb utilisent un `XDG_CONFIG_HOME` isolé, jamais celui de
+   par `tartan::modal::show` avec son sélecteur `cracotte-modal-*`. Les tests et les essais sous Xvfb utilisent un `XDG_CONFIG_HOME` et un `XDG_STATE_HOME` isolés, jamais celui de
    l'utilisateur.
 6. Aucune perte de données : écriture par `app/files.rs` (temporaire puis
    renommage), confirmation avant d'abandonner des modifications ou de
