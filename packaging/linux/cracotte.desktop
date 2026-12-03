@@ -1,0 +1,19 @@
+[Desktop Entry]
+Type=Application
+Version=1.5
+Name=Cracotte
+GenericName=Prise de notes
+GenericName[en]=Note Taking
+Comment=Prendre des notes à la manière du mode Org d'Emacs, habillé façon CDE
+Comment[en]=Take notes in the spirit of Emacs Org mode, with a CDE look
+# install.sh remplace ces deux lignes par le chemin complet du programme installé.
+TryExec=cracotte
+Exec=cracotte %F
+Icon=cracotte
+Terminal=false
+Categories=Office;TextEditor;
+Keywords=notes;org;emacs;cases;tâches;todo;outline;
+MimeType=application/x-cracotte;
+StartupNotify=true
+# Même nom que l'app_id de la fenêtre (src/main.rs) : associe la fenêtre au lanceur.
+StartupWMClass=cracotte

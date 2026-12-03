@@ -1,0 +1,72 @@
+@title À faire
+
+Ce qui reste à faire dans Cracotte, par thème. Une case se coche quand c'est livré. Le premier titre reprend ce qui a été demandé ; les autres sont des propositions, à trier.
+
+* Demandé
+** Images dans les documents
+Pouvoir intégrer une image dans un document, de deux façons au choix.
+
+- [ ] Image intégrée au fichier (façon BLOB) : le document reste un seul fichier, qui se copie et s'envoie seul
+- [ ] Image liée : un chemin (file://, relatif au document) ou une adresse (https://), l'image restant à côté
+- [ ] Syntaxe dans le fichier, dans l'esprit de Markdown (une image seule sur sa ligne)
+- [ ] Affichage dans l'éditeur, dans le rendu en lecture seule (aperçu de Wasabi) et dans l'aide
+- [ ] Raccourcis et menu Insertion : insérer une image, choisir entre intégrer et lier
+- [ ] Taille d'affichage : largeur de la page au plus, ou taille choisie
+- [ ] Remplacer la directive @logo de la page À propos par une vraie image
+
+* Le cœur de l'outil
+** Données lues par une API
+L'idée de départ : aller chercher des données et les afficher dans le document.
+
+- [ ] Bloc @api : adresse, méthode, en-têtes, et ce qu'il faut afficher de la réponse
+- [ ] Lecture hors du fil de l'interface, avec un état visible (chargement, erreur, date du dernier rafraîchissement)
+- [ ] Rendu en texte, liste ou tableau ; rafraîchir au clavier
+- [ ] Secrets (jetons d'accès) hors du document : dans la configuration
+
+** Édition
+- [ ] Annuler et rétablir partout (Ctrl+Z, Ctrl+Y), y compris les changements de structure : couper, fusionner, déplacer, changer de style
+- [ ] Déplacer un titre avec toute sa section (Ctrl+B ↑ ↓)
+- [ ] Mise en forme dans le texte : gras, italique, code
+- [ ] Listes à puces et listes numérotées
+- [ ] Blocs de code et citations
+- [ ] Tableaux simples
+- [ ] Rechercher, et remplacer, dans le document
+- [ ] Tab sur un titre : le replier ou le déplier, comme dans Org
+
+** À la manière d'Org
+- [ ] États sur les titres (À FAIRE, FAIT) qui comptent dans l'avancement
+- [ ] Dates, échéances et rappels
+- [ ] Étiquettes sur les titres, et filtrage
+- [ ] Agenda : les échéances de plusieurs documents dans le buffer du bas
+
+** Liens
+- [ ] Lien vers un titre d'un autre document, ou du même (crac://notes.crac#titre)
+- [ ] Complétion des chemins et des pages dans la barre d'état pendant la saisie d'un lien
+- [ ] Déposer un fichier dans la page : un lien file:// vers lui
+- [ ] Entrée juste après un lien : le suivre aussi
+
+* Fichiers et fenêtre
+- [ ] Ouvrir et Enregistrer sous par la barre d'état, avec complétion des chemins, au lieu des boîtes de dialogue
+- [ ] Documents récents, et réouverture de ceux de la dernière session
+- [ ] Copie de secours régulière d'un document modifié, comme les #fichiers# d'Emacs
+- [ ] Prévenir quand le fichier a changé sur le disque pendant qu'il est ouvert
+- [ ] Plan du document (ses titres) dans le buffer du bas, pour y sauter
+- [ ] Deux documents l'un au-dessus de l'autre, comme C-x 2
+
+* Apparence et configuration
+- [ ] Palettes de l'habillage CDE réglables dans les thèmes, comme les palettes de CDE
+- [ ] Recharger les thèmes sans relancer
+- [ ] Taille du texte réglable (Ctrl+D + et Ctrl+D -)
+- [ ] Choix du curseur : plein ou barre, clignotant ou non
+
+* Intégration et diffusion
+- [ ] Aperçu des .crac dans Wasabi, par cracotte::render
+- [ ] Lanceur .desktop, icône installée et type MIME .crac, comme Wasabi
+- [ ] Export HTML, puis PDF
+- [ ] Paquets .deb et AppImage
+
+* Jamais essayé
+- [ ] Wayland
+- [ ] Écran haute densité
+- [ ] Ouverture réelle d'une page web et d'un fichier par xdg-open
+- [ ] Gros documents (plusieurs milliers de blocs)

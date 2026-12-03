@@ -1,0 +1,39 @@
+@title Aide de Cracotte
+
+[À propos de Cracotte](doc://a-propos)
+
+Cracotte est un traitement de texte à la manière du mode Org d'Emacs : des titres que l'on replie, des paragraphes, des listes à cocher, le tout édité directement dans la page.
+
+Cette aide s'affiche dans le buffer du bas, en lecture seule. Son curseur se déplace aux flèches comme dans un document ; Entrée ou un clic sur un lien l'ouvre. Pg.préc et Pg.suiv la font défiler d'une page. Échap la ferme.
+
+* Les raccourcis composés
+Toute commande passe par un menu ou par un raccourci composé : Ctrl+lettre (le préfixe), puis une seconde touche. Le préfixe est mnémonique : f pour fichier, t pour titre, k pour case (« checK »)…
+
+Le préfixe en attente s'affiche en bas à gauche, dans le buffer de raccourcis. Échap l'annule. Après n'importe quel préfixe, h affiche sa page d'aide.
+
+La seconde touche se tape avec ou sans Ctrl : Ctrl+K k et Ctrl+K Ctrl+K cochent tous deux une case.
+
+* Sommaire
+Un clic sur une entrée ouvre sa page.
+** [Ctrl+F h — Fichier](doc://fichier)
+Nouveau, ouvrir, enregistrer, fermer ; passer d'un document ouvert à l'autre.
+** [Ctrl+T h — Titre](doc://titre)
+Titres de section, titre du document, niveaux, repli.
+** [Ctrl+K h — Case à cocher](doc://case)
+Cocher, imbriquer, transformer en case.
+** [Ctrl+P h — Paragraphe](doc://paragraphe)
+Nouveau paragraphe, transformer en texte.
+** [Ctrl+B h — Bloc](doc://bloc)
+Déplacer un bloc.
+** [Ctrl+N h — Lien](doc://liens)
+Créer, modifier, supprimer un lien vers une page web, un fichier, un document ou une page de l'aide.
+** [Ctrl+D h — Document](doc://document)
+Replier, déplier, changer de zone, changer de thème.
+** [Ctrl+H h — Aide](doc://aide)
+Cette page ; fermer le buffer du bas.
+** [Ctrl+H e — Écrire dans la page](doc://ecrire)
+Entrée, Retour arrière, flèches : ce que font les touches dans le texte.
+** [Ctrl+H z — Les zones de la fenêtre](doc://fenetre)
+Document, buffer du bas, lignes de mode, barre d'état.
+** [Ctrl+H c — Configuration et thèmes](doc://configuration)
+Préférences et thèmes dans ~/.config/cracotte/.

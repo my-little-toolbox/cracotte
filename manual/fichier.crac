@@ -1,0 +1,30 @@
+@title Ctrl+F — Fichier
+
+[← Sommaire de l'aide](doc://index)
+
+Tapez Ctrl+F puis l'une de ces touches. Échap annule.
+
+Plusieurs documents peuvent être ouverts à la fois. Il n'y a pas d'onglets : le document courant occupe la fenêtre, et l'on passe d'un document à l'autre en anneau ou par la liste.
+
+** Ctrl+F n — Nouveau
+Ouvre un document vide, qui devient le document courant.
+** Ctrl+F o — Ouvrir…
+Demande un chemin et ouvre le fichier, qui devient le document courant. S'il est déjà ouvert, y revient. Un chemin qui n'existe pas encore donne un document vide, créé au premier enregistrement.
+** Ctrl+F s — Enregistrer
+Enregistre le document ; demande un nom s'il n'en a pas.
+** Ctrl+F a — Enregistrer sous…
+Enregistre le document sous un autre nom. Demande avant de remplacer un fichier existant.
+** Ctrl+F f — Fermer le document
+Ferme le document courant. Demande avant d'abandonner des modifications.
+** Ctrl+F → — Document suivant
+Passe au document ouvert suivant ; après le dernier, revient au premier.
+** Ctrl+F ← — Document précédent
+Passe au document ouvert précédent, en boucle.
+** Ctrl+F l — Liste des documents
+Affiche les documents ouverts dans le buffer du bas ; un clic sur le nom du document, dans la ligne de mode, fait de même. Le document courant est marqué », un document modifié est précédé de *. Un clic, ou ↑ ↓ puis Entrée, bascule sur l'un d'eux.
+** Ctrl+F q — Quitter
+Ferme Cracotte. Demande avant d'abandonner des modifications.
+** Ctrl+F h — Aide
+Affiche cette page.
+
+[← Sommaire de l'aide](doc://index)

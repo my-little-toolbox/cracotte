@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  Type MIME des documents Cracotte (norme shared-mime-info), installé par
+  install.sh dans share/mime/packages/cracotte.xml.
+
+  Sous-type de text/plain : un .crac reste du texte, qu'un éditeur de texte
+  sait aussi ouvrir. Icône : application-x-cracotte si le thème d'icônes en
+  a une (install.sh l'installe si assets/icons/document.svg existe), sinon
+  celle d'un fichier texte.
+-->
+<mime-info xmlns="http://www.freedesktop.org/standards/shared-mime-info">
+  <mime-type type="application/x-cracotte">
+    <comment>Cracotte document</comment>
+    <comment xml:lang="fr">Document Cracotte</comment>
+    <sub-class-of type="text/plain"/>
+    <generic-icon name="text-x-generic"/>
+    <glob pattern="*.crac"/>
+  </mime-type>
+</mime-info>

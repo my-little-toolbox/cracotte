@@ -1,0 +1,184 @@
+//! Lignes de mode et barre d'état, comme au bas des fenêtres Emacs :
+//! `**  notes.crac   Top L12   (Cracotte Titre 2)---` sous le document,
+//! `%%  *Aide Ctrl+K*   Top   (Aide)---` sous le buffer du bas (`%%` :
+//! lecture seule). Chaque ligne de mode est en relief, comme la barre de
+//! menus.
+
+use cracotte::document::Kind;
+use cracotte::theme::DocTheme;
+use eframe::egui::{Align2, FontId, Label, RichText, Sense, TextWrapMode, Ui, vec2};
+
+use super::buffers::Buffer;
+use super::{cde, keymap};
+
+fn font() -> FontId {
+    FontId::monospace(13.0)
+}
+
+fn line(ui: &mut Ui, mut text: String, theme: &DocTheme, active: bool) {
+    let (_, color) = theme.mode_line_colors(active);
+    // Le reste de la ligne en tirets, comme dans Emacs.
+    text.push_str(&"-".repeat(300));
+    ui.add(
+        Label::new(RichText::new(text).font(font()).color(color)).wrap_mode(TextWrapMode::Extend),
+    );
+    cde::mode_line_bevel(ui);
+}
+
+/// Position de la fenêtre dans son contenu, comme Emacs : `All` (tout est
+/// visible), `Top`, `Bot`, ou la part du contenu au-dessus (`42%`).
+pub fn position((offset, visible, content): (f32, f32, f32)) -> String {
+    let hidden = content - visible;
+    if hidden <= 1.0 {
+        "All".to_owned()
+    } else if offset <= 1.0 {
+        "Top".to_owned()
+    } else if offset >= hidden - 1.0 {
+        "Bot".to_owned()
+    } else {
+        format!("{:.0}%", offset / content * 100.0)
+    }
+}
+
+/// Ligne de mode du document courant :
+/// `**  notes.crac   Top L12   (Cracotte Titre 2)`.
+/// `--` : non modifié, `**` : modifié depuis le dernier enregistrement.
+/// Le nom du document est un bouton (relief au survol) : vrai s'il a été
+/// cliqué, pour ouvrir la liste des documents.
+pub fn document(
+    ui: &mut Ui,
+    buffer: &Buffer,
+    kind: Option<Kind>,
+    theme: &DocTheme,
+    active: bool,
+) -> bool {
+    let (_, color) = theme.mode_line_colors(active);
+    let modified = if buffer.is_dirty() { "**" } else { "--" };
+    let kind = if buffer.editor.in_title {
+        "Titre du document"
+    } else {
+        kind.map_or("—", |k| k.label())
+    };
+    let line_number = buffer.line().map_or_else(String::new, |l| format!("L{l}"));
+    let name = buffer.file_name();
+    let clicked = ui
+        .horizontal(|ui| {
+            ui.spacing_mut().item_spacing.x = 0.0;
+            let text = |ui: &mut Ui, text: String| {
+                ui.add(
+                    Label::new(RichText::new(text).font(font()).color(color))
+                        .wrap_mode(TextWrapMode::Extend)
+                        .selectable(false),
+                );
+            };
+            text(ui, format!("{modified} "));
+            let clicked = name_button(ui, &name, color);
+            // Le nom occupe 20 colonnes au moins, comme avant.
+            let pad = 20usize.saturating_sub(name.chars().count()) + 1;
+            text(
+                ui,
+                format!(
+                    "{}{:<4} {line_number:<6} (Cracotte {kind}){}",
+                    " ".repeat(pad),
+                    position(buffer.scroll),
+                    "-".repeat(300)
+                ),
+            );
+            clicked
+        })
+        .inner;
+    cde::mode_line_bevel(ui);
+    clicked
+}
+
+/// Nom du document, qui se comporte comme un bouton de CDE : en relief au
+/// survol, enfoncé sous le clic.
+fn name_button(ui: &mut Ui, name: &str, color: eframe::egui::Color32) -> bool {
+    let galley = ui.painter().layout_no_wrap(name.to_owned(), font(), color);
+    let padding = vec2(4.0, 1.0);
+    let (rect, response) = ui.allocate_exact_size(galley.size() + padding * 2.0, Sense::click());
+    ui.painter().galley(rect.min + padding, galley, color);
+    if response.hovered() {
+        ui.ctx()
+            .set_cursor_icon(eframe::egui::CursorIcon::PointingHand);
+        let pressed = response.is_pointer_button_down_on();
+        cde::bevel(ui.painter(), rect, !pressed);
+    }
+    response.clicked()
+}
+
+/// Ligne de mode du buffer d'aide (`%%` : lecture seule).
+pub fn help(
+    ui: &mut Ui,
+    name: &str,
+    scroll: (f32, f32, f32),
+    line_number: Option<usize>,
+    theme: &DocTheme,
+    active: bool,
+) {
+    let line_number = line_number.map_or_else(String::new, |l| format!("L{l}"));
+    line(
+        ui,
+        format!(
+            "%%  {name:<20} {:<4} {line_number:<6} (Aide)--Entrée : suivre le lien · Échap : fermer",
+            position(scroll)
+        ),
+        theme,
+        active,
+    );
+}
+
+/// Ligne de mode de la liste des documents (`%%` : lecture seule).
+pub fn buffer_list(ui: &mut Ui, scroll: (f32, f32, f32), theme: &DocTheme, active: bool) {
+    line(
+        ui,
+        format!(
+            "%%  {:<20} {:<4}        (Liste)--↑ ↓ Entrée : ouvrir · Échap : fermer",
+            "*Documents*",
+            position(scroll)
+        ),
+        theme,
+        active,
+    );
+}
+
+/// Largeur du buffer de raccourcis, première zone de la barre d'état.
+pub const SHORTCUT_ZONE: f32 = 9.0 * 8.0;
+
+/// Barre d'état du bas. Première zone : le **buffer de raccourcis**, qui
+/// montre le préfixe en attente (`Ctrl+K -`) ; puis le dernier message.
+pub fn status(ui: &mut Ui, pending: Option<char>, message: &str, theme: &DocTheme) {
+    ui.horizontal(|ui| {
+        let height = ui.text_style_height(&eframe::egui::TextStyle::Monospace) + 2.0;
+        let (rect, _) = ui.allocate_exact_size(vec2(SHORTCUT_ZONE, height), Sense::hover());
+        let text = match pending {
+            Some(prefix) => {
+                ui.painter().rect_filled(rect, 0.0, theme.selection);
+                ui.painter().text(
+                    rect.left_center() + vec2(4.0, 0.0),
+                    Align2::LEFT_CENTER,
+                    format!("{} -", keymap::prefix_text(prefix)),
+                    font(),
+                    theme.text,
+                );
+                format!("{} — h : aide", keymap::prefix_name(prefix))
+            }
+            None => message.to_owned(),
+        };
+        ui.add_space(6.0);
+        ui.add(Label::new(RichText::new(text).font(font()).color(theme.text)).truncate());
+    });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::position;
+
+    #[test]
+    fn position_follows_emacs() {
+        assert_eq!(position((0.0, 500.0, 300.0)), "All");
+        assert_eq!(position((0.0, 500.0, 1000.0)), "Top");
+        assert_eq!(position((500.0, 500.0, 1000.0)), "Bot");
+        assert_eq!(position((250.0, 500.0, 1000.0)), "25%");
+    }
+}

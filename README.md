@@ -1,0 +1,216 @@
+# Cracotte
+
+Prise de notes **WYSIWYG** à la manière du mode Org d'Emacs, en Rust et
+egui, habillée façon **CDE** (Common Desktop Environment), avec le thème
+**CDE Emacs** (fond `DarkSlateGray`, texte `wheat`), thèmes partagés avec
+Wasabi par [tartan](../tartan).
+
+On écrit directement dans la page, comme dans un traitement de texte : pas
+de balisage à taper. Le fichier `.crac` n'est que le format d'enregistrement
+(texte brut, voir [docs/format.md](docs/format.md)).
+
+## Lancer
+
+```bash
+cargo run -- exemples/demo.crac
+```
+
+Un chemin qui n'existe pas ouvre un document vide, créé au premier
+enregistrement (comme `find-file`). Plusieurs fichiers peuvent être donnés.
+
+## Installer
+
+Comme Wasabi, selon les emplacements freedesktop :
+
+```bash
+packaging/linux/install.sh                 # dans ~/.local, sans sudo
+sudo packaging/linux/install.sh            # dans /usr/local
+packaging/linux/install.sh --uninstall     # retire ces fichiers, et eux seuls
+```
+
+Le script compile (`cargo build --release --locked`) puis installe le
+programme, le lanceur `cracotte.desktop` (menu des applications), l'icône
+(`assets/icons/app.svg`), les métadonnées AppStream et le **type MIME des
+documents** : `application/x-cracotte`, extension `.crac`, sous-type de
+`text/plain` (`packaging/linux/cracotte-mime.xml`). Les `.crac` s'ouvrent
+alors dans Cracotte depuis le gestionnaire de fichiers ; un éditeur de texte
+reste proposé. Les préférences et les thèmes sont conservés à la
+désinstallation.
+
+Icône des documents : `assets/icons/document.svg` (page blanche et logo de
+Cracotte), installée comme icône du type (`application-x-cracotte`) ; sans
+elle, un `.crac` aurait l'icône d'un fichier texte. Wasabi a la même.
+
+## Premier jet
+
+- Blocs : titres de niveau 1 à 6, paragraphes, cases à cocher imbriquées.
+  Titre du document **facultatif** : absent d'un nouveau document, ajouté
+  par `Ctrl+T d` (menu *Insertion*) ; vidé, il disparaît.
+- **Tout passe par les menus ou les raccourcis** : pas de barre de boutons.
+- Plusieurs documents ouverts, **sans onglets** : le document courant
+  occupe la fenêtre d'un bord à l'autre. On passe de l'un à l'autre en
+  anneau (`Ctrl+F →` / `Ctrl+F ←`) ou par la liste des documents
+  (`Ctrl+F l`) dans le buffer du bas : un clic, ou ↑ ↓ puis Entrée.
+- **Buffer du bas**, sous le document, comme les fenêtres `*Help*` et
+  `*Buffer List*` d'Emacs : texte riche en lecture seule, redimensionnable
+  en faisant glisser la ligne de mode du document (comme dans Emacs ; hauteur retenue), fermé par Échap, `Ctrl+H f` ou le menu
+  *Aide*. Il affiche l'aide (`h` après n'importe quel préfixe : ses
+  commandes et ce qu'elles font) ou la liste des documents ouverts.
+  **Il prend le clavier à l'ouverture** : dans l'aide, un curseur plein se
+  déplace comme dans un document (lecture seule) et Entrée suit un lien ;
+  dans la liste, ↑ ↓ choisissent. Pg.préc / Pg.suiv défilent d'une page.
+  Chaque page d'aide a un lien vers le sommaire en haut et en bas.
+  Un clic dans le document lui rend le clavier, un clic dans le buffer le
+  lui redonne ; `Ctrl+D o` passe de l'un à l'autre (comme `C-x o`). La
+  ligne de mode de la zone qui n'a pas le clavier est grisée.
+- Titres repliables (triangle), avancement `[2/5]` des sections.
+- **Liens** sur un passage du texte (`[texte](cible)` dans le fichier) :
+  pages web, fichiers (`xdg-open`), autres documents Cracotte (`crac://`),
+  pages de l'aide (`doc://`). Un clic ou Entrée (curseur sur le lien)
+  l'ouvre. `Ctrl+N n` en crée un : son texte puis sa cible se tapent dans
+  la barre d'état, comme dans le minibuffer d'Emacs (une sélection fournit
+  le texte) ; `Ctrl+N e` le modifie, `Ctrl+N d` le retire.
+- Une ligne de mode façon Emacs sous chaque zone, en relief :
+  `**  notes.crac   Top L12   (Cracotte Titre 2)` — état (`--` non
+  modifié, `**` modifié, `%%` lecture seule), nom, position dans la page
+  (`All`, `Top`, `Bot`, `42%`), ligne du curseur (le titre, s'il y en a un, est la ligne 1,
+  chaque bloc et chaque retour à la ligne d'un paragraphe en ajoutent
+  une), style du bloc ; le nom du document est un bouton qui ouvre la liste
+  des documents ; barre d'état dont la première zone est le **buffer de
+  raccourcis** (préfixe en attente). Titre de fenêtre marqué `*` quand le
+  document courant est modifié.
+- Enregistrement sûr (fichier temporaire puis renommage) ; confirmation
+  avant de fermer un document modifié, de quitter ou de remplacer un
+  fichier.
+- Thèmes communs avec Wasabi (projet [tartan](../tartan), feuilles de style
+  à la CSS) : « CDE Emacs » (par défaut) et « CDE Classic » (sable et bleu
+  canard), plus egui clair et sombre, intégrés.
+
+## Configuration
+
+Selon la norme freedesktop, dans `$XDG_CONFIG_HOME/cracotte/` (par défaut
+`~/.config/cracotte/`), comme Wasabi :
+
+- `preferences.conf` : `clé=valeur` (`theme=`, `pane_height=`), écrit dès qu'un
+  réglage change (écriture atomique) ;
+- les thèmes sont ceux de tartan, partagés avec Wasabi :
+  `$XDG_DATA_HOME/tartan/<famille>/<variante>.css` (par défaut
+  `~/.local/share/tartan/`), puis `$XDG_DATA_DIRS/tartan/`. Ils décrivent
+  l'habillage (composants communs : `menu`, `button`…) et le document
+  (composants `cracotte-*`), et le rendu des boîtes de dialogue (`mode: web`
+  ou `system`). Sans thème installé : egui sombre. Exemple de variante :
+  [`exemples/themes/cde/ocean.css`](exemples/themes/cde/ocean.css). Les
+  composants sont décrits dans l'aide (`Ctrl+H c`). Installation des thèmes
+  livrés : `../tartan/install.sh`.
+
+## Raccourcis composés
+
+Tout commence par **Ctrl+lettre** (le préfixe, mnémonique), puis une seconde
+touche. Le préfixe en attente s'affiche dans le buffer de raccourcis, en bas
+à gauche, avec le rappel des suites possibles ; **Échap** l'annule.
+
+| Préfixe | | Suite |
+|---|---|---|
+| Ctrl+F | Fichier | `n` nouveau, `o` ouvrir, `s` enregistrer, `a` enregistrer sous, `f` fermer le document, `→` / `←` document suivant / précédent (en boucle), `l` liste des documents, `q` quitter |
+| Ctrl+T | Titre | `d` titre du document, `n` nouveau titre, `1` `2` `3` titre 1/2/3, `+` monter d'un cran (Titre 2 → Titre 1), `-` descendre, `r` replier / déplier la section |
+| Ctrl+K | Case à cocher (« checK ») | `k` cocher / décocher, `n` nouvelle case, `t` transformer en case, `+` imbriquer, `-` désimbriquer |
+| Ctrl+P | Paragraphe | `n` nouveau paragraphe, `t` transformer en texte |
+| Ctrl+B | Bloc | `↑` monter le bloc, `↓` descendre |
+| Ctrl+N | Lien | `n` créer un lien, `e` le modifier, `d` le supprimer |
+| Ctrl+D | Document | `o` autre zone (document ↔ buffer du bas), `r` tout replier, `d` tout déplier, `t` thème suivant |
+| Ctrl+H | Aide | `h` sommaire de l'aide, `a` à propos (logo, version), `e` écrire dans la page, `z` les zones de la fenêtre, `c` configuration et thèmes, `f` fermer le buffer du bas |
+
+Après **n'importe quel** préfixe, `h` affiche ses commandes dans le buffer
+d'aide (`Ctrl+K h`). Les menus portent chaque raccourci en face de son
+entrée (`Ouvrir…  Ctrl+F o`) ; *Insertion* regroupe les nouveaux blocs.
+
+La seconde touche se tape avec ou sans Ctrl (`Ctrl+K k` = `Ctrl+K Ctrl+K`).
+En AZERTY, `&` `é` `"` valent `1` `2` `3`.
+
+Ctrl+C, Ctrl+V et Ctrl+X restent copier, coller et couper : aucun préfixe
+ne les prend.
+
+Touches de frappe (dans le texte) :
+
+| Touche | Action |
+|---|---|
+| Entrée | nouveau bloc (coupe au curseur) ; sur une case vide : sort de la liste |
+| Maj+Entrée | retour à la ligne dans un paragraphe |
+| Retour arrière en début de bloc | titre ou case → texte ; texte → rejoint le bloc précédent |
+| Suppr en fin de bloc | rattache le bloc suivant |
+| ↑ / ↓ en haut / en bas d'un bloc | bloc précédent / suivant |
+
+## Manuel
+
+L'aide est un manuel écrit en `.crac`, dans [`manual/`](manual) : une page
+d'accueil avec le sommaire (`index.crac`, `Ctrl+H h`), une page par préfixe
+(`Ctrl+<lettre> h`), et des pages générales (`Ctrl+H e`, `Ctrl+H z`).
+`build.rs` l'intègre au programme : rien à installer à côté. Il s'affiche
+dans le buffer du bas, en lecture seule ; on peut aussi l'ouvrir et le
+modifier dans Cracotte comme n'importe quel document.
+
+## Intégrer le rendu dans Wasabi
+
+La bibliothèque `cracotte` ne dépend que d'egui (pas d'eframe) : Wasabi peut
+afficher un `.crac` en lecture seule, avec la même apparence que l'éditeur.
+
+```toml
+# Cargo.toml de Wasabi
+cracotte = { path = "../cracotte", default-features = false }
+```
+
+```rust
+let doc = cracotte::parse(&texte);
+// Couleurs du thème tartan installé dans le contexte, sinon egui sombre.
+let theme = match tartan::current(ui.ctx()) {
+    Some(t) => cracotte::theme::DocTheme::from_theme(&t, &cracotte::theme::DocTheme::egui_dark()),
+    None => cracotte::theme::DocTheme::egui_dark(),
+};
+cracotte::style::frame(&theme).show(ui, |ui| {
+    // etat : render::ViewState. Renvoie la cible d'un lien cliqué.
+    if let Some(cible) = cracotte::render::show(ui, &doc, &theme, &mut etat) {
+        // à ouvrir comme l'entend Wasabi
+    }
+});
+```
+
+`cracotte::editor::show` (même signature, `EditorState`) permettrait aussi
+d'y éditer.
+
+## Organisation
+
+```
+src/lib.rs        bibliothèque (sans eframe)
+src/document.rs   modèle : blocs à identifiant stable, sections, avancement
+src/ops.rs        opérations d'édition (couper, fusionner, style, niveau, déplacer, liens)
+src/inline.rs     liens : [texte](cible) ↔ texte et Link, suivi pendant la frappe
+src/editor.rs     éditeur WYSIWYG egui (clavier, curseur d'un bloc à l'autre)
+src/render.rs     rendu en lecture seule (aperçu dans Wasabi)
+src/style.rs      apparence commune à l'éditeur et au rendu
+src/theme.rs      couleurs des documents (composants cracotte-* d'un thème tartan, egui)
+src/syntax.rs     nature d'une ligne du fichier
+src/parse.rs      fichier ↔ document (lecture et enregistrement)
+src/main.rs       application de bureau (fonctionnalité `app`, par défaut)
+src/app/keymap.rs table des raccourcis composés (source des menus et de l'aide) et automate
+src/app/buffers.rs documents ouverts
+src/app/help.rs   aide du buffer du bas : une page du manuel en lecture seule
+src/app/manual.rs pages de manual/ intégrées par build.rs
+src/app/conf.rs   dossier de configuration XDG, écriture atomique
+src/app/preferences.rs preferences.conf
+manual/           le manuel, en .crac (sommaire : index.crac)
+src/app/buffer_list.rs liste des documents ouverts (buffer du bas)
+src/app/          fenêtre : style CDE, menus, dialogues, lignes de mode
+```
+
+## Limites
+
+- Annuler (Ctrl+Z) n'agit qu'à l'intérieur d'un bloc, pas sur les
+  opérations de structure (couper, fusionner, déplacer, changer de style).
+- Pas de mise en forme dans le texte (gras, italique, liens).
+- Ctrl+B ↑/↓ déplace un bloc seul, pas un titre avec toute sa section.
+
+## Pistes
+
+Données lues par une API dans un document (directive `@…` réservée),
+annulation globale, mise en forme dans le texte, déplacement d'une section
+entière, export HTML, recherche.

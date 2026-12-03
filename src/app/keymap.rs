@@ -1,0 +1,644 @@
+//! Raccourcis composés, à la manière d'Emacs : Ctrl+<préfixe> puis une
+//! touche. Le préfixe est mnémonique (f : fichier, t : titre, k : case,
+//! « checK », h : aide…). Ctrl+C, Ctrl+V, Ctrl+X restent copier, coller,
+//! couper. Échap annule un préfixe en attente ; `h` après n'importe quel
+//! préfixe ouvre sa page du manuel (`manual/*.crac`) dans le buffer du bas.
+//!
+//! La table `BINDINGS` est la seule source des menus : tout raccourci y
+//! figure, avec son texte exact. Le manuel décrit chaque raccourci ; un
+//! test vérifie qu'aucun n'y manque.
+//!
+//! L'automate (`Chords::filter`) agit sur les évènements bruts, avant
+//! qu'egui ne les distribue : la touche qui suit un préfixe n'atteint
+//! jamais le texte (et Ctrl+K, Ctrl+H, qui effacent du texte dans egui, ne
+//! lui parviennent pas).
+
+use cracotte::document::Kind;
+use cracotte::ops::{NewBlock, Op};
+use eframe::egui::{Event, Key, Modifiers};
+
+use super::{Command, manual};
+
+/// Menu où apparaît un raccourci.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Menu {
+    File,
+    Insert,
+    Title,
+    Checkbox,
+    Paragraph,
+    Block,
+    Link,
+    View,
+    Help,
+}
+
+/// Préfixes : lettre après Ctrl, domaine, et page du manuel qui le décrit
+/// (`manual/<page>.crac`).
+pub const PREFIXES: [(char, &str, &str); 8] = [
+    ('f', "Fichier", "fichier"),
+    ('t', "Titre", "titre"),
+    ('k', "Case à cocher", "case"),
+    ('p', "Paragraphe", "paragraphe"),
+    ('b', "Bloc", "bloc"),
+    ('n', "Lien", "liens"),
+    ('d', "Document", "document"),
+    ('h', "Aide", "aide"),
+];
+
+/// Touche qui, après n'importe quel préfixe, affiche l'aide de ce préfixe.
+pub const HELP_KEY: char = 'h';
+
+pub struct Binding {
+    pub prefix: char,
+    pub key: char,
+    /// Libellé du menu.
+    pub label: &'static str,
+    pub menu: Menu,
+    pub command: Command,
+}
+
+const fn bind(
+    (prefix, key): (char, char),
+    label: &'static str,
+    menu: Menu,
+    command: Command,
+) -> Binding {
+    Binding {
+        prefix,
+        key,
+        label,
+        menu,
+        command,
+    }
+}
+
+const fn op(op: Op) -> Command {
+    Command::Block(op)
+}
+
+const ITEM: Kind = Kind::Item {
+    checked: false,
+    depth: 0,
+};
+
+pub const BINDINGS: &[Binding] = &[
+    // Fichier
+    bind(('f', 'n'), "Nouveau", Menu::File, Command::New),
+    bind(('f', 'o'), "Ouvrir…", Menu::File, Command::AskOpen),
+    bind(('f', 's'), "Enregistrer", Menu::File, Command::Save),
+    bind(
+        ('f', 'a'),
+        "Enregistrer sous…",
+        Menu::File,
+        Command::AskSaveAs,
+    ),
+    bind(('f', 'f'), "Fermer le document", Menu::File, Command::Close),
+    bind(
+        ('f', '→'),
+        "Document suivant",
+        Menu::File,
+        Command::NextBuffer(1),
+    ),
+    bind(
+        ('f', '←'),
+        "Document précédent",
+        Menu::File,
+        Command::NextBuffer(-1),
+    ),
+    bind(
+        ('f', 'l'),
+        "Liste des documents",
+        Menu::File,
+        Command::ListBuffers,
+    ),
+    bind(('f', 'q'), "Quitter", Menu::File, Command::Quit),
+    // Insertion
+    bind(
+        ('t', 'n'),
+        "Nouveau titre",
+        Menu::Insert,
+        op(Op::Insert(NewBlock::Heading)),
+    ),
+    bind(
+        ('t', 'd'),
+        "Titre du document",
+        Menu::Insert,
+        Command::DocumentTitle,
+    ),
+    bind(
+        ('p', 'n'),
+        "Nouveau paragraphe",
+        Menu::Insert,
+        op(Op::Insert(NewBlock::Paragraph)),
+    ),
+    bind(
+        ('k', 'n'),
+        "Nouvelle case à cocher",
+        Menu::Insert,
+        op(Op::Insert(NewBlock::Item)),
+    ),
+    // Titre
+    bind(
+        ('t', '1'),
+        "Titre 1",
+        Menu::Title,
+        op(Op::SetKind(Kind::Heading(1))),
+    ),
+    bind(
+        ('t', '2'),
+        "Titre 2",
+        Menu::Title,
+        op(Op::SetKind(Kind::Heading(2))),
+    ),
+    bind(
+        ('t', '3'),
+        "Titre 3",
+        Menu::Title,
+        op(Op::SetKind(Kind::Heading(3))),
+    ),
+    bind(
+        ('t', '+'),
+        "Monter le titre d'un cran",
+        Menu::Title,
+        op(Op::HeadingLevel(-1)),
+    ),
+    bind(
+        ('t', '-'),
+        "Descendre le titre d'un cran",
+        Menu::Title,
+        op(Op::HeadingLevel(1)),
+    ),
+    bind(
+        ('t', 'r'),
+        "Replier / déplier la section",
+        Menu::Title,
+        Command::FoldSection,
+    ),
+    // Case à cocher
+    bind(
+        ('k', 'k'),
+        "Cocher / décocher",
+        Menu::Checkbox,
+        op(Op::Toggle),
+    ),
+    bind(
+        ('k', 't'),
+        "Transformer en case",
+        Menu::Checkbox,
+        op(Op::SetKind(ITEM)),
+    ),
+    bind(('k', '+'), "Imbriquer", Menu::Checkbox, op(Op::Nest(1))),
+    bind(('k', '-'), "Désimbriquer", Menu::Checkbox, op(Op::Nest(-1))),
+    // Paragraphe
+    bind(
+        ('p', 't'),
+        "Transformer en texte",
+        Menu::Paragraph,
+        op(Op::SetKind(Kind::Paragraph)),
+    ),
+    // Bloc
+    bind(('b', '↑'), "Monter le bloc", Menu::Block, op(Op::Move(-1))),
+    bind(
+        ('b', '↓'),
+        "Descendre le bloc",
+        Menu::Block,
+        op(Op::Move(1)),
+    ),
+    // Document
+    bind(('d', 'o'), "Autre zone", Menu::View, Command::OtherWindow),
+    bind(
+        ('d', 'r'),
+        "Tout replier",
+        Menu::View,
+        Command::FoldAll(true),
+    ),
+    bind(
+        ('d', 'd'),
+        "Tout déplier",
+        Menu::View,
+        Command::FoldAll(false),
+    ),
+    bind(('d', 't'), "Thème suivant", Menu::View, Command::CycleTheme),
+    // Lien
+    bind(('n', 'n'), "Lien…", Menu::Insert, Command::LinkCreate),
+    bind(
+        ('n', 'e'),
+        "Modifier le lien…",
+        Menu::Link,
+        Command::LinkEdit,
+    ),
+    bind(
+        ('n', 'd'),
+        "Supprimer le lien",
+        Menu::Link,
+        Command::LinkRemove,
+    ),
+    // Aide
+    bind(
+        ('h', 'h'),
+        "Sommaire de l'aide",
+        Menu::Help,
+        Command::Help(manual::INDEX),
+    ),
+    bind(
+        ('h', 'a'),
+        "À propos de Cracotte",
+        Menu::Help,
+        Command::Help("a-propos"),
+    ),
+    bind(
+        ('h', 'e'),
+        "Écrire dans la page",
+        Menu::Help,
+        Command::Help("ecrire"),
+    ),
+    bind(
+        ('h', 'z'),
+        "Les zones de la fenêtre",
+        Menu::Help,
+        Command::Help("fenetre"),
+    ),
+    bind(
+        ('h', 'c'),
+        "Configuration et thèmes",
+        Menu::Help,
+        Command::Help("configuration"),
+    ),
+    bind(
+        ('h', 'f'),
+        "Fermer le buffer du bas",
+        Menu::Help,
+        Command::ClosePane,
+    ),
+];
+
+/// `Ctrl+K`.
+pub fn prefix_text(prefix: char) -> String {
+    format!("Ctrl+{}", prefix.to_ascii_uppercase())
+}
+
+pub fn prefix_name(prefix: char) -> &'static str {
+    PREFIXES
+        .iter()
+        .find(|(p, _, _)| *p == prefix)
+        .map_or("", |(_, name, _)| name)
+}
+
+/// Page du manuel d'un préfixe.
+pub fn prefix_page(prefix: char) -> &'static str {
+    PREFIXES
+        .iter()
+        .find(|(p, _, _)| *p == prefix)
+        .map_or(manual::INDEX, |(_, _, page)| page)
+}
+
+/// `Ctrl+K k`.
+pub fn chord_text(binding: &Binding) -> String {
+    format!("{} {}", prefix_text(binding.prefix), binding.key)
+}
+
+pub fn in_menu(menu: Menu) -> impl Iterator<Item = &'static Binding> {
+    BINDINGS.iter().filter(move |b| b.menu == menu)
+}
+
+/// Commande de `prefix` puis `key` : la table, ou l'aide du préfixe.
+fn resolve(prefix: char, key: char) -> Option<Command> {
+    BINDINGS
+        .iter()
+        .find(|b| b.prefix == prefix && b.key == key)
+        .map(|b| b.command.clone())
+        .or_else(|| (key == HELP_KEY).then(|| Command::Help(prefix_page(prefix))))
+}
+
+/// Ce que l'automate a reconnu.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Outcome {
+    Started,
+    Run(Command),
+    Cancelled,
+    Unknown(String),
+}
+
+#[derive(Debug, Default)]
+pub struct Chords {
+    pending: Option<char>,
+}
+
+impl Chords {
+    /// Préfixe en attente de sa seconde touche.
+    pub fn pending(&self) -> Option<char> {
+        self.pending
+    }
+
+    /// Retire de `events` ce qui appartient à un raccourci composé et dit ce
+    /// qui a été reconnu. `enabled` faux (boîte de dialogue ouverte) : rien
+    /// n'est intercepté, un préfixe en attente est oublié.
+    pub fn filter(&mut self, events: &mut Vec<Event>, enabled: bool) -> Vec<Outcome> {
+        let mut outcomes = Vec::new();
+        if !enabled {
+            self.pending = None;
+            return outcomes;
+        }
+        let input = std::mem::take(events);
+        let mut input = input.into_iter().peekable();
+        while let Some(event) = input.next() {
+            let Some(prefix) = self.pending else {
+                let started = match &event {
+                    Event::Key {
+                        key,
+                        pressed: true,
+                        modifiers,
+                        ..
+                    } if modifiers.matches_exact(Modifiers::COMMAND) => prefix_of(*key),
+                    _ => None,
+                };
+                if let Some(prefix) = started {
+                    self.pending = Some(prefix);
+                    outcomes.push(Outcome::Started);
+                } else {
+                    events.push(event);
+                }
+                continue;
+            };
+            let typed = match event {
+                Event::Key {
+                    key: Key::Escape,
+                    pressed: true,
+                    ..
+                } => {
+                    self.pending = None;
+                    outcomes.push(Outcome::Cancelled);
+                    continue;
+                }
+                Event::Key {
+                    key, pressed: true, ..
+                } => {
+                    // Le caractère produit (AZERTY : « + » vient avec Maj)
+                    // passe avant le nom de la touche.
+                    let text = match input.peek() {
+                        Some(Event::Text(text)) => {
+                            let c = text.chars().next();
+                            input.next();
+                            c
+                        }
+                        _ => None,
+                    };
+                    text.or_else(|| key_char(key))
+                }
+                Event::Text(text) => text.chars().next(),
+                // Relâchements, souris, copier-coller… : pas une seconde touche.
+                other => {
+                    events.push(other);
+                    continue;
+                }
+            };
+            let Some(typed) = typed.map(normalize) else {
+                continue;
+            };
+            self.pending = None;
+            outcomes.push(match resolve(prefix, typed) {
+                Some(command) => Outcome::Run(command),
+                None => Outcome::Unknown(format!(
+                    "{} {typed} : raccourci inconnu",
+                    prefix_text(prefix)
+                )),
+            });
+        }
+        outcomes
+    }
+}
+
+fn prefix_of(key: Key) -> Option<char> {
+    let c = key_char(key)?;
+    PREFIXES
+        .iter()
+        .find(|(p, _, _)| *p == c)
+        .map(|(p, _, _)| *p)
+}
+
+fn key_char(key: Key) -> Option<char> {
+    match key {
+        Key::ArrowUp => Some('↑'),
+        Key::ArrowDown => Some('↓'),
+        Key::ArrowLeft => Some('←'),
+        Key::ArrowRight => Some('→'),
+        Key::Plus | Key::Equals => Some('+'),
+        Key::Minus => Some('-'),
+        _ => {
+            let mut chars = key.name().chars();
+            let c = chars.next()?;
+            chars.next().is_none().then(|| c.to_ascii_lowercase())
+        }
+    }
+}
+
+/// Variantes d'une même touche : majuscules, chiffres de la rangée AZERTY
+/// sans Maj, signe moins typographique.
+fn normalize(c: char) -> char {
+    match c {
+        '&' => '1',
+        'é' => '2',
+        '"' => '3',
+        '=' => '+',
+        '−' | '_' => '-',
+        c => c.to_lowercase().next().unwrap_or(c),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::collections::HashSet;
+
+    fn key(key: Key, modifiers: Modifiers) -> Event {
+        Event::Key {
+            key,
+            physical_key: None,
+            pressed: true,
+            repeat: false,
+            modifiers,
+        }
+    }
+
+    fn text(t: &str) -> Event {
+        Event::Text(t.to_owned())
+    }
+
+    #[test]
+    fn every_chord_is_unique_and_uses_a_known_prefix() {
+        let mut seen = HashSet::new();
+        for b in BINDINGS {
+            assert!(
+                seen.insert((b.prefix, b.key)),
+                "{} en double",
+                chord_text(b)
+            );
+            assert!(PREFIXES.iter().any(|(p, _, _)| *p == b.prefix));
+            assert_eq!(
+                normalize(b.key),
+                b.key,
+                "{} : touche non normalisée",
+                chord_text(b)
+            );
+        }
+    }
+
+    #[test]
+    fn ctrl_k_then_k_toggles_and_types_nothing() {
+        let mut chords = Chords::default();
+        let mut events = vec![key(Key::K, Modifiers::COMMAND)];
+        assert_eq!(chords.filter(&mut events, true), vec![Outcome::Started]);
+        assert_eq!(chords.pending(), Some('k'));
+        assert!(events.is_empty());
+        let mut events = vec![key(Key::K, Modifiers::NONE), text("k")];
+        assert_eq!(
+            chords.filter(&mut events, true),
+            vec![Outcome::Run(Command::Block(Op::Toggle))]
+        );
+        assert!(events.is_empty());
+        assert_eq!(chords.pending(), None);
+    }
+
+    #[test]
+    fn the_character_typed_wins_over_the_key_name() {
+        // AZERTY : « + » est Maj+=.
+        let mut chords = Chords::default();
+        let mut events = vec![
+            key(Key::T, Modifiers::COMMAND),
+            key(Key::Equals, Modifiers::SHIFT),
+            text("+"),
+        ];
+        let outcomes = chords.filter(&mut events, true);
+        assert_eq!(
+            outcomes[1],
+            Outcome::Run(Command::Block(Op::HeadingLevel(-1)))
+        );
+        // Rangée des chiffres sans Maj : « & » vaut 1.
+        let mut events = vec![
+            key(Key::T, Modifiers::COMMAND),
+            key(Key::Num1, Modifiers::NONE),
+            text("&"),
+        ];
+        let outcomes = chords.filter(&mut events, true);
+        assert_eq!(
+            outcomes[1],
+            Outcome::Run(Command::Block(Op::SetKind(Kind::Heading(1))))
+        );
+    }
+
+    #[test]
+    fn escape_cancels_and_unknown_keys_are_reported() {
+        let mut chords = Chords::default();
+        let mut events = vec![
+            key(Key::F, Modifiers::COMMAND),
+            key(Key::Escape, Modifiers::NONE),
+        ];
+        assert_eq!(
+            chords.filter(&mut events, true),
+            vec![Outcome::Started, Outcome::Cancelled]
+        );
+        let mut events = vec![
+            key(Key::F, Modifiers::COMMAND),
+            key(Key::Z, Modifiers::NONE),
+            text("z"),
+        ];
+        assert!(matches!(
+            chords.filter(&mut events, true)[1],
+            Outcome::Unknown(_)
+        ));
+        assert_eq!(chords.pending(), None);
+    }
+
+    #[test]
+    fn other_keys_and_the_clipboard_pass_through() {
+        let mut chords = Chords::default();
+        let mut events = vec![
+            key(Key::A, Modifiers::COMMAND),
+            text("x"),
+            Event::Copy,
+            Event::Cut,
+        ];
+        assert!(chords.filter(&mut events, true).is_empty());
+        assert_eq!(events.len(), 4);
+    }
+
+    #[test]
+    fn h_after_any_prefix_opens_its_help() {
+        for (prefix, _, page) in PREFIXES {
+            let expected = if prefix == HELP_KEY {
+                Command::Help(manual::INDEX)
+            } else {
+                Command::Help(page)
+            };
+            assert_eq!(resolve(prefix, HELP_KEY), Some(expected));
+        }
+        assert!(
+            BINDINGS
+                .iter()
+                .all(|b| b.prefix == 'h' || b.key != HELP_KEY)
+        );
+    }
+
+    /// Le manuel suit le code : chaque raccourci a son entrée (un titre qui
+    /// commence par `Ctrl+K k`) dans la page de son préfixe, chaque préfixe
+    /// sa page avec son `h`, et chaque page demandée existe.
+    #[test]
+    fn the_manual_documents_every_shortcut() {
+        let headings = |page: &str| -> Vec<String> {
+            let text = manual::page(page).unwrap_or_else(|| panic!("page {page} absente"));
+            cracotte::parse(text)
+                .blocks
+                .into_iter()
+                .filter(|b| matches!(b.kind, Kind::Heading(_)))
+                .map(|b| b.text)
+                .collect()
+        };
+        for binding in BINDINGS {
+            let chord = chord_text(binding);
+            let page = prefix_page(binding.prefix);
+            assert!(
+                headings(page)
+                    .iter()
+                    .any(|h| h.starts_with(&format!("{chord} — "))),
+                "{chord} n'est pas décrit dans manual/{page}.crac"
+            );
+            if let Command::Help(target) = binding.command {
+                assert!(
+                    manual::page(target).is_some(),
+                    "manual/{target}.crac absent"
+                );
+            }
+        }
+        for (prefix, _, page) in PREFIXES {
+            if prefix != HELP_KEY {
+                let chord = format!("{} {HELP_KEY} — ", prefix_text(prefix));
+                assert!(
+                    headings(page).iter().any(|h| h.starts_with(&chord)),
+                    "{chord} absent de manual/{page}.crac"
+                );
+            }
+        }
+        // Le sommaire mène à toutes les pages.
+        let index = headings(manual::INDEX);
+        for name in manual::names().filter(|n| *n != manual::INDEX) {
+            let reached = PREFIXES.iter().any(|(_, _, p)| *p == name)
+                || BINDINGS.iter().any(|b| b.command == Command::Help(name));
+            assert!(
+                reached,
+                "manual/{name}.crac n'est accessible par aucun raccourci"
+            );
+        }
+        assert!(!index.is_empty());
+    }
+
+    #[test]
+    fn a_dialog_disables_chords() {
+        let mut chords = Chords::default();
+        chords.filter(&mut vec![key(Key::F, Modifiers::COMMAND)], true);
+        let mut events = vec![text("n")];
+        assert!(chords.filter(&mut events, false).is_empty());
+        assert_eq!(events, vec![text("n")]);
+        assert_eq!(chords.pending(), None);
+    }
+}

@@ -1,0 +1,31 @@
+@title Les zones de la fenêtre
+
+[← Sommaire de l'aide](doc://index)
+
+De haut en bas : la barre de menus, le document courant et sa ligne de mode, le buffer du bas s'il est ouvert et sa ligne de mode, puis la barre d'état.
+
+* Le document
+Le document courant occupe la fenêtre d'un bord à l'autre. Les autres documents ouverts se retrouvent par Ctrl+F → et Ctrl+F ←, ou dans la liste (Ctrl+F l).
+
+* La ligne de mode
+Sous le document, comme dans Emacs : par exemple « **  notes.crac   Top L12   (Cracotte Titre 2) ».
+** État
+-- : le document n'est pas modifié ; ** : il l'est depuis le dernier enregistrement ; %% : lecture seule (buffer du bas).
+** Position
+All : tout est visible ; Top : en haut ; Bot : en bas ; 42% : part du document au-dessus de l'écran.
+** Ligne
+L12 : ligne du curseur. Le titre du document, s'il y en a un, est la ligne 1 ; chaque bloc et chaque retour à la ligne d'un paragraphe en ajoutent une. Les sections repliées comptent.
+** Mode
+Le style du bloc où se trouve le curseur.
+** Nom du document
+Se comporte comme un bouton : un clic ouvre la liste des documents ouverts (comme Ctrl+F l).
+
+* Le buffer du bas
+Sous le document, comme les fenêtres d'aide d'Emacs : il affiche l'aide ou la liste des documents, en lecture seule. Il prend le clavier à l'ouverture ; Ctrl+D o, ou un clic, le rend au document. On règle sa hauteur en saisissant à la souris la ligne de mode du document, juste au-dessus de lui, et en la faisant glisser, comme dans Emacs ; Cracotte retient cette hauteur. Échap le ferme.
+
+* La barre d'état
+Tout en bas. À gauche, le buffer de raccourcis montre le préfixe en attente (Ctrl+K -) ; à côté, le dernier message (fichier lu, enregistré…).
+
+Elle sert aussi de zone de saisie, comme le minibuffer d'Emacs : pour un lien (Ctrl+N n), l'invite et la frappe s'y affichent. Entrée valide, Échap abandonne.
+
+[← Sommaire de l'aide](doc://index)

@@ -1,0 +1,18 @@
+@title Ctrl+D — Document
+
+[← Sommaire de l'aide](doc://index)
+
+Tapez Ctrl+D puis l'une de ces touches. Échap annule.
+
+** Ctrl+D o — Autre zone
+Passe le clavier du document au buffer du bas, ou l'inverse, comme C-x o dans Emacs. La ligne de mode de la zone qui n'a pas le clavier est grisée.
+** Ctrl+D r — Tout replier
+Replie toutes les sections du document.
+** Ctrl+D d — Tout déplier
+Déplie toutes les sections du document.
+** Ctrl+D t — Thème suivant
+Passe au thème suivant dans la liste d'Affichage › Thème : egui clair, egui sombre, puis les thèmes tartan installés.
+** Ctrl+D h — Aide
+Affiche cette page.
+
+[← Sommaire de l'aide](doc://index)

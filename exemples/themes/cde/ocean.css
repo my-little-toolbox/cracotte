@@ -1,0 +1,27 @@
+/* Exemple de variante de l'utilisateur, pour la famille CDE. À copier dans
+   ~/.local/share/tartan/cde/ocean.css : elle apparaît dans Affichage › Thème
+   (identifiant cde/ocean) de Cracotte et de Wasabi au démarrage suivant. */
+@import "style.css";
+@variant "Océan";
+
+:root {
+  --page: #102030;
+  --ink: #dce6ee;
+  --title: #9fd8ff;
+  --heading-1: #7fd4ff;
+  --heading-2: #ffd479;
+  --heading-3: #00ffff;
+  --heading-4: #ff7f24;
+  --checkbox: #ffffff;
+  --done: #98fb98;
+  --done-text: #9fb0a8;
+  --todo: #ffc0cb;
+  --directive: #7fffd4;
+  --doc-link: #7fffd4;
+  --cursor: #ffb000;
+  --selection: #2f5f8f;
+  --mode-line: #9fb8c8;
+  --mode-line-text: #000000;
+  --mode-line-inactive: #2a3a48;
+  --mode-line-inactive-text: #b0c0cc;
+}

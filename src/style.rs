@@ -1,0 +1,282 @@
+//! Apparence commune à l'éditeur et au rendu en lecture : un bloc a la même
+//! allure qu'on l'édite ou non (WYSIWYG).
+
+use egui::text::{CCursor, LayoutJob, TextFormat};
+use egui::{
+    Color32, CornerRadius, FontId, Frame, Galley, Painter, Rect, Shape, Stroke, StrokeKind, Vec2,
+    pos2,
+};
+
+use crate::document::{Kind, Link, Progress};
+use crate::theme::DocTheme;
+
+/// Taille du texte courant ; les titres en sont proportionnels.
+pub const TEXT_SIZE: f32 = 15.0;
+
+/// Cadre autour d'un document : fond du thème et marges.
+pub fn frame(theme: &DocTheme) -> Frame {
+    Frame::new()
+        .fill(theme.background)
+        .inner_margin(theme.padding)
+}
+
+pub fn font(kind: Kind) -> FontId {
+    let scale = match kind {
+        Kind::Heading(1) => 1.5,
+        Kind::Heading(2) => 1.3,
+        Kind::Heading(_) => 1.12,
+        _ => 1.0,
+    };
+    FontId::proportional(TEXT_SIZE * scale)
+}
+
+pub fn title_font() -> FontId {
+    FontId::proportional(TEXT_SIZE * 1.9)
+}
+
+pub fn color(kind: Kind, theme: &DocTheme) -> Color32 {
+    match kind {
+        Kind::Heading(level) => theme.level(level),
+        Kind::Item { checked: true, .. } => theme.done_text,
+        Kind::Directive => theme.directive,
+        _ => theme.text,
+    }
+}
+
+pub fn format(kind: Kind, theme: &DocTheme) -> TextFormat {
+    let mut format = TextFormat::simple(font(kind), color(kind, theme));
+    if let Kind::Item { checked: true, .. } = kind {
+        format.strikethrough = Stroke::new(1.0, theme.done_text);
+    }
+    format
+}
+
+/// Mise en page d'un bloc ; les liens sont soulignés, couleur `link`.
+pub fn job(text: &str, kind: Kind, links: &[Link], theme: &DocTheme, wrap_width: f32) -> LayoutJob {
+    let plain = format(kind, theme);
+    let mut linked = plain.clone();
+    linked.color = theme.link;
+    linked.underline = Stroke::new(1.0, theme.link);
+    // Positions en caractères → octets. Pendant la frappe, le texte peut
+    // avoir changé avant que les liens ne suivent : bornes ramenées au texte.
+    let bytes: Vec<usize> = text
+        .char_indices()
+        .map(|(i, _)| i)
+        .chain([text.len()])
+        .collect();
+    let byte = |at: usize| bytes[at.min(bytes.len() - 1)];
+    let mut job = LayoutJob::default();
+    let mut done = 0;
+    for link in links {
+        let (start, end) = (byte(link.start).max(done), byte(link.end));
+        if start >= end {
+            continue;
+        }
+        job.append(&text[done..start], 0.0, plain.clone());
+        job.append(&text[start..end], 0.0, linked.clone());
+        done = end;
+    }
+    job.append(&text[done..], 0.0, plain);
+    job.wrap.max_width = wrap_width;
+    job
+}
+
+/// Caractère sous le point `at` d'une mise en page (relatif à son coin haut
+/// gauche), pour savoir si un clic tombe sur un lien.
+pub fn char_at(galley: &Galley, at: Vec2) -> Option<usize> {
+    if !galley.rect.expand(1.0).contains(at.to_pos2()) {
+        return None;
+    }
+    let cursor = galley.cursor_from_pos(at);
+    let left = galley.pos_from_cursor(cursor).min.x;
+    let index = cursor.index.0;
+    // Le curseur le plus proche est avant ou après le caractère visé.
+    Some(if at.x < left && index > 0 {
+        galley
+            .cursor_left_one_character(&CCursor::new(index))
+            .index
+            .0
+    } else {
+        index
+    })
+}
+
+/// Lien sous le point `at` d'une mise en page.
+pub fn link_at<'a>(galley: &Galley, links: &'a [Link], at: Vec2) -> Option<&'a Link> {
+    let index = char_at(galley, at)?;
+    links.iter().find(|l| l.start <= index && index < l.end)
+}
+
+/// Retrait à gauche du bloc.
+pub fn indent(kind: Kind) -> f32 {
+    match kind {
+        Kind::Heading(level) => (level.saturating_sub(1)) as f32 * TEXT_SIZE * 0.9,
+        Kind::Item { depth, .. } => depth as f32 * TEXT_SIZE * 1.6 + TEXT_SIZE * 0.2,
+        _ => 0.0,
+    }
+}
+
+/// Espace avant le bloc, selon ce qui le précède.
+pub fn space_before(kind: Kind, previous: Option<Kind>) -> f32 {
+    match (previous, kind) {
+        (None, _) => 0.0,
+        (_, Kind::Heading(1)) => TEXT_SIZE * 1.1,
+        (_, Kind::Heading(_)) => TEXT_SIZE * 0.7,
+        (Some(Kind::Item { .. }), Kind::Item { .. }) => 1.0,
+        _ => TEXT_SIZE * 0.45,
+    }
+}
+
+/// Carré de la marge gauche d'un titre (flèche) ou d'une case.
+pub fn marker_size(kind: Kind) -> f32 {
+    font(kind).size * 0.95
+}
+
+/// Triangle ▸ (replié) ou ▾ (déplié).
+pub fn fold_arrow(painter: &Painter, rect: Rect, folded: bool, color: Color32) {
+    let r = rect.shrink(rect.width() * 0.25);
+    let points = if folded {
+        vec![r.left_top(), pos2(r.right(), r.center().y), r.left_bottom()]
+    } else {
+        vec![r.left_top(), r.right_top(), pos2(r.center().x, r.bottom())]
+    };
+    painter.add(Shape::convex_polygon(points, color, Stroke::NONE));
+}
+
+pub fn checkbox(painter: &Painter, rect: Rect, checked: bool, hovered: bool, theme: &DocTheme) {
+    let r = rect.shrink(rect.width() * 0.12);
+    painter.rect_stroke(
+        r,
+        CornerRadius::ZERO,
+        Stroke::new(if hovered { 2.0 } else { 1.5 }, theme.checkbox),
+        StrokeKind::Inside,
+    );
+    if checked {
+        let m = r.shrink(r.width() * 0.2);
+        let stroke = Stroke::new(2.0, theme.done);
+        let a = pos2(m.left(), m.center().y);
+        let b = pos2(m.left() + m.width() * 0.4, m.bottom());
+        painter.line_segment([a, b], stroke);
+        painter.line_segment([b, m.right_top()], stroke);
+    }
+}
+
+/// `[2/5]` après un titre dont la section contient des cases.
+pub fn progress_job(progress: Progress, kind: Kind, theme: &DocTheme) -> Option<LayoutJob> {
+    if progress.total == 0 {
+        return None;
+    }
+    let color = if progress.is_complete() {
+        theme.done
+    } else {
+        theme.todo
+    };
+    let size = font(kind).size * 0.75;
+    Some(LayoutJob::simple_singleline(
+        format!("[{}/{}]", progress.done, progress.total),
+        FontId::proportional(size),
+        color,
+    ))
+}
+
+/// Clignotement du curseur (durées de `visuals.text_cursor`) : allumé dès
+/// qu'il bouge ou que le texte change, puis éteint et rallumé tour à tour.
+fn blink_on(
+    ui: &egui::Ui,
+    output: &egui::text_edit::TextEditOutput,
+    range: egui::text::CCursorRange,
+) -> bool {
+    let style = &ui.visuals().text_cursor;
+    if !style.blink {
+        return true;
+    }
+    let now = ui.input(|i| i.time);
+    let id = output.response.id.with("cracotte-clignotement");
+    let key = (range.primary.index.0, range.secondary.index.0);
+    let (last_key, since) = ui
+        .data(|d| d.get_temp::<((usize, usize), f64)>(id))
+        .unwrap_or((key, now));
+    let since = if last_key != key || output.response.changed() {
+        now
+    } else {
+        since
+    };
+    ui.data_mut(|d| d.insert_temp(id, (key, since)));
+    let (on, off) = (style.on_duration, style.off_duration);
+    let phase = ((now - since) % f64::from(on + off)) as f32;
+    // Redessiner au prochain changement d'état.
+    let lit = phase < on;
+    let next = if lit { on - phase } else { on + off - phase };
+    ui.ctx().request_repaint_after_secs(next);
+    lit
+}
+
+/// Curseur plein, comme sur les vieux terminaux et dans Emacs : un pavé de
+/// la couleur du curseur sur le caractère, redessiné dans la couleur du fond
+/// (vidéo inverse), qui clignote. egui ne dessine qu'une barre : elle est rendue
+/// invisible et le pavé est peint sous le texte, à une place réservée avant
+/// le champ.
+pub struct BlockCursor(egui::layers::ShapeIdx);
+
+impl BlockCursor {
+    /// À appeler juste avant d'ajouter le champ de saisie.
+    pub fn before(ui: &mut egui::Ui) -> Self {
+        ui.visuals_mut().text_cursor.stroke.color = Color32::TRANSPARENT;
+        Self(ui.painter().add(Shape::Noop))
+    }
+
+    /// Peint le pavé si le champ a le clavier. `cursor` : couleur du pavé ;
+    /// `under` : couleur du caractère qu'il recouvre (le fond, en général).
+    pub fn paint(
+        self,
+        ui: &egui::Ui,
+        output: &egui::text_edit::TextEditOutput,
+        cursor: Color32,
+        under: Color32,
+    ) {
+        if !output.response.has_focus() {
+            return;
+        }
+        let Some(range) = output.cursor_range else {
+            return;
+        };
+        if !blink_on(ui, output, range) {
+            return;
+        }
+        let galley = &output.galley;
+        let index = range.primary.index.0;
+        let here = galley.pos_from_cursor(range.primary);
+        let text = galley.text();
+        let under_cursor = text.char_indices().nth(index).filter(|(_, c)| *c != '\n');
+        // Largeur du caractère recouvert ; en fin de ligne, une demi-hauteur.
+        let next = galley.pos_from_cursor(CCursor::new(index + 1));
+        let width = match under_cursor {
+            Some(_) if next.min.y == here.min.y && next.min.x > here.min.x => {
+                next.min.x - here.min.x
+            }
+            _ => (here.height() * 0.5).round(),
+        };
+        let rect = Rect::from_min_size(
+            output.galley_pos + here.min.to_vec2(),
+            egui::vec2(width, here.height()),
+        );
+        ui.painter()
+            .set(self.0, Shape::rect_filled(rect, 0.0, cursor));
+        // Le caractère, redessiné par-dessus dans la couleur `under`.
+        if let Some((byte, c)) = under_cursor {
+            let section = galley
+                .job
+                .sections
+                .iter()
+                .find(|s| (s.byte_range.start.0..s.byte_range.end.0).contains(&byte));
+            if let Some(section) = section {
+                let mut format = section.format.clone();
+                format.color = under;
+                format.background = Color32::TRANSPARENT;
+                let job = LayoutJob::single_section(c.to_string(), format);
+                let glyph = ui.ctx().fonts_mut(|f| f.layout_job(job));
+                ui.painter().galley(rect.min, glyph, under);
+            }
+        }
+    }
+}

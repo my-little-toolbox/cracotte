@@ -1,0 +1,32 @@
+[package]
+name = "cracotte"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.95"
+description = "Cracotte, prise de notes à la manière du mode Org d'Emacs, habillée façon CDE"
+
+# La bibliothèque (format, rendu egui) n'a besoin que d'egui : une autre
+# application egui, comme Wasabi, l'intègre sans tirer eframe :
+#   cracotte = { path = "../cracotte", default-features = false }
+[lib]
+name = "cracotte"
+path = "src/lib.rs"
+
+[[bin]]
+name = "cracotte"
+path = "src/main.rs"
+required-features = ["app"]
+
+[features]
+default = ["app"]
+# L'application de bureau (fenêtre, menus, édition).
+app = ["dep:eframe", "dep:resvg"]
+
+[dependencies]
+egui = { version = "0.37", default-features = false }
+# Thèmes communs à Wasabi et Cracotte (mini-CSS). Par chemin tant que le dépôt
+# GitHub n'existe pas ; ensuite : tartan = { git = "https://github.com/…/tartan" }.
+tartan = { path = "../tartan" }
+eframe = { version = "0.37", default-features = false, features = ["clipboard", "default_fonts", "glow", "system_fonts", "wayland", "x11"], optional = true }
+# Icône de la fenêtre (assets/icons/app.svg), même version que Wasabi.
+resvg = { version = "0.50", default-features = false, optional = true }

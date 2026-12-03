@@ -1,0 +1,34 @@
+@title Ctrl+N — Lien
+
+[← Sommaire de l'aide](doc://index)
+
+Tapez Ctrl+N puis l'une de ces touches. Échap annule.
+
+Un lien se pose sur un passage du texte, dans un titre, un paragraphe ou une case. Il s'affiche souligné. Un clic l'ouvre, de même qu'Entrée quand le curseur est sur l'un de ses caractères.
+
+* Ce qu'un lien peut ouvrir
+** https:// et http://
+Une page web, dans le navigateur du système. Exemple : [le site d'Emacs](https://www.gnu.org/software/emacs/).
+** file://
+Un fichier du disque, avec l'application que le système lui associe (xdg-open). Le fichier doit exister.
+** crac://
+Un document Cracotte, ouvert dans l'éditeur. S'il n'existe pas encore, il s'ouvre vide et sera créé au premier enregistrement : pratique pour lier des notes entre elles.
+** doc://
+Une page de cette aide, qui remplace celle du buffer du bas. Exemple : [le sommaire](doc://index).
+
+Un chemin relatif (file://notes/a.txt, crac://suite.crac) part du dossier du document. ~/ désigne le dossier personnel.
+
+* Les raccourcis
+** Ctrl+N n — Lien…
+Crée un lien. La barre d'état demande d'abord son texte, puis sa cible ; Entrée valide chaque étape, Échap abandonne. Si du texte était sélectionné, il devient le texte du lien et l'on passe directement à la cible. Sans texte saisi, le lien montre sa cible.
+** Ctrl+N e — Modifier le lien…
+Modifie le lien sous le curseur : la barre d'état propose son texte, puis sa cible.
+** Ctrl+N d — Supprimer le lien
+Retire le lien sous le curseur ; son texte reste.
+** Ctrl+N h — Aide
+Affiche cette page.
+
+* Dans le fichier
+Un lien s'écrit comme en Markdown : \[texte](cible). Un crochet ouvrant du texte ordinaire s'écrit \\\[ et une barre oblique inverse \\\\.
+
+[← Sommaire de l'aide](doc://index)

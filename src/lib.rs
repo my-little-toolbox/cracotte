@@ -1,0 +1,34 @@
+//! Cracotte : documents à la manière du mode Org d'Emacs, édités en WYSIWYG.
+//!
+//! La bibliothèque ne dépend que d'egui, pour être intégrée à une autre
+//! application egui (Wasabi) : `render` affiche un document en lecture
+//! seule, `editor` l'édite.
+//!
+//! ```ignore
+//! let doc = cracotte::parse(&texte);
+//! // Couleurs d'un thème tartan (`cde/emacs`…), ou d'egui sans thème.
+//! let theme = match tartan::current(ctx) {
+//!     Some(t) => cracotte::theme::DocTheme::from_theme(&t, &cracotte::theme::DocTheme::egui_dark()),
+//!     None => cracotte::theme::DocTheme::egui_dark(),
+//! };
+//! cracotte::style::frame(&theme).show(ui, |ui| {
+//!     cracotte::render::show(ui, &doc, &theme, &mut etat);
+//! });
+//! ```
+
+pub mod document;
+pub mod editor;
+pub mod inline;
+pub mod ops;
+pub mod render;
+pub mod style;
+pub mod syntax;
+pub mod theme;
+
+mod parse;
+
+pub use document::Document;
+pub use parse::{parse, serialize};
+
+/// Extension des fichiers Cracotte.
+pub const EXTENSION: &str = "crac";

@@ -1,0 +1,22 @@
+@title Écrire dans la page
+
+[← Sommaire de l'aide](doc://index)
+
+Le document s'édite directement, comme dans un traitement de texte : pas de balisage à taper. Ces touches agissent sur les blocs (titres, paragraphes, cases).
+
+** Entrée
+Sur un lien, l'ouvre (voir [les liens](doc://liens)). Sinon, crée un nouveau bloc en coupant le bloc courant au curseur. Après une case, le nouveau bloc est une case ; Entrée sur une case vide sort de la liste.
+** Maj+Entrée
+Retour à la ligne dans un paragraphe.
+** Retour arrière en début de bloc
+Un titre ou une case redevient du texte ; un texte rejoint le bloc précédent.
+** Suppr en fin de bloc
+Rattache le bloc suivant au bloc courant.
+** ↑ et ↓
+Sur la première ou la dernière ligne d'un bloc, passent au bloc précédent ou suivant. ↑ depuis le premier bloc monte dans le titre du document, s'il y en a un.
+** Ctrl+C, Ctrl+X, Ctrl+V
+Copier, couper, coller.
+** Ctrl+Z
+Annule la dernière frappe, à l'intérieur d'un bloc seulement.
+
+[← Sommaire de l'aide](doc://index)

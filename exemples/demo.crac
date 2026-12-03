@@ -1,0 +1,30 @@
+@title Cracotte : démonstration
+
+* Présentation
+Cracotte reprend l'esprit du mode Org d'Emacs : des titres que l'on replie, des listes à cocher, le tout édité directement dans la page.
+
+Cliquez sur le triangle d'un titre pour le replier ou le déplier.
+
+Un lien s'ouvre d'un clic ou par Entrée : [l'aide des liens](doc://liens), [le site d'Emacs](https://www.gnu.org/software/emacs/).
+
+* Courses de la semaine
+** Marché
+- [x] Pommes
+- [ ] Poireaux
+  - [x] Trois bottes
+  - [ ] Une pour la soupe
+- [ ] Fromage de chèvre
+
+** Boulangerie
+- [ ] Pain de campagne
+- [x] Cracottes
+
+* Projet Cracotte
+** Premier jet
+- [x] Titres, textes et listes à cocher
+- [x] Style CDE et thème Emacs (CDE Emacs)
+- [ ] Rendu intégré à Wasabi
+** Plus tard
+- [ ] Données lues par une API
+- [ ] Mise en forme dans le texte
+

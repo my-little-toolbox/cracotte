@@ -1,0 +1,22 @@
+@title Ctrl+H — Aide
+
+[← Sommaire de l'aide](doc://index)
+
+Tapez Ctrl+H puis l'une de ces touches. Échap annule.
+
+L'aide s'affiche dans le buffer du bas, en lecture seule. Elle prend le clavier à l'ouverture : son curseur se déplace comme dans un document (flèches, Début, Fin), sans rien pouvoir modifier ; Entrée sur un lien l'ouvre. Pg.préc et Pg.suiv la font défiler d'une page. On règle sa hauteur en saisissant la ligne de mode du document, juste au-dessus, et en la faisant glisser.
+
+** Ctrl+H h — Sommaire de l'aide
+Affiche la page d'accueil de l'aide et son sommaire.
+** Ctrl+H a — À propos de Cracotte
+Logo et informations techniques (version).
+** Ctrl+H e — Écrire dans la page
+Ce que font les touches dans le texte.
+** Ctrl+H z — Les zones de la fenêtre
+Document, buffer du bas, lignes de mode, barre d'état.
+** Ctrl+H c — Configuration et thèmes
+Où Cracotte range ses préférences, et comment écrire un thème.
+** Ctrl+H f — Fermer le buffer du bas
+Ferme le buffer du bas, aide ou liste des documents. Échap aussi.
+
+[← Sommaire de l'aide](doc://index)

@@ -1,0 +1,41 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<component type="desktop-application">
+  <id>cracotte</id>
+  <metadata_license>CC0-1.0</metadata_license>
+  <name>Cracotte</name>
+  <summary>Prise de notes à la manière du mode Org d'Emacs</summary>
+  <summary xml:lang="en">Note taking in the spirit of Emacs Org mode</summary>
+  <description>
+    <p>
+      Cracotte est un traitement de texte WYSIWYG pour Linux, à la manière du
+      mode Org d'Emacs et habillé façon CDE : des titres que l'on replie, des
+      paragraphes, des listes à cocher et des liens, le tout édité
+      directement dans la page.
+    </p>
+    <ul>
+      <li>Raccourcis composés à la manière d'Emacs, tous présents dans les menus</li>
+      <li>Avancement des sections, repli des titres</li>
+      <li>Liens vers le web, des fichiers, d'autres documents et l'aide</li>
+      <li>Documents en texte brut (.crac), lisibles et versionnables</li>
+      <li>Thèmes CSS partagés avec Wasabi (CDE Emacs, CDE Classic), egui clair et sombre</li>
+    </ul>
+  </description>
+  <launchable type="desktop-id">cracotte.desktop</launchable>
+  <provides>
+    <binary>cracotte</binary>
+    <mediatype>application/x-cracotte</mediatype>
+  </provides>
+  <developer id="io.github.martin-damien">
+    <name>Damien</name>
+  </developer>
+  <url type="homepage">https://github.com/martin-damien/cracotte</url>
+  <url type="vcs-browser">https://github.com/martin-damien/cracotte</url>
+  <categories>
+    <category>Office</category>
+    <category>TextEditor</category>
+  </categories>
+  <content_rating type="oars-1.1"/>
+  <releases>
+    <release version="0.1.0" date="2026-12-02"/>
+  </releases>
+</component>

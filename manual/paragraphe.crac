@@ -1,0 +1,14 @@
+@title Ctrl+P — Paragraphe
+
+[← Sommaire de l'aide](doc://index)
+
+Tapez Ctrl+P puis l'une de ces touches. Échap annule.
+
+** Ctrl+P n — Nouveau paragraphe
+Insère un paragraphe vide après le bloc courant.
+** Ctrl+P t — Transformer en texte
+Transforme le bloc courant (titre, case) en paragraphe.
+** Ctrl+P h — Aide
+Affiche cette page.
+
+[← Sommaire de l'aide](doc://index)

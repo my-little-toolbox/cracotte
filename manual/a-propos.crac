@@ -1,0 +1,12 @@
+@title À propos de Cracotte
+@logo
+
+[← Sommaire de l'aide](doc://index)
+
+Cracotte est un traitement de texte à la manière du mode Org d'Emacs, habillé façon CDE (Common Desktop Environment) : des titres que l'on replie, des paragraphes, des listes à cocher et des liens, le tout édité directement dans la page.
+
+* Informations techniques
+** Version
+{version}
+
+[← Sommaire de l'aide](doc://index)

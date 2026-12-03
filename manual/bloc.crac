@@ -1,0 +1,16 @@
+@title Ctrl+B — Bloc
+
+[← Sommaire de l'aide](doc://index)
+
+Tapez Ctrl+B puis l'une de ces touches. Échap annule.
+
+Un bloc est un titre, un paragraphe ou une case.
+
+** Ctrl+B ↑ — Monter le bloc
+Échange le bloc avec celui du dessus. Un titre se déplace seul, sans sa section.
+** Ctrl+B ↓ — Descendre le bloc
+Échange le bloc avec celui du dessous.
+** Ctrl+B h — Aide
+Affiche cette page.
+
+[← Sommaire de l'aide](doc://index)

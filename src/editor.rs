@@ -1,0 +1,541 @@
+//! Éditeur WYSIWYG : chaque bloc est un champ de saisie sans cadre, dessiné
+//! comme dans le rendu. Le clavier passe d'un bloc à l'autre comme dans un
+//! traitement de texte :
+//!
+//! - Entrée coupe le bloc au curseur (Maj+Entrée : retour à la ligne dans un
+//!   paragraphe) ; sur une case vide, sort de la liste ;
+//! - Retour arrière en début de bloc : un titre ou une case redevient du
+//!   texte, un paragraphe rejoint le bloc précédent ; Suppr en fin de bloc
+//!   rattache le suivant ;
+//! - ↑ sur la première ligne, ↓ sur la dernière : bloc précédent, suivant ;
+//! - un clic sur un lien, ou Entrée quand le curseur est sur un lien, le
+//!   « suit » : sa cible est déposée dans `EditorState::followed`, que
+//!   l'application ouvre.
+//!
+//! En lecture seule (`EditorState::read_only`, l'aide), le curseur se
+//! déplace et suit les liens de la même façon, mais rien ne se modifie.
+//!
+//! Le reste (style, niveau, cases, déplacement, insertion) passe par `apply`,
+//! appelé par les raccourcis composés et les menus de l'application.
+
+use std::collections::BTreeSet;
+use std::sync::Arc;
+
+use egui::text::{CCursor, CCursorRange};
+use egui::text_edit::TextEditState;
+use egui::{
+    Event, Frame, Galley, Id, Key, KeyboardShortcut, Margin, Modifiers, RichText, Sense,
+    TextBuffer, TextEdit, Ui, Vec2, vec2,
+};
+
+use crate::document::{BlockId, Document, Kind};
+use crate::ops::{self, Caret, Op};
+use crate::render::{self, Visible};
+use crate::style;
+use crate::theme::DocTheme;
+
+#[derive(Debug, Clone, Default)]
+pub struct EditorState {
+    pub folded: BTreeSet<BlockId>,
+    /// Dernier bloc qui a eu le clavier, et son curseur : un menu
+    /// agit sur lui même quand il a pris le clavier.
+    pub current: Option<Caret>,
+    /// Le titre du document a le clavier.
+    pub in_title: bool,
+    /// Donner le clavier à ce bloc à la prochaine image.
+    focus_request: Option<Caret>,
+    title_focus_request: bool,
+    /// Champ du titre affiché alors que le titre est vide (il vient d'être
+    /// demandé) ; vide et quitté, il disparaît.
+    title_open: bool,
+    /// Lignes affichées du bloc qui a le clavier, et ligne du curseur.
+    rows: (usize, usize),
+    /// Sélection dans le bloc courant (caractères, début < fin), s'il y en a
+    /// une : un lien créé la prend pour texte.
+    pub selection: Option<(usize, usize)>,
+    /// Cible du lien que l'utilisateur vient de suivre (clic, Entrée), à
+    /// ouvrir par l'application.
+    pub followed: Option<String>,
+    /// Lecture seule : curseur, sélection, liens et repli, sans modification.
+    pub read_only: bool,
+    /// Un champ de ce document a le clavier (mis à jour à chaque image).
+    pub has_focus: bool,
+}
+
+impl EditorState {
+    /// État d'un document en lecture seule, curseur au début.
+    pub fn read_only(doc: &Document) -> Self {
+        let mut state = Self {
+            read_only: true,
+            ..Self::default()
+        };
+        state.focus_first(doc);
+        state
+    }
+
+    /// Une demande de clavier (`focus`, `focus_title`) attend l'image
+    /// suivante.
+    pub fn focus_pending(&self) -> bool {
+        self.focus_request.is_some() || self.title_focus_request
+    }
+
+    /// Curseur au début du premier bloc de texte.
+    pub fn focus_first(&mut self, doc: &Document) {
+        if let Some(first) = doc.blocks.iter().find(|b| b.kind.is_text()) {
+            self.focus(Caret {
+                block: first.id,
+                at: 0,
+            });
+        }
+    }
+}
+
+impl EditorState {
+    /// Place le curseur dans `block` à la prochaine image.
+    pub fn focus(&mut self, caret: Caret) {
+        self.focus_request = Some(caret);
+    }
+
+    /// Curseur dans le titre du document, qu'il ait déjà un titre ou non
+    /// (le champ apparaît alors, vide).
+    pub fn focus_title(&mut self) {
+        self.title_open = true;
+        self.title_focus_request = true;
+    }
+}
+
+/// Ce que le clavier demande sur le bloc qui l'a.
+enum Action {
+    Split(usize),
+    JoinPrevious,
+    JoinNext,
+    FocusPrevious,
+    FocusNext,
+    /// Entrée sur un lien.
+    Follow(String),
+}
+
+/// Applique `op` au bloc courant (raccourcis, menus). Vrai si le document a
+/// changé. Le curseur revient dans le bloc (ou va dans le bloc inséré).
+pub fn apply(doc: &mut Document, state: &mut EditorState, op: Op) -> bool {
+    let Some(caret) = state.current else {
+        return false;
+    };
+    let Some(index) = doc.index_of(caret.block) else {
+        return false;
+    };
+    let result = ops::apply(doc, index, caret.at, op);
+    state.focus(result.unwrap_or(caret));
+    result.is_some()
+}
+
+/// Replie ou déplie la section du bloc courant : son titre, ou le titre
+/// au-dessus. Le curseur va sur le titre.
+pub fn toggle_section(doc: &Document, state: &mut EditorState) {
+    let Some(index) = state.current.and_then(|c| doc.index_of(c.block)) else {
+        return;
+    };
+    let heading = doc.blocks[..=index]
+        .iter()
+        .rev()
+        .find(|b| matches!(b.kind, Kind::Heading(_)));
+    if let Some(heading) = heading {
+        render::toggle(&mut state.folded, heading.id);
+        state.focus(Caret {
+            block: heading.id,
+            at: heading.text.chars().count(),
+        });
+    }
+}
+
+/// Dessine et édite le document. Vrai si le document a changé.
+pub fn show(ui: &mut Ui, doc: &mut Document, theme: &DocTheme, state: &mut EditorState) -> bool {
+    // Le curseur est un pavé plein (`style::BlockCursor`), pas une barre.
+    let visuals = ui.visuals_mut();
+    visuals.selection.bg_fill = theme.selection;
+    visuals.selection.stroke = egui::Stroke::new(1.0, theme.text);
+    ui.spacing_mut().item_spacing = vec2(6.0, 0.0);
+
+    let base = ui.scope_id();
+    let block_id = |id: BlockId| base.with(("cracotte-bloc", id));
+    state.has_focus = false;
+    // Le titre est facultatif : son champ n'existe que s'il y a un titre ou
+    // qu'il vient d'être demandé.
+    let mut changed = false;
+    if !doc.title.is_empty() || state.title_open {
+        changed = title(ui, doc, theme, state, base);
+    } else {
+        state.in_title = false;
+    }
+
+    let lines = render::visible(doc, &state.folded);
+    let mut action: Option<(usize, Action)> = None;
+    let mut previous = None;
+    for (position, line) in lines.iter().enumerate() {
+        let id = block_id(doc.blocks[line.index].id);
+        let focused = ui.memory(|m| m.has_focus(id));
+        if focused && action.is_none() {
+            let read_only = state.read_only;
+            action = keyboard(ui, id, &doc.blocks[line.index], state.rows, read_only)
+                .map(|a| (position, a));
+        }
+        let kind = doc.blocks[line.index].kind;
+        ui.add_space(style::space_before(kind, previous));
+        previous = Some(kind);
+        changed |= block(ui, doc, line, id, theme, state);
+    }
+
+    // Un clic sous le dernier bloc place le curseur à la fin du document.
+    let rest = ui
+        .available_size_before_wrap()
+        .max(vec2(0.0, style::TEXT_SIZE * 3.0));
+    let (_, below) = ui.allocate_exact_size(vec2(ui.available_width(), rest.y), Sense::click());
+    if below.clicked()
+        && let Some(last) = lines.last()
+    {
+        let block = &doc.blocks[last.index];
+        state.focus(Caret {
+            block: block.id,
+            at: block.text.chars().count(),
+        });
+    }
+
+    if let Some((position, action)) = action {
+        changed |= run(doc, state, &lines, position, action);
+    }
+    changed
+}
+
+/// Titre du document, en tête ; Entrée passe au premier bloc.
+fn title(
+    ui: &mut Ui,
+    doc: &mut Document,
+    theme: &DocTheme,
+    state: &mut EditorState,
+    base: Id,
+) -> bool {
+    let id = base.with("cracotte-titre");
+    let mut go_down = false;
+    if ui.memory(|m| m.has_focus(id)) {
+        go_down = take_key(ui, Key::Enter, Modifiers::NONE)
+            || take_key(ui, Key::ArrowDown, Modifiers::NONE)
+            // Retour arrière dans un titre vide : le titre disparaît.
+            || (doc.title.is_empty() && take_key(ui, Key::Backspace, Modifiers::NONE));
+    }
+    let font = style::title_font();
+    let cursor = style::BlockCursor::before(ui);
+    // En lecture seule, le champ porte sur un `&str` : curseur sans frappe.
+    let copy = doc.title.clone();
+    let mut fixed: &str = &copy;
+    let text: &mut dyn TextBuffer = if state.read_only {
+        &mut fixed
+    } else {
+        &mut doc.title
+    };
+    let output = (TextEdit::singleline(text)
+        .id(id)
+        .frame(Frame::new())
+        .margin(Margin::ZERO)
+        .font(font.clone())
+        .text_color(theme.title)
+        .desired_width(f32::INFINITY)
+        .hint_text(
+            RichText::new("Titre du document")
+                .font(font)
+                .color(theme.done_text),
+        ))
+    .show(ui);
+    cursor.paint(ui, &output, theme.cursor, theme.background);
+    let response = output.response;
+    if std::mem::take(&mut state.title_focus_request) {
+        response.request_focus();
+        ui.scroll_to_rect(response.rect, None);
+    }
+    state.in_title = response.has_focus();
+    state.has_focus |= state.in_title;
+    if response.lost_focus() || (go_down && doc.title.is_empty()) {
+        state.title_open = false;
+    }
+    if go_down && let Some(first) = doc.blocks.iter().find(|b| b.kind.is_text()) {
+        state.focus(Caret {
+            block: first.id,
+            at: 0,
+        });
+    }
+    ui.add_space(style::TEXT_SIZE);
+    response.changed()
+}
+
+/// Une ligne : marge (flèche de repli ou case), champ de saisie, avancement.
+fn block(
+    ui: &mut Ui,
+    doc: &mut Document,
+    line: &Visible,
+    id: Id,
+    theme: &DocTheme,
+    state: &mut EditorState,
+) -> bool {
+    let mut changed = false;
+    let block = &mut doc.blocks[line.index];
+    let kind = block.kind;
+    let request = state.focus_request.filter(|c| c.block == block.id);
+    if let Some(caret) = request {
+        let mut edit = TextEditState::load(ui.ctx(), id).unwrap_or_default();
+        let at = caret.at.min(block.text.chars().count());
+        edit.cursor
+            .set_char_range(Some(CCursorRange::one(CCursor::new(at))));
+        edit.store(ui.ctx(), id);
+    }
+
+    ui.horizontal_top(|ui| {
+        ui.add_space(style::indent(kind));
+        let size = style::marker_size(kind);
+        match kind {
+            Kind::Heading(_) => {
+                let (rect, response) = ui.allocate_exact_size(Vec2::splat(size), Sense::click());
+                style::fold_arrow(ui.painter(), rect, line.folded, style::color(kind, theme));
+                if response.clicked() {
+                    render::toggle(&mut state.folded, block.id);
+                }
+            }
+            Kind::Item { checked, depth } => {
+                let sense = if state.read_only {
+                    Sense::hover()
+                } else {
+                    Sense::click()
+                };
+                let (rect, response) = ui.allocate_exact_size(Vec2::splat(size), sense);
+                style::checkbox(ui.painter(), rect, checked, response.hovered(), theme);
+                if response.clicked() {
+                    block.kind = Kind::Item {
+                        checked: !checked,
+                        depth,
+                    };
+                    changed = true;
+                }
+            }
+            _ => {}
+        }
+
+        let progress = line
+            .progress
+            .and_then(|p| style::progress_job(p, kind, theme))
+            .map(|job| ui.ctx().fonts_mut(|f| f.layout_job(job)));
+        let reserved = progress.as_ref().map_or(0.0, |g| g.size().x + 8.0);
+        let before = (!block.links.is_empty()).then(|| block.text.clone());
+        let links = &block.links;
+        let mut layouter = |ui: &Ui, text: &dyn TextBuffer, wrap_width: f32| -> Arc<Galley> {
+            let job = style::job(text.as_str(), kind, links, theme, wrap_width);
+            ui.ctx().fonts_mut(|f| f.layout_job(job))
+        };
+        let newline =
+            (kind == Kind::Paragraph).then(|| KeyboardShortcut::new(Modifiers::SHIFT, Key::Enter));
+        let cursor = style::BlockCursor::before(ui);
+        // En lecture seule, le champ porte sur un `&str` : curseur sans frappe.
+        let copy = if state.read_only {
+            block.text.clone()
+        } else {
+            String::new()
+        };
+        let mut fixed: &str = &copy;
+        let text: &mut dyn TextBuffer = if state.read_only {
+            &mut fixed
+        } else {
+            &mut block.text
+        };
+        let output = TextEdit::multiline(text)
+            .id(id)
+            .frame(Frame::new())
+            .margin(Margin::ZERO)
+            .desired_width((ui.available_width() - reserved).max(40.0))
+            .desired_rows(1)
+            .return_key(newline)
+            .hint_text(if state.read_only {
+                RichText::new("")
+            } else {
+                hint(kind, theme)
+            })
+            .layouter(&mut layouter)
+            .show(ui);
+        cursor.paint(ui, &output, theme.cursor, theme.background);
+        if let Some(galley) = progress {
+            let (rect, _) = ui.allocate_exact_size(galley.size(), Sense::hover());
+            ui.painter().galley(rect.min, galley, theme.text);
+        }
+        changed |= output.response.changed();
+        // Les liens suivent le texte modifié.
+        if let Some(before) = before
+            && output.response.changed()
+        {
+            crate::inline::adjust(&before, &block.text, &mut block.links);
+        }
+        // Lien sous la souris : main ; cliqué : suivi.
+        let pointed = output
+            .response
+            .hover_pos()
+            .and_then(|pos| style::link_at(&output.galley, &block.links, pos - output.galley_pos));
+        if let Some(link) = pointed {
+            ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
+            if output.response.clicked() {
+                state.followed = Some(link.target.clone());
+            }
+        }
+
+        if let Some(caret) = request {
+            output.response.request_focus();
+            state.focus_request = None;
+            // La zone qui défile suit le curseur d'un bloc à l'autre.
+            let at = CCursor::new(caret.at.min(output.galley.text().chars().count()));
+            let rect = output
+                .galley
+                .pos_from_cursor(at)
+                .translate(output.galley_pos.to_vec2());
+            ui.scroll_to_rect(rect.expand(style::TEXT_SIZE), None);
+        }
+        state.has_focus |= output.response.has_focus();
+        if output.response.has_focus()
+            && let Some(range) = output.cursor_range
+        {
+            let row = output.galley.layout_from_cursor(range.primary).row;
+            state.rows = (output.galley.rows.len(), row);
+            state.current = Some(Caret {
+                block: block.id,
+                at: range.primary.index.0,
+            });
+            let (a, b) = (range.primary.index.0, range.secondary.index.0);
+            state.selection = (a != b).then(|| (a.min(b), a.max(b)));
+        }
+    });
+    changed
+}
+
+fn hint(kind: Kind, theme: &DocTheme) -> RichText {
+    let text = match kind {
+        Kind::Heading(_) => "Titre",
+        Kind::Item { .. } => "À faire",
+        _ => "",
+    };
+    RichText::new(text)
+        .font(style::font(kind))
+        .color(theme.done_text)
+}
+
+/// Touches qui agissent sur la structure, lues avant que le champ ne les
+/// voie (elles sont alors retirées).
+fn keyboard(
+    ui: &Ui,
+    id: Id,
+    block: &crate::document::Block,
+    (rows, row): (usize, usize),
+    read_only: bool,
+) -> Option<Action> {
+    let range = TextEditState::load(ui.ctx(), id).and_then(|s| s.cursor.char_range());
+    let (at, collapsed) = range.map_or((0, true), |r| {
+        (r.primary.index.0, r.primary.index == r.secondary.index)
+    });
+    let len = block.text.chars().count();
+    // Entrée sur un lien (curseur avant l'un de ses caractères) le suit.
+    if collapsed
+        && let Some(link) = block.link_under(at)
+        && take_key(ui, Key::Enter, Modifiers::NONE)
+    {
+        return Some(Action::Follow(link.target.clone()));
+    }
+    if !read_only {
+        if take_key(ui, Key::Enter, Modifiers::NONE) {
+            return Some(Action::Split(at));
+        }
+        if collapsed && at == 0 && take_key(ui, Key::Backspace, Modifiers::NONE) {
+            return Some(Action::JoinPrevious);
+        }
+        if collapsed && at == len && take_key(ui, Key::Delete, Modifiers::NONE) {
+            return Some(Action::JoinNext);
+        }
+    }
+    if row == 0 && take_key(ui, Key::ArrowUp, Modifiers::NONE) {
+        return Some(Action::FocusPrevious);
+    }
+    if row + 1 >= rows && take_key(ui, Key::ArrowDown, Modifiers::NONE) {
+        return Some(Action::FocusNext);
+    }
+    None
+}
+
+fn run(
+    doc: &mut Document,
+    state: &mut EditorState,
+    lines: &[Visible],
+    position: usize,
+    action: Action,
+) -> bool {
+    let index = lines[position].index;
+    let caret = match action {
+        Action::Split(at) => ops::split(doc, index, at),
+        Action::JoinPrevious => {
+            // Le bloc précédent dans le document peut être replié : on ne
+            // fusionne qu'avec le bloc visible juste au-dessus.
+            let adjacent = position > 0 && lines[position - 1].index + 1 == index;
+            if doc.blocks[index].kind == Kind::Paragraph && !adjacent {
+                None
+            } else {
+                ops::join_previous(doc, index)
+            }
+        }
+        Action::JoinNext => {
+            let adjacent = lines
+                .get(position + 1)
+                .is_some_and(|l| l.index == index + 1);
+            if adjacent {
+                ops::join_next(doc, index)
+            } else {
+                None
+            }
+        }
+        Action::FocusPrevious => {
+            if position == 0 {
+                // Monter dans le titre seulement s'il y en a un.
+                if !doc.title.is_empty() {
+                    state.focus_title();
+                }
+                return false;
+            }
+            let block = &doc.blocks[lines[position - 1].index];
+            state.focus(Caret {
+                block: block.id,
+                at: block.text.chars().count(),
+            });
+            return false;
+        }
+        Action::Follow(target) => {
+            state.followed = Some(target);
+            return false;
+        }
+        Action::FocusNext => {
+            if let Some(next) = lines.get(position + 1) {
+                state.focus(Caret {
+                    block: doc.blocks[next.index].id,
+                    at: 0,
+                });
+            }
+            return false;
+        }
+    };
+    match caret {
+        Some(caret) => {
+            state.focus(caret);
+            true
+        }
+        None => false,
+    }
+}
+
+/// Retire du flot d'entrée un appui sur `key` avec exactement `modifiers`.
+fn take_key(ui: &Ui, key: Key, modifiers: Modifiers) -> bool {
+    ui.input_mut(|input| {
+        let found = input.events.iter().position(|event| {
+            matches!(event, Event::Key { key: k, pressed: true, modifiers: m, .. }
+                if *k == key && m.matches_exact(modifiers))
+        });
+        found.map(|i| input.events.remove(i)).is_some()
+    })
+}

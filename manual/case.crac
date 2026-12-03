@@ -1,0 +1,22 @@
+@title Ctrl+K — Case à cocher
+
+[← Sommaire de l'aide](doc://index)
+
+Tapez Ctrl+K puis l'une de ces touches. Échap annule. K comme « checK » : Ctrl+C reste « copier ».
+
+Un clic sur une case la coche aussi. Dans une liste, Entrée crée la case suivante ; Entrée sur une case vide sort de la liste.
+
+** Ctrl+K k — Cocher / décocher
+Coche la case si elle ne l'est pas, la décoche sinon.
+** Ctrl+K n — Nouvelle case à cocher
+Insère une case après le bloc courant, à la même imbrication.
+** Ctrl+K t — Transformer en case
+Transforme le bloc courant en case à cocher.
+** Ctrl+K + — Imbriquer
+Décale la case d'un cran vers la droite, sous la case précédente.
+** Ctrl+K - — Désimbriquer
+Ramène la case d'un cran vers la gauche.
+** Ctrl+K h — Aide
+Affiche cette page.
+
+[← Sommaire de l'aide](doc://index)
