@@ -397,7 +397,7 @@ impl Chords {
     }
 
     /// Retire de `events` ce qui appartient à un raccourci composé et dit ce
-    /// qui a été reconnu. `enabled` faux (boîte de dialogue ouverte) : rien
+    /// qui a été reconnu. `enabled` faux : rien
     /// n'est intercepté, un préfixe en attente est oublié.
     pub fn filter(&mut self, events: &mut Vec<Event>, enabled: bool) -> Vec<Outcome> {
         let mut outcomes = Vec::new();

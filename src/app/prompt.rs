@@ -4,12 +4,15 @@
 //! avait une sélection, son texte est déjà connu et l'on passe à la cible.
 //! Sert aussi au nom du fichier à enregistrer, une fois son dossier choisi
 //! dans le buffer du bas (Ctrl+F a). Entrée valide une étape, Échap
-//! abandonne.
+//! abandonne. Pose aussi les questions auxquelles on répond d'une lettre
+//! (`Question` : enregistrer avant de quitter ou de fermer, remplacer un
+//! fichier), lettre en évidence entre crochets ; Échap y renonce.
 
 use std::path::PathBuf;
 
 use cracotte::document::BlockId;
 use cracotte::theme::DocTheme;
+use eframe::egui::text::{LayoutJob, TextFormat};
 use eframe::egui::{Align2, FontId, Frame, Id, Label, Margin, RichText, Sense, TextEdit, Ui, vec2};
 
 use super::buffers::BufferId;
@@ -123,17 +126,105 @@ impl FileNamePrompt {
     }
 }
 
+/// Réponse d'une lettre à une question de la barre d'état.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Answer {
+    Save,
+    Discard,
+    Replace,
+    /// « Oups » (ou Échap) : on renonce à ce qui a posé la question.
+    Cancel,
+}
+
+/// Question à laquelle on répond d'une lettre. Celle qui porte sur un
+/// document est posée une fois ce document affiché.
+#[derive(Debug, Clone)]
+pub enum Question {
+    /// En quittant : enregistrer ce document modifié ?
+    Quit { buffer: BufferId, name: String },
+    /// En fermant ce document modifié (Ctrl+F f).
+    Close { buffer: BufferId, name: String },
+    /// Enregistrer sous un fichier qui existe déjà.
+    Overwrite { buffer: BufferId, path: PathBuf },
+}
+
+/// Lettre, libellé qui commence par elle, réponse.
+type Choice = (char, &'static str, Answer);
+
+const SAVE_OR_NOT: &[Choice] = &[
+    ('e', "enregistrer", Answer::Save),
+    ('n', "ne pas enregistrer", Answer::Discard),
+    ('o', "oups", Answer::Cancel),
+];
+const REPLACE: &[Choice] = &[
+    ('r', "remplacer", Answer::Replace),
+    ('o', "oups", Answer::Cancel),
+];
+
+impl Question {
+    pub fn choices(&self) -> &'static [Choice] {
+        match self {
+            Question::Quit { .. } | Question::Close { .. } => SAVE_OR_NOT,
+            Question::Overwrite { .. } => REPLACE,
+        }
+    }
+
+    /// Lettre tapée (majuscule ou minuscule) : la réponse qu'elle donne.
+    pub fn answer(&self, text: &str) -> Option<Answer> {
+        let mut chars = text.chars().flat_map(char::to_lowercase);
+        let (Some(c), None) = (chars.next(), chars.next()) else {
+            return None;
+        };
+        self.choices()
+            .iter()
+            .find(|(letter, _, _)| *letter == c)
+            .map(|&(_, _, answer)| answer)
+    }
+
+    fn text(&self) -> String {
+        match self {
+            Question::Quit { name, .. } => {
+                format!("« {name} » a été modifié. L'enregistrer avant de quitter ? ")
+            }
+            Question::Close { name, .. } => {
+                format!("« {name} » a été modifié. L'enregistrer avant de le fermer ? ")
+            }
+            Question::Overwrite { path, .. } => {
+                format!("{} existe déjà. Le remplacer ? ", path.display())
+            }
+        }
+    }
+
+    /// Les réponses, lettre en évidence entre crochets :
+    /// `([e]nregistrer, [n]e pas enregistrer, [o]ups)`. Morceaux de texte,
+    /// vrai pour une lettre.
+    fn choice_parts(&self) -> Vec<(String, bool)> {
+        let mut parts = vec![("(".to_owned(), false)];
+        for (i, (letter, label, _)) in self.choices().iter().enumerate() {
+            if i > 0 {
+                parts.push((", ".to_owned(), false));
+            }
+            parts.push((format!("[{letter}]"), true));
+            parts.push((label[letter.len_utf8()..].to_owned(), false));
+        }
+        parts.push((")".to_owned(), false));
+        parts
+    }
+}
+
 /// Saisie en cours dans la barre d'état.
 #[derive(Debug, Clone)]
 pub enum Prompt {
     Link(LinkPrompt),
     FileName(FileNamePrompt),
+    Ask(Question),
 }
 
 impl Prompt {
-    /// Raccourci, invite, frappe et demande de clavier.
-    fn parts(&mut self) -> (&str, String, &mut String, &mut bool) {
-        match self {
+    /// Raccourci, invite, frappe et demande de clavier ; rien pour une
+    /// question à une lettre.
+    fn parts(&mut self) -> Option<(&str, String, &mut String, &mut bool)> {
+        Some(match self {
             Prompt::Link(p) => (&p.chord, p.label().to_owned(), &mut p.input, &mut p.focus),
             Prompt::FileName(p) => (
                 &p.chord,
@@ -141,26 +232,52 @@ impl Prompt {
                 &mut p.input,
                 &mut p.focus,
             ),
-        }
+            Prompt::Ask(_) => return None,
+        })
     }
 }
 
+/// Buffer de raccourcis, première zone de la barre d'état.
+fn chord_zone(ui: &mut Ui, chord: &str, font: &FontId, theme: &DocTheme, width: f32) {
+    let height = ui.text_style_height(&eframe::egui::TextStyle::Monospace) + 2.0;
+    let (rect, _) = ui.allocate_exact_size(vec2(width, height), Sense::hover());
+    ui.painter().text(
+        rect.left_center() + vec2(4.0, 0.0),
+        Align2::LEFT_CENTER,
+        chord,
+        font.clone(),
+        theme.text,
+    );
+    ui.add_space(6.0);
+}
+
 /// Dessine la saisie dans la barre d'état : le raccourci à gauche (buffer de
-/// raccourcis), l'invite, puis le champ.
+/// raccourcis), l'invite, puis le champ (aucun pour une question à une
+/// lettre, dont les touches sont lues dans `raw_input_hook`).
 pub fn show(ui: &mut Ui, prompt: &mut Prompt, theme: &DocTheme, zone_width: f32) {
-    let (chord, label, input, focus) = prompt.parts();
     let font = FontId::monospace(13.0);
+    if let Prompt::Ask(question) = prompt {
+        let format = |color| TextFormat::simple(font.clone(), color);
+        let mut job = LayoutJob::default();
+        job.append(&question.text(), 0.0, format(theme.title));
+        for (part, letter) in question.choice_parts() {
+            job.append(
+                &part,
+                0.0,
+                format(if letter { theme.link } else { theme.text }),
+            );
+        }
+        ui.horizontal(|ui| {
+            chord_zone(ui, "", &font, theme, zone_width);
+            ui.add(Label::new(job));
+        });
+        return;
+    }
+    let Some((chord, label, input, focus)) = prompt.parts() else {
+        return;
+    };
     ui.horizontal(|ui| {
-        let height = ui.text_style_height(&eframe::egui::TextStyle::Monospace) + 2.0;
-        let (rect, _) = ui.allocate_exact_size(vec2(zone_width, height), Sense::hover());
-        ui.painter().text(
-            rect.left_center() + vec2(4.0, 0.0),
-            Align2::LEFT_CENTER,
-            chord,
-            font.clone(),
-            theme.text,
-        );
-        ui.add_space(6.0);
+        chord_zone(ui, chord, &font, theme, zone_width);
         ui.add(Label::new(
             RichText::new(label).font(font.clone()).color(theme.title),
         ));
@@ -187,6 +304,49 @@ pub fn show(ui: &mut Ui, prompt: &mut Prompt, theme: &DocTheme, zone_width: f32)
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn one_letter_answers() {
+        let quit = Question::Quit {
+            buffer: 1,
+            name: "a.crac".into(),
+        };
+        assert_eq!(quit.answer("e"), Some(Answer::Save));
+        assert_eq!(quit.answer("N"), Some(Answer::Discard));
+        assert_eq!(quit.answer("o"), Some(Answer::Cancel));
+        assert_eq!(quit.answer("r"), None);
+        assert_eq!(quit.answer("en"), None);
+        let overwrite = Question::Overwrite {
+            buffer: 1,
+            path: "/tmp/a.crac".into(),
+        };
+        assert_eq!(overwrite.answer("r"), Some(Answer::Replace));
+        assert_eq!(overwrite.answer("e"), None);
+    }
+
+    #[test]
+    fn every_choice_shows_its_letter_in_brackets() {
+        for question in [
+            Question::Close {
+                buffer: 1,
+                name: "a.crac".into(),
+            },
+            Question::Overwrite {
+                buffer: 1,
+                path: "/tmp/a.crac".into(),
+            },
+        ] {
+            for (letter, label, _) in question.choices() {
+                assert!(label.starts_with(*letter), "{label}");
+            }
+        }
+        let close = Question::Close {
+            buffer: 1,
+            name: "a.crac".into(),
+        };
+        let shown: String = close.choice_parts().into_iter().map(|(t, _)| t).collect();
+        assert_eq!(shown, "([e]nregistrer, [n]e pas enregistrer, [o]ups)");
+    }
 
     #[test]
     fn text_then_target() {

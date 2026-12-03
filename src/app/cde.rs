@@ -331,18 +331,6 @@ pub fn menu_bar_bevel(ui: &Ui) {
     );
 }
 
-/// Bouton de boîte de dialogue en relief.
-pub fn button(ui: &mut Ui, label: &str) -> eframe::egui::Response {
-    let response = ui.add(
-        eframe::egui::Button::new(label)
-            .stroke(Stroke::NONE)
-            .min_size(vec2(90.0, 0.0)),
-    );
-    let pressed = response.is_pointer_button_down_on();
-    bevel(ui.painter(), response.rect, !pressed);
-    response
-}
-
 #[cfg(test)]
 mod tests {
     /// Le manuel décrit chaque composant propre à Cracotte : un titre pour
