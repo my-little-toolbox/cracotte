@@ -30,6 +30,10 @@ pub struct DocTheme {
     pub done_keyword: Color32,
     /// Priorité d'un titre, `[#A]`.
     pub priority: Color32,
+    /// Fond des badges des étiquettes d'un titre.
+    pub tag: Color32,
+    /// Contour et texte des badges des étiquettes héritées.
+    pub inherited_tag: Color32,
     pub directive: Color32,
     pub cursor: Color32,
     pub selection: Color32,
@@ -70,6 +74,8 @@ impl DocTheme {
             todo_keyword: v.error_fg_color,
             done_keyword: done,
             priority: v.strong_text_color(),
+            tag: v.strong_text_color(),
+            inherited_tag: v.weak_text_color(),
             directive: v.weak_text_color(),
             cursor: v.text_cursor.stroke.color,
             selection: v.selection.bg_fill,
@@ -125,6 +131,10 @@ impl DocTheme {
                 .color
                 .unwrap_or(f.done_keyword),
             priority: color("cracotte-priority").unwrap_or(f.priority),
+            tag: color("cracotte-tag").unwrap_or(f.tag),
+            inherited_tag: state("cracotte-tag", "inactive")
+                .color
+                .unwrap_or(f.inherited_tag),
             directive: color("cracotte-directive").unwrap_or(f.directive),
             cursor: background("cracotte-cursor").unwrap_or(f.cursor),
             selection: background("cracotte-selection").unwrap_or(f.selection),

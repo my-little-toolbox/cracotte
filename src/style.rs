@@ -1,6 +1,8 @@
 //! Apparence commune à l'éditeur et au rendu en lecture : un bloc a la même
 //! allure qu'on l'édite ou non (WYSIWYG).
 
+use std::sync::Arc;
+
 use egui::text::{CCursor, LayoutJob, TextFormat};
 use egui::{
     Color32, CornerRadius, FontId, Frame, Galley, Painter, Rect, Shape, Stroke, StrokeKind, Vec2,
@@ -240,6 +242,109 @@ pub fn progress_job(
         FontId::proportional(size),
         color,
     ))
+}
+
+/// Étiquettes d'un titre, en badges avant son avancement (qui reste au
+/// bord droit) : les siennes
+/// pleines (fond `tag`, texte du fond du document), les héritées (`inherited`)
+/// d'abord, cerclées et plus éteintes (`inherited_tag`).
+pub struct Badges {
+    /// Mise en page de chaque étiquette, et si elle est héritée.
+    tags: Vec<(Arc<Galley>, bool)>,
+    /// Hauteur de la première ligne du bloc, où les badges se centrent.
+    line: f32,
+}
+
+/// Marge intérieure d'un badge, écart entre deux badges.
+const BADGE_PADDING: Vec2 = Vec2::new(6.0, 1.0);
+const BADGE_GAP: f32 = 4.0;
+
+impl Badges {
+    pub fn new(
+        ui: &egui::Ui,
+        inherited: &[String],
+        own: &[String],
+        kind: Kind,
+        theme: &DocTheme,
+    ) -> Self {
+        let font = FontId::proportional(font(kind).size * 0.7);
+        let tags = inherited
+            .iter()
+            .map(|t| (t, true))
+            .chain(own.iter().map(|t| (t, false)))
+            .map(|(tag, inherited)| {
+                let color = if inherited {
+                    theme.inherited_tag
+                } else {
+                    theme.background
+                };
+                let galley = ui
+                    .ctx()
+                    .fonts_mut(|f| f.layout_no_wrap(tag.clone(), font.clone(), color));
+                (galley, inherited)
+            })
+            .collect();
+        let line = ui.ctx().fonts_mut(|f| f.row_height(&self::font(kind)));
+        Self { tags, line }
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.tags.is_empty()
+    }
+
+    /// Largeur de tous les badges, espacement d'egui devant compris (0
+    /// sans étiquette).
+    pub fn width(&self, ui: &egui::Ui) -> f32 {
+        if self.tags.is_empty() {
+            return 0.0;
+        }
+        ui.spacing().item_spacing.x + self.inner_width()
+    }
+
+    fn inner_width(&self) -> f32 {
+        self.tags
+            .iter()
+            .map(|(g, _)| g.size().x + 2.0 * BADGE_PADDING.x + BADGE_GAP)
+            .sum::<f32>()
+            - BADGE_GAP
+    }
+
+    /// Place les badges à la suite, d'un seul tenant, dans une rangée
+    /// horizontale.
+    pub fn show(self, ui: &mut egui::Ui, theme: &DocTheme) {
+        if self.tags.is_empty() {
+            return;
+        }
+        let height = self
+            .tags
+            .iter()
+            .map(|(g, _)| g.size().y)
+            .fold(0.0, f32::max)
+            + 2.0 * BADGE_PADDING.y;
+        let (rect, _) = ui.allocate_exact_size(
+            Vec2::new(self.inner_width(), self.line.max(height)),
+            egui::Sense::hover(),
+        );
+        let painter = ui.painter();
+        let mut left = rect.left();
+        for (galley, inherited) in self.tags {
+            let size = Vec2::new(galley.size().x + 2.0 * BADGE_PADDING.x, height);
+            let badge = Rect::from_min_size(pos2(left, rect.center().y - height / 2.0), size);
+            left += size.x + BADGE_GAP;
+            let radius = CornerRadius::same((height / 2.0).round() as u8);
+            if inherited {
+                painter.rect_stroke(
+                    badge,
+                    radius,
+                    Stroke::new(1.0, theme.inherited_tag),
+                    StrokeKind::Inside,
+                );
+            } else {
+                painter.rect_filled(badge, radius, theme.tag);
+            }
+            painter.galley(badge.min + BADGE_PADDING, galley, theme.text);
+        }
+    }
 }
 
 /// Clignotement du curseur (durées de `visuals.text_cursor`) : allumé dès

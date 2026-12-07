@@ -313,7 +313,7 @@ fn title(
 }
 
 /// Une ligne : marge (flèche de repli ou case), état et priorité d'un
-/// titre, champ de saisie, avancement.
+/// titre, champ de saisie, avancement et étiquettes.
 fn block(
     ui: &mut Ui,
     doc: &mut Document,
@@ -326,6 +326,7 @@ fn block(
     let mut changed = false;
     let task = line.task_galley(ui, doc, theme);
     let progress = line.progress_galley(ui, doc, theme);
+    let badges = line.badges(ui, doc, theme);
     let block = &mut doc.blocks[line.index];
     let block_task = block.task;
     let kind = block.kind;
@@ -381,7 +382,7 @@ fn block(
             }
         }
 
-        let reserved = progress.as_ref().map_or(0.0, |g| g.size().x + 8.0);
+        let reserved = progress.as_ref().map_or(0.0, |g| g.size().x + 8.0) + badges.width(ui);
         let before = (!block.links.is_empty()).then(|| block.text.clone());
         let links = &block.links;
         let mut layouter = |ui: &Ui, text: &dyn TextBuffer, wrap_width: f32| -> Arc<Galley> {
@@ -418,6 +419,8 @@ fn block(
             .layouter(&mut layouter)
             .show(ui);
         cursor.paint(ui, &output, theme.cursor, theme.background);
+        // Étiquettes, puis l'avancement, toujours au bord droit.
+        badges.show(ui, theme);
         if let Some(galley) = progress {
             let (rect, _) = ui.allocate_exact_size(galley.size(), Sense::hover());
             ui.painter().galley(rect.min, galley, theme.text);

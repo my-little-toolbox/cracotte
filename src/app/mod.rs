@@ -25,7 +25,7 @@ mod welcome;
 
 use std::path::PathBuf;
 
-use cracotte::document::Kind;
+use cracotte::document::{BlockId, Kind};
 use cracotte::editor::{self, EditorState};
 use cracotte::fold::Folds;
 use cracotte::ops::Op;
@@ -36,7 +36,7 @@ use eframe::egui::{self, CentralPanel, Frame, Panel, ScrollArea, ViewportCommand
 use buffers::{Buffer, BufferId};
 use file_browser::{Choice, FileBrowser, Purpose};
 use help::HelpPane;
-use prompt::{Answer, FileNamePrompt, LinkPrompt, Prompt, Question};
+use prompt::{Answer, FileNamePrompt, LinkPrompt, Prompt, Question, TagPrompt};
 
 /// Ce que l'utilisateur demande ; exécuté par `CracotteApp::run`.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -92,6 +92,11 @@ pub enum Command {
     LinkEdit,
     /// Retirer le lien sous le curseur (son texte reste).
     LinkRemove,
+    /// Ajouter des étiquettes au titre de l'entrée du curseur (saisie dans
+    /// la barre d'état).
+    TagAdd,
+    /// Retirer une étiquette de ce titre (question à une lettre).
+    TagRemove,
     /// Ouvrir la cible d'un lien ; `from_pane` : lien du buffer du bas (les
     /// chemins relatifs ne partent alors pas du dossier du document).
     FollowLink {
@@ -400,6 +405,8 @@ impl CracotteApp {
                 }
                 self.focus_document();
             }
+            Command::TagAdd => self.start_tag_prompt(),
+            Command::TagRemove => self.ask_untag(),
             Command::FollowLink { target, from_pane } => self.follow(&target, from_pane),
             Command::PromptSubmit => self.submit_prompt(),
             Command::PromptCancel => {
@@ -596,6 +603,109 @@ impl CracotteApp {
         self.message.clear();
     }
 
+    /// Titre de l'entrée où se trouve le curseur (lui-même, ou le titre
+    /// au-dessus d'un texte ou d'une case), sur lequel se posent les
+    /// étiquettes.
+    fn caret_heading(&mut self) -> Option<usize> {
+        let (index, _) = self.caret_block()?;
+        let found = self.buffer().doc.entry_heading(index);
+        if found.is_none() {
+            self.message =
+                "Aucun titre au-dessus du curseur : une étiquette se pose sur un titre.".to_owned();
+        }
+        found
+    }
+
+    /// Ctrl+G n : étiquettes à ajouter, saisies dans la barre d'état.
+    fn start_tag_prompt(&mut self) {
+        let Some(index) = self.caret_heading() else {
+            return;
+        };
+        let buffer = self.buffer();
+        let chord = format!("{} n", keymap::prefix_text('g'));
+        let prompt = TagPrompt::new((buffer.id, buffer.doc.blocks[index].id), chord);
+        self.prompt = Some(Prompt::Tag(prompt));
+        self.pane_focus = false;
+        self.message.clear();
+    }
+
+    /// Ctrl+G d : quelle étiquette retirer, d'une lettre.
+    fn ask_untag(&mut self) {
+        let Some(index) = self.caret_heading() else {
+            return;
+        };
+        let buffer = self.buffer();
+        let block = &buffer.doc.blocks[index];
+        if block.tags.is_empty() {
+            self.message = if buffer.doc.inherited_tags(index).is_empty() {
+                "Ce titre n'a pas d'étiquette.".to_owned()
+            } else {
+                "Ce titre n'a que des étiquettes héritées : retirez-les du titre qui les porte."
+                    .to_owned()
+            };
+            return;
+        }
+        self.prompt = Some(Prompt::Ask(Question::Untag {
+            buffer: buffer.id,
+            block: block.id,
+            tags: block.tags.clone(),
+        }));
+        self.pane_focus = false;
+        self.message.clear();
+    }
+
+    /// Entrée sur les étiquettes saisies : ajoutées au titre.
+    fn submit_tags(&mut self) {
+        let Some(Prompt::Tag(prompt)) = self.prompt.take() else {
+            return;
+        };
+        self.focus_document();
+        let tags = match cracotte::ops::read_tags(&prompt.input) {
+            Ok(tags) if tags.is_empty() => {
+                self.message = "Aucune étiquette saisie.".to_owned();
+                return;
+            }
+            Ok(tags) => tags,
+            Err(bad) => {
+                self.message = format!(
+                    "« {bad} » n'est pas une étiquette : lettres, chiffres, _ @ # % seulement."
+                );
+                return;
+            }
+        };
+        let Some(buffer) = self.buffers.iter_mut().find(|b| b.id == prompt.buffer) else {
+            return;
+        };
+        let Some(index) = buffer.doc.index_of(prompt.block) else {
+            return;
+        };
+        let added = cracotte::ops::add_tags(&mut buffer.doc, index, &tags);
+        buffer.refresh_dirty();
+        self.message = match added.len() {
+            0 => "Le titre porte déjà ces étiquettes.".to_owned(),
+            1 => format!("Étiquette ajoutée : {}", added[0]),
+            _ => format!("Étiquettes ajoutées : {}", added.join(", ")),
+        };
+    }
+
+    /// Réponse à « Retirer quelle étiquette ? ».
+    fn untag(&mut self, buffer: BufferId, block: BlockId, tag: &str) {
+        let Some(buffer) = self.buffers.iter_mut().find(|b| b.id == buffer) else {
+            return;
+        };
+        let removed = buffer
+            .doc
+            .index_of(block)
+            .is_some_and(|index| cracotte::ops::remove_tag(&mut buffer.doc, index, tag));
+        buffer.refresh_dirty();
+        self.message = if removed {
+            format!("Étiquette retirée : {tag}")
+        } else {
+            "Rien n'a changé.".to_owned()
+        };
+        self.focus_document();
+    }
+
     /// Ctrl+F o, Ctrl+F a (ou Ctrl+F s sans nom) : choix du fichier dans le
     /// buffer du bas, depuis le dossier du document courant, sinon
     /// `start_dir`.
@@ -643,6 +753,7 @@ impl CracotteApp {
         let prompt = match &mut self.prompt {
             Some(Prompt::Link(prompt)) => prompt,
             Some(Prompt::FileName(_)) => return self.submit_file_name(),
+            Some(Prompt::Tag(_)) => return self.submit_tags(),
             Some(Prompt::Ask(_)) | None => return,
         };
         if !prompt.submit() {
@@ -857,13 +968,28 @@ impl CracotteApp {
                 Question::Quit { .. } => "Sortie annulée.",
                 Question::Close { .. } => "Fermeture annulée.",
                 Question::Overwrite { .. } => "Rien n'a été enregistré.",
+                Question::Untag { .. } => "Aucune étiquette retirée.",
             }
             .to_owned();
             return self.give_up();
         }
+        if let Question::Untag {
+            buffer,
+            block,
+            tags,
+        } = &question
+        {
+            if let Answer::Untag(i) = answer
+                && let Some(tag) = tags.get(i)
+            {
+                self.untag(*buffer, *block, tag);
+            }
+            return;
+        }
         let (Question::Quit { buffer, .. }
         | Question::Close { buffer, .. }
-        | Question::Overwrite { buffer, .. }) = question;
+        | Question::Overwrite { buffer, .. }
+        | Question::Untag { buffer, .. }) = question;
         let Some(index) = self.buffers.iter().position(|b| b.id == buffer) else {
             return self.continue_quit();
         };

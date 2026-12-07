@@ -95,6 +95,12 @@ elle, un `.crac` aurait l'icône d'un fichier texte. Wasabi a la même.
   l'ouvre. `Ctrl+N n` en crée un : son texte puis sa cible se tapent dans
   la barre d'état, comme dans le minibuffer d'Emacs (une sélection fournit
   le texte) ; `Ctrl+N e` le modifie, `Ctrl+N d` le retire.
+- **Étiquettes** (les *tags* d'Org) sur les titres, affichées en badges
+  (`:projet:bon à savoir:` en fin de ligne dans le fichier) : `Ctrl+G n` en
+  ajoute (saisies dans la barre d'état, séparées par des virgules, espaces
+  permises), `Ctrl+G d` en retire une (d'une lettre). Un sous-titre hérite
+  des étiquettes des titres qui le contiennent ; elles s'affichent avant
+  les siennes, en badges cerclés. Elles serviront ensuite à filtrer.
 - Une ligne de mode façon Emacs sous chaque zone, en relief :
   `**  notes.crac   Top L12   (Cracotte Titre 2)` — état (`--` non
   modifié, `**` modifié, `%%` lecture seule), nom, position dans la page
@@ -145,6 +151,7 @@ touche. Le préfixe en attente s'affiche dans le buffer de raccourcis, en bas
 | Ctrl+P | Paragraphe | `n` nouveau paragraphe, `t` transformer en texte |
 | Ctrl+B | Bloc | `↑` monter le bloc, `↓` descendre |
 | Ctrl+N | Lien | `n` créer un lien, `e` le modifier, `d` le supprimer |
+| Ctrl+G | Étiquette (« taG ») | `n` ajouter des étiquettes au titre, `d` en retirer une |
 | Ctrl+D | Document | `o` autre zone (document ↔ buffer du bas), `r` tout replier, `d` tout déplier, `c` vue d'ensemble → titres → tout (comme Maj+Tab), `t` thème suivant |
 | Ctrl+H | Aide | `h` sommaire de l'aide, `a` à propos (logo, version), `e` écrire dans la page, `z` les zones de la fenêtre, `c` configuration et thèmes, `f` fermer le buffer du bas |
 

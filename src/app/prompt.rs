@@ -3,10 +3,11 @@
 //! un lien (Ctrl+N n, Ctrl+N e) : d'abord son texte, puis sa cible ; s'il y
 //! avait une sélection, son texte est déjà connu et l'on passe à la cible.
 //! Sert aussi au nom du fichier à enregistrer, une fois son dossier choisi
-//! dans le buffer du bas (Ctrl+F a). Entrée valide une étape, Échap
-//! abandonne. Pose aussi les questions auxquelles on répond d'une lettre
-//! (`Question` : enregistrer avant de quitter ou de fermer, remplacer un
-//! fichier), lettre en évidence entre crochets ; Échap y renonce.
+//! dans le buffer du bas (Ctrl+F a), et aux étiquettes à poser sur un titre
+//! (Ctrl+G n). Entrée valide une étape, Échap abandonne. Pose aussi les
+//! questions auxquelles on répond d'une lettre (`Question` : enregistrer
+//! avant de quitter ou de fermer, remplacer un fichier, étiquette à
+//! retirer), lettre en évidence entre crochets ; Échap y renonce.
 
 use std::path::PathBuf;
 
@@ -126,12 +127,39 @@ impl FileNamePrompt {
     }
 }
 
+/// Étiquettes à ajouter au titre `block` (Ctrl+G n).
+#[derive(Debug, Clone)]
+pub struct TagPrompt {
+    pub buffer: BufferId,
+    pub block: BlockId,
+    pub input: String,
+    pub chord: String,
+    focus: bool,
+}
+
+impl TagPrompt {
+    pub fn new((buffer, block): (BufferId, BlockId), chord: String) -> Self {
+        Self {
+            buffer,
+            block,
+            input: String::new(),
+            chord,
+            focus: true,
+        }
+    }
+}
+
+/// Lettres des étiquettes à retirer, dans l'ordre (`o` reste à « oups »).
+const TAG_LETTERS: &str = "123456789abcdefghijklmnpqrstuvwxyz";
+
 /// Réponse d'une lettre à une question de la barre d'état.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Answer {
     Save,
     Discard,
     Replace,
+    /// Retirer l'étiquette n° (à partir de 0) de la question.
+    Untag(usize),
     /// « Oups » (ou Échap) : on renonce à ce qui a posé la question.
     Cancel,
 }
@@ -146,26 +174,49 @@ pub enum Question {
     Close { buffer: BufferId, name: String },
     /// Enregistrer sous un fichier qui existe déjà.
     Overwrite { buffer: BufferId, path: PathBuf },
+    /// Étiquette à retirer du titre `block` (Ctrl+G d).
+    Untag {
+        buffer: BufferId,
+        block: BlockId,
+        tags: Vec<String>,
+    },
 }
 
 /// Lettre, libellé qui commence par elle, réponse.
-type Choice = (char, &'static str, Answer);
+type Choice = (char, String, Answer);
 
-const SAVE_OR_NOT: &[Choice] = &[
+const SAVE_OR_NOT: &[(char, &str, Answer)] = &[
     ('e', "enregistrer", Answer::Save),
     ('n', "ne pas enregistrer", Answer::Discard),
     ('o', "oups", Answer::Cancel),
 ];
-const REPLACE: &[Choice] = &[
+const REPLACE: &[(char, &str, Answer)] = &[
     ('r', "remplacer", Answer::Replace),
     ('o', "oups", Answer::Cancel),
 ];
 
 impl Question {
-    pub fn choices(&self) -> &'static [Choice] {
+    pub fn choices(&self) -> Vec<Choice> {
+        let fixed = |choices: &[(char, &str, Answer)]| {
+            choices
+                .iter()
+                .map(|&(c, label, answer)| (c, label.to_owned(), answer))
+                .collect()
+        };
         match self {
-            Question::Quit { .. } | Question::Close { .. } => SAVE_OR_NOT,
-            Question::Overwrite { .. } => REPLACE,
+            Question::Quit { .. } | Question::Close { .. } => fixed(SAVE_OR_NOT),
+            Question::Overwrite { .. } => fixed(REPLACE),
+            // `[1] projet, [2] urgent, [o]ups`.
+            Question::Untag { tags, .. } => {
+                let mut choices: Vec<Choice> = tags
+                    .iter()
+                    .zip(TAG_LETTERS.chars())
+                    .enumerate()
+                    .map(|(i, (tag, c))| (c, format!("{c} {tag}"), Answer::Untag(i)))
+                    .collect();
+                choices.extend(fixed(&REPLACE[1..]));
+                choices
+            }
         }
     }
 
@@ -192,6 +243,7 @@ impl Question {
             Question::Overwrite { path, .. } => {
                 format!("{} existe déjà. Le remplacer ? ", path.display())
             }
+            Question::Untag { .. } => "Retirer quelle étiquette ? ".to_owned(),
         }
     }
 
@@ -217,6 +269,7 @@ impl Question {
 pub enum Prompt {
     Link(LinkPrompt),
     FileName(FileNamePrompt),
+    Tag(TagPrompt),
     Ask(Question),
 }
 
@@ -229,6 +282,12 @@ impl Prompt {
             Prompt::FileName(p) => (
                 &p.chord,
                 format!("Nom du fichier (dans {}/) : ", p.dir.display()).replace("//", "/"),
+                &mut p.input,
+                &mut p.focus,
+            ),
+            Prompt::Tag(p) => (
+                &p.chord,
+                "Étiquettes à ajouter (séparées par des virgules) : ".to_owned(),
                 &mut p.input,
                 &mut p.focus,
             ),
@@ -322,6 +381,33 @@ mod tests {
         };
         assert_eq!(overwrite.answer("r"), Some(Answer::Replace));
         assert_eq!(overwrite.answer("e"), None);
+        let untag = Question::Untag {
+            buffer: 1,
+            block: 2,
+            tags: vec!["projet".into(), "urgent".into()],
+        };
+        assert_eq!(untag.answer("2"), Some(Answer::Untag(1)));
+        assert_eq!(untag.answer("o"), Some(Answer::Cancel));
+        assert_eq!(untag.answer("3"), None);
+        let shown: String = untag.choice_parts().into_iter().map(|(t, _)| t).collect();
+        assert_eq!(shown, "([1] projet, [2] urgent, [o]ups)");
+    }
+
+    /// Même avec beaucoup d'étiquettes, chacune a sa lettre, et `o` reste
+    /// à « oups ».
+    #[test]
+    fn every_tag_gets_its_own_letter() {
+        let untag = Question::Untag {
+            buffer: 1,
+            block: 2,
+            tags: (0..TAG_LETTERS.len()).map(|i| format!("t{i}")).collect(),
+        };
+        let letters: Vec<char> = untag.choices().iter().map(|(c, _, _)| *c).collect();
+        let mut unique = letters.clone();
+        unique.sort_unstable();
+        unique.dedup();
+        assert_eq!(unique.len(), letters.len());
+        assert_eq!(untag.answer("o"), Some(Answer::Cancel));
     }
 
     #[test]
@@ -337,7 +423,7 @@ mod tests {
             },
         ] {
             for (letter, label, _) in question.choices() {
-                assert!(label.starts_with(*letter), "{label}");
+                assert!(label.starts_with(letter), "{label}");
             }
         }
         let close = Question::Close {

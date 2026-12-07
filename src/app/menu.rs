@@ -88,6 +88,7 @@ pub fn show(ui: &mut Ui, app: &CracotteApp, commands: &mut Vec<Command>) {
             });
             menu(ui, "Bloc", |ui| entries(ui, Menu::Block, commands));
             menu(ui, "Lien", |ui| entries(ui, Menu::Link, commands));
+            menu(ui, "Étiquette", |ui| entries(ui, Menu::Tag, commands));
             cde::menu_separator(ui);
             // Rappel : le presse-papiers garde ses raccourcis habituels.
             for (label, keys) in [

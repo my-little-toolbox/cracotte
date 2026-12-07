@@ -3,7 +3,9 @@
 //! `Link` (positions en caractères).
 //!
 //! Échappements du fichier : `\\` et `\[` partout, `\]` dans le texte d'un
-//! lien, `\)` dans sa cible. Une autre suite `\x` reste telle quelle.
+//! lien, `\)` dans sa cible, `\:` devant des étiquettes écrites à la fin
+//! du texte d'un titre (`parse::serialize`). Une autre suite `\x` reste
+//! telle quelle.
 
 use crate::document::Link;
 
@@ -50,7 +52,7 @@ pub fn parse(raw: &str) -> (String, Vec<Link>) {
 }
 
 fn is_escapable(c: char) -> bool {
-    matches!(c, '\\' | '[' | ']' | '(' | ')')
+    matches!(c, '\\' | '[' | ']' | '(' | ')' | ':')
 }
 
 /// `[texte](cible)` à partir de `chars[open]` : texte, cible, position après.

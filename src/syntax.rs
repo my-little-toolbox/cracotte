@@ -8,11 +8,13 @@ use crate::document::{Priority, Task, TodoState};
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Line<'a> {
     Blank,
-    /// `** TODO [#A] Titre [%]` : `text` sans les étoiles, l'état, la
-    /// priorité ni le marqueur d'avancement (voir `task`).
+    /// `** TODO [#A] Titre [%] :projet:urgent:` : `text` sans les étoiles,
+    /// l'état, la priorité, le marqueur d'avancement (voir `task`) ni les
+    /// étiquettes ; `tags` : `projet:urgent` (voir `tag_names`).
     Heading {
         level: usize,
         task: Task,
+        tags: &'a str,
         text: &'a str,
     },
     /// `  - [x] texte` (`[-]`, case en partie faite, se lit comme `[ ]`) :
@@ -75,8 +77,68 @@ fn heading(line: &str) -> Option<Line<'_>> {
     if !(rest.is_empty() || rest.starts_with(' ')) {
         return None;
     }
-    let (task, text) = task(rest.trim());
-    Some(Line::Heading { level, task, text })
+    let (tags, rest) = split_tags(rest.trim());
+    let (task, text) = task(rest);
+    Some(Line::Heading {
+        level,
+        task,
+        tags,
+        text,
+    })
+}
+
+/// Caractère permis dans une étiquette (comme dans Org : lettres, chiffres,
+/// `_`, `@`, `#`, `%` ; et l'espace, entre deux mots).
+pub fn is_tag_char(c: char) -> bool {
+    c.is_alphanumeric() || matches!(c, '_' | '@' | '#' | '%' | ' ')
+}
+
+/// Une étiquette valide : des caractères permis, des mots séparés d'une
+/// seule espace (`bon à savoir`), ni en tête ni en fin.
+pub fn is_tag(tag: &str) -> bool {
+    !tag.is_empty()
+        && tag.chars().all(is_tag_char)
+        && !tag.starts_with(' ')
+        && !tag.ends_with(' ')
+        && !tag.contains("  ")
+}
+
+/// Étiquettes d'un groupe `projet:bon à savoir` (sans les `:` qui
+/// l'entourent).
+pub fn tag_names(group: &str) -> impl Iterator<Item = &str> {
+    group.split(':').filter(|t| !t.is_empty())
+}
+
+/// Position (en octets) du groupe d'étiquettes `:a:b c:` qui termine
+/// `text`, en tête ou précédé d'une espace ; `None` s'il n'y en a pas. Une
+/// étiquette pouvant contenir des espaces, le groupe commence au premier
+/// ` :` d'où la fin de `text` est un groupe valide.
+pub fn tags_start(text: &str) -> Option<usize> {
+    if !text.ends_with(':') {
+        return None;
+    }
+    text.char_indices()
+        .filter(|&(i, c)| c == ':' && (i == 0 || text[..i].ends_with(char::is_whitespace)))
+        .map(|(i, _)| i)
+        .find(|&i| valid_group(&text[i..]))
+}
+
+/// `:a:b c:` : des étiquettes valides entre des `:`, sans `::`.
+fn valid_group(group: &str) -> bool {
+    group.len() > 2
+        && group.starts_with(':')
+        && group.ends_with(':')
+        && group[1..group.len() - 1].split(':').all(is_tag)
+}
+
+/// Texte d'un titre → groupe d'étiquettes (sans ses `:` extérieurs) et le
+/// reste. Un groupe écrit dans le texte est échappé (`\:a:`, ajouté par
+/// l'enregistrement) : il reste du texte.
+pub fn split_tags(text: &str) -> (&str, &str) {
+    match tags_start(text) {
+        Some(start) => (&text[start + 1..text.len() - 1], text[..start].trim_end()),
+        None => ("", text),
+    }
 }
 
 /// Marqueur d'avancement en pourcentage, en fin de titre.
@@ -164,6 +226,7 @@ mod tests {
             Line::Heading {
                 level: 2,
                 task: Task::default(),
+                tags: "",
                 text: "Titre"
             }
         );
@@ -224,6 +287,39 @@ mod tests {
         }
         // Échappé : le mot-clé est du texte.
         assert_eq!(task("\\TODO x"), (Task::default(), "TODO x"));
+    }
+
+    #[test]
+    fn a_heading_ends_with_its_tags() {
+        let Line::Heading {
+            task, tags, text, ..
+        } = classify("* TODO Écrire [%] :projet:été_2026:")
+        else {
+            panic!()
+        };
+        assert_eq!((tags, text), ("projet:été_2026", "Écrire"));
+        assert!(task.percent && task.state.is_some());
+        assert_eq!(tag_names(tags).collect::<Vec<_>>(), ["projet", "été_2026"]);
+        assert_eq!(split_tags(":seul:"), ("seul", ""));
+        // Presque : du texte.
+        for text in [
+            "x:a:", "x :a", "x ::", "x :a::b:", "x :a  b:", "x : a:", "x \\:a:", "x :a-b:",
+        ] {
+            assert_eq!(split_tags(text), ("", text), "{text}");
+        }
+        assert!(is_tag("@maison") && is_tag("#1") && is_tag("bon à savoir"));
+        assert!(!is_tag("") && !is_tag(" a") && !is_tag("a ") && !is_tag("a  b"));
+        // Des espaces dans une étiquette ; le groupe commence au premier
+        // ` :` qui en donne un valide.
+        assert_eq!(
+            split_tags("Réunion :bon à savoir:x:"),
+            ("bon à savoir:x", "Réunion")
+        );
+        assert_eq!(split_tags("a :b: :c:"), ("c", "a :b:"));
+        assert_eq!(
+            split_tags("Note : point :important:"),
+            ("important", "Note : point")
+        );
     }
 
     #[test]

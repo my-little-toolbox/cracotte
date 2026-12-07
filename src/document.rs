@@ -31,6 +31,10 @@ pub struct Block {
     /// État, priorité et affichage de l'avancement d'un titre (vide pour
     /// les autres blocs).
     pub task: Task,
+    /// Étiquettes d'un titre (`:projet:urgent:` en fin de ligne dans le
+    /// fichier), dans l'ordre, sans doublon ; vide pour les autres blocs.
+    /// Les sous-titres en héritent (`Document::inherited_tags`).
+    pub tags: Vec<String>,
 }
 
 /// État d'une tâche, posé sur un titre : `* TODO …`, `* DONE …` dans le
@@ -234,6 +238,7 @@ impl Document {
             text,
             links: Vec::new(),
             task: Task::default(),
+            tags: Vec::new(),
         }
     }
 
@@ -371,6 +376,60 @@ impl Document {
         None
     }
 
+    /// Titre de l'entrée où se trouve le bloc `index` : lui-même s'il est
+    /// un titre, sinon le titre le plus proche au-dessus (comme les
+    /// commandes d'étiquettes d'Org, qui portent sur le titre de l'entrée).
+    pub fn entry_heading(&self, index: usize) -> Option<usize> {
+        (0..=index.min(self.blocks.len().checked_sub(1)?))
+            .rev()
+            .find(|&i| matches!(self.blocks[i].kind, Kind::Heading(_)))
+    }
+
+    /// Titres dont le titre `index` est une sous-section, du plus haut au
+    /// plus proche.
+    pub fn ancestors(&self, index: usize) -> Vec<usize> {
+        let Some(Kind::Heading(mut level)) = self.blocks.get(index).map(|b| b.kind) else {
+            return Vec::new();
+        };
+        let mut out = Vec::new();
+        for i in (0..index).rev() {
+            if let Kind::Heading(l) = self.blocks[i].kind
+                && l < level
+            {
+                out.push(i);
+                level = l;
+            }
+        }
+        out.reverse();
+        out
+    }
+
+    /// Étiquettes héritées par le titre `index` : celles des titres qui le
+    /// contiennent, du plus haut au plus proche, sans doublon ni celles
+    /// qu'il porte lui-même (héritage d'Org, `org-use-tag-inheritance`).
+    pub fn inherited_tags(&self, index: usize) -> Vec<String> {
+        let own = self.blocks.get(index).map_or(&[][..], |b| &b.tags[..]);
+        let mut out: Vec<String> = Vec::new();
+        for ancestor in self.ancestors(index) {
+            for tag in &self.blocks[ancestor].tags {
+                if !own.contains(tag) && !out.contains(tag) {
+                    out.push(tag.clone());
+                }
+            }
+        }
+        out
+    }
+
+    /// Toutes les étiquettes du titre `index`, héritées puis les siennes
+    /// (pour filtrer).
+    pub fn tags(&self, index: usize) -> Vec<String> {
+        let mut out = self.inherited_tags(index);
+        if let Some(block) = self.blocks.get(index) {
+            out.extend(block.tags.iter().cloned());
+        }
+        out
+    }
+
     /// Valeur de la première directive `@nom`.
     pub fn directive(&self, name: &str) -> Option<&str> {
         self.blocks
@@ -459,6 +518,24 @@ mod tests {
         assert_eq!(Priority::shift(Some(Priority::C), 1), None);
         assert_eq!(TodoState::cycle(None), Some(TodoState::Todo));
         assert_eq!(TodoState::cycle(Some(TodoState::Done)), None);
+    }
+
+    #[test]
+    fn subheadings_inherit_the_tags_of_their_ancestors() {
+        let doc = parse("* A :projet:\n** B :urgent:projet:\ntexte\n*** C\n** D\n* E :autre:\n");
+        assert_eq!(doc.blocks[0].tags, ["projet"]);
+        assert!(doc.inherited_tags(0).is_empty());
+        // B porte déjà « projet » : rien d'hérité en double.
+        assert!(doc.inherited_tags(1).is_empty());
+        assert_eq!(doc.inherited_tags(3), ["projet", "urgent"]);
+        assert_eq!(doc.tags(3), ["projet", "urgent"]);
+        assert_eq!(doc.inherited_tags(4), ["projet"]);
+        assert!(doc.inherited_tags(5).is_empty());
+        // Le texte n'est pas un titre : pas d'étiquettes.
+        assert!(doc.inherited_tags(2).is_empty());
+        assert_eq!(doc.entry_heading(2), Some(1));
+        assert_eq!(doc.entry_heading(0), Some(0));
+        assert_eq!(parse("texte\n* A\n").entry_heading(0), None);
     }
 
     #[test]

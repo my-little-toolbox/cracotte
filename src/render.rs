@@ -2,8 +2,8 @@
 //! c'est la partie qu'une autre application egui (Wasabi) intègre pour un
 //! aperçu. Seuls les titres (repli) et les liens réagissent : un clic sur
 //! un lien renvoie sa cible, que l'appelant ouvre comme il l'entend. États
-//! (À FAIRE, FAIT), priorités et avancements s'affichent comme dans
-//! l'éditeur.
+//! (À FAIRE, FAIT), priorités, avancements et étiquettes (badges) s'affichent comme
+//! dans l'éditeur.
 
 use egui::{Label, Sense, Ui, Vec2, vec2};
 
@@ -40,6 +40,17 @@ impl Visible {
         let block = &doc.blocks[self.index];
         let job = style::progress_job(self.progress?, block.task.percent, block.kind, theme)?;
         Some(ui.ctx().fonts_mut(|f| f.layout_job(job)))
+    }
+
+    /// Étiquettes d'un titre, héritées comprises, en badges.
+    pub fn badges(&self, ui: &Ui, doc: &Document, theme: &DocTheme) -> style::Badges {
+        let block = &doc.blocks[self.index];
+        let inherited = if matches!(block.kind, Kind::Heading(_)) {
+            doc.inherited_tags(self.index)
+        } else {
+            Vec::new()
+        };
+        style::Badges::new(ui, &inherited, &block.tags, block.kind, theme)
     }
 
     /// État et priorité devant un titre, mis en page.
@@ -145,7 +156,8 @@ pub fn show(
             // Mise en page faite ici, à la largeur restante : dans une rangée
             // horizontale, un `Label` ne revient pas à la ligne de lui-même.
             let progress = line.progress_galley(ui, doc, theme);
-            let reserved = progress.as_ref().map_or(0.0, |g| g.size().x + 8.0);
+            let badges = line.badges(ui, doc, theme);
+            let reserved = progress.as_ref().map_or(0.0, |g| g.size().x + 8.0) + badges.width(ui);
             let width = (ui.available_width() - reserved).max(40.0);
             let job = style::job(
                 &block.text,
@@ -168,6 +180,8 @@ pub fn show(
             } else if matches!(block.kind, Kind::Heading(_)) && response.clicked() {
                 state.folded.toggle(block.id);
             }
+            // Étiquettes, puis l'avancement, comme dans l'éditeur.
+            badges.show(ui, theme);
             if let Some(galley) = progress {
                 ui.add(Label::new(galley));
             }

@@ -29,6 +29,8 @@ Nouveau paragraphe, transformer en texte.
 Déplacer un bloc.
 ** [Ctrl+N h — Lien](doc://liens)
 Créer, modifier, supprimer un lien vers une page web, un fichier, un document ou une page de l'aide.
+** [Ctrl+G h — Étiquette](doc://etiquettes)
+Étiquettes des titres (tags), héritées par les sous-titres.
 ** [Ctrl+D h — Document](doc://document)
 Replier, déplier, changer de zone, changer de thème.
 ** [Ctrl+H h — Aide](doc://aide)

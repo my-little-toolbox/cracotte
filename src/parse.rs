@@ -15,12 +15,22 @@ pub fn parse(source: &str) -> Document {
         let mut continues = false;
         match syntax::classify(line) {
             Line::Blank => {}
-            Line::Heading { level, task, text } => {
+            Line::Heading {
+                level,
+                task,
+                tags,
+                text,
+            } => {
                 let mut block = doc.new_block(
                     Kind::Heading(level.min(crate::document::MAX_LEVEL)),
                     text.to_owned(),
                 );
                 block.task = task;
+                for tag in syntax::tag_names(tags) {
+                    if !block.tags.iter().any(|t| t == tag) {
+                        block.tags.push(tag.to_owned());
+                    }
+                }
                 doc.blocks.push(block);
             }
             Line::Item {
@@ -118,7 +128,7 @@ pub fn serialize(doc: &Document) -> String {
     out
 }
 
-/// `** TODO [#A] texte [%]`.
+/// `** TODO [#A] texte [%] :a:b:`.
 fn heading(level: usize, block: &Block) -> String {
     let task = block.task;
     let mut parts = vec!["*".repeat(level)];
@@ -130,11 +140,18 @@ fn heading(level: usize, block: &Block) -> String {
     if parts.len() == 1 && syntax::keyword(&text).is_some() {
         text.insert(0, '\\');
     }
+    // Ni un texte qui finit comme des étiquettes.
+    if let Some(start) = syntax::tags_start(&text) {
+        text.insert(start, '\\');
+    }
     if !text.is_empty() {
         parts.push(text);
     }
     if task.percent {
         parts.push(syntax::PERCENT_COOKIE.to_owned());
+    }
+    if !block.tags.is_empty() {
+        parts.push(format!(":{}:", block.tags.join(":")));
     }
     // `* ` même sans texte : une étoile seule ne se relirait pas en titre.
     if parts.len() == 1 {
@@ -252,11 +269,20 @@ mod tests {
             (Kind::Heading(1), "Tâche"),
             (Kind::Heading(1), "DONE"),
             (Kind::Heading(4), ""),
+            (Kind::Heading(2), "finit comme :des:étiquettes:"),
+            (Kind::Heading(2), ":seul:"),
+            (Kind::Heading(2), "barre \\:x:"),
+            (Kind::Heading(2), "a :b: :c d:"),
+            (Kind::Heading(1), "Étiqueté"),
+            (Kind::Heading(1), ""),
             (Kind::Directive, "api https://exemple.fr"),
         ] {
             doc.push(kind, text.to_owned());
         }
-        let n = doc.blocks.len();
+        let n = doc.blocks.len() - 6;
+        doc.blocks[n + 3].tags = vec!["projet".into(), "bon à savoir".into()];
+        doc.blocks[n + 3].task.percent = true;
+        doc.blocks[n + 4].tags = vec!["seul".into()];
         doc.blocks[n - 4].task = Task {
             state: Some(TodoState::Todo),
             priority: Some(Priority::A),
@@ -273,11 +299,22 @@ mod tests {
         assert!(text.contains("* [#B] DONE\n"), "{text}");
         assert!(text.contains("**** DONE [%]\n"), "{text}");
         assert!(text.contains("*** \\TODO n'est"), "{text}");
+        assert!(
+            text.contains("** finit comme \\:des:étiquettes:\n"),
+            "{text}"
+        );
+        assert!(
+            text.contains("* Étiqueté [%] :projet:bon à savoir:\n"),
+            "{text}"
+        );
+        assert!(text.contains("* :seul:\n"), "{text}");
         let back = parse(&text);
         assert_eq!(back.title, doc.title);
         assert_eq!(kinds(&back), kinds(&doc), "{text}");
         let tasks = |d: &Document| d.blocks.iter().map(|b| b.task).collect::<Vec<_>>();
         assert_eq!(tasks(&back), tasks(&doc), "{text}");
+        let tags = |d: &Document| d.blocks.iter().map(|b| b.tags.clone()).collect::<Vec<_>>();
+        assert_eq!(tags(&back), tags(&doc), "{text}");
         assert_eq!(serialize(&back), text);
     }
 
