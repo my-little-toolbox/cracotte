@@ -1,6 +1,6 @@
 //! Raccourcis composés, à la manière d'Emacs : Ctrl+<préfixe> puis une
 //! touche. Le préfixe est mnémonique (f : fichier, t : titre, k : case,
-//! « checK », e : état d'une tâche, h : aide…). Ctrl+C, Ctrl+V, Ctrl+X restent copier, coller,
+//! « checK », e : état d'une tâche, g : étiquette, « taG », h : aide…). Ctrl+C, Ctrl+V, Ctrl+X restent copier, coller,
 //! couper. Échap annule un préfixe en attente ; `h` après n'importe quel
 //! préfixe ouvre sa page du manuel (`manual/*.crac`) dans le buffer du bas.
 //!
@@ -30,13 +30,14 @@ pub enum Menu {
     Paragraph,
     Block,
     Link,
+    Tag,
     View,
     Help,
 }
 
 /// Préfixes : lettre après Ctrl, domaine, et page du manuel qui le décrit
 /// (`manual/<page>.crac`).
-pub const PREFIXES: [(char, &str, &str); 9] = [
+pub const PREFIXES: [(char, &str, &str); 10] = [
     ('f', "Fichier", "fichier"),
     ('t', "Titre", "titre"),
     ('k', "Case à cocher", "case"),
@@ -44,6 +45,7 @@ pub const PREFIXES: [(char, &str, &str); 9] = [
     ('p', "Paragraphe", "paragraphe"),
     ('b', "Bloc", "bloc"),
     ('n', "Lien", "liens"),
+    ('g', "Étiquette", "etiquettes"),
     ('d', "Document", "document"),
     ('h', "Aide", "aide"),
 ];
@@ -304,6 +306,19 @@ pub const BINDINGS: &[Binding] = &[
         "Supprimer le lien",
         Menu::Link,
         Command::LinkRemove,
+    ),
+    // Étiquettes (« taG »)
+    bind(
+        ('g', 'n'),
+        "Ajouter une étiquette…",
+        Menu::Tag,
+        Command::TagAdd,
+    ),
+    bind(
+        ('g', 'd'),
+        "Supprimer une étiquette…",
+        Menu::Tag,
+        Command::TagRemove,
     ),
     // Aide
     bind(

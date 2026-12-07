@@ -7,24 +7,25 @@ Cliquez sur le triangle d'un titre pour le replier ou le déplier.
 
 Un lien s'ouvre d'un clic ou par Entrée : [l'aide des liens](doc://liens), [le site d'Emacs](https://www.gnu.org/software/emacs/).
 
-* Courses de la semaine
-** Marché
+* Courses de la semaine :maison:
+** Marché :@marché:
 - [x] Pommes
 - [ ] Poireaux
   - [x] Trois bottes
   - [ ] Une pour la soupe
 - [ ] Fromage de chèvre
 
-** Boulangerie
+** Boulangerie :bon à savoir:
 - [ ] Pain de campagne
 - [x] Cracottes
 
-* Projet Cracotte [%]
-** DONE [#A] Premier jet
+* Projet Cracotte [%] :projet:
+** DONE [#A] Premier jet :jalon:
 - [x] Titres, textes et listes à cocher
 - [x] Style CDE et thème Emacs (CDE Emacs)
-** TODO [#B] Tâches à la manière d'Org
+** TODO [#B] Tâches à la manière d'Org :jalon:org:
 Un clic sur À FAIRE le fait passer à FAIT. Ctrl+E m ne montre que les tâches à faire.
+Les étiquettes (Ctrl+G n, Ctrl+G d) se posent sur un titre ; ses sous-titres en héritent : « projet » s'affiche ici en badge cerclé, avant « jalon » et « org ».
 - [x] États et priorités
 - [ ] Rendu intégré à Wasabi
   - [x] Le rendu en lecture seule

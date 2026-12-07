@@ -15,6 +15,7 @@ soit la langue du document.
 | `@name value` | directive ; autre que `@title`, gardée mais non affichée (réservée aux blocs à venir) |
 | `* Titre`, `** Sous-titre`, … | titre ; le nombre d'étoiles est le niveau ; une espace après les étoiles |
 | `* TODO Titre`, `* DONE Titre` | titre qui est une tâche, À FAIRE ou FAIT (voir *Tâches*) |
+| `* Titre :projet:urgent:` | titre étiqueté (voir *Étiquettes*) |
 | `- [ ] à faire` / `- [x] fait` | élément de liste à cocher (`X` accepté ; `[-]`, en partie fait, se lit `[ ]`) |
 | `  - [ ] sous-élément` | deux espaces de retrait par niveau d'imbrication |
 | ligne vide | sépare deux paragraphes ou deux listes |
@@ -35,7 +36,8 @@ Markdown. Le texte du lien ne peut pas contenir de retour à la ligne.
 
 Un chemin relatif part du dossier du document ; `~/` est le dossier
 personnel. Échappements : `\\` et `\[` partout, `\]` dans le texte d'un lien,
-`\)` dans sa cible ; une autre suite `\x` reste telle quelle.
+`\)` dans sa cible, `\:` devant un texte de titre qui finit comme des
+étiquettes (voir *Étiquettes*) ; une autre suite `\x` reste telle quelle.
 L'enregistrement les ajoute de lui-même.
 
 ## Enregistrement
@@ -77,6 +79,32 @@ affiche leur avancement. De même, il passe un titre tâche à `DONE` quand
 tout ce qu'il compte est fait, et le remet à `TODO` sinon, après chaque
 case cochée, ajoutée, retirée, imbriquée ou déplacée. Le fichier garde
 simplement l'état obtenu.
+
+## Étiquettes
+
+Un titre peut porter des étiquettes (les *tags* d'Org), en fin de ligne,
+après le marqueur d'avancement, en tête ou précédées d'une espace :
+
+```
+** TODO [#A] Écrire le rapport [%] :projet:urgent:
+```
+
+Une étiquette est faite de lettres (accents compris), de chiffres, de
+`_`, `@`, `#`, `%` et d'espaces, une seule entre deux mots, ni en tête ni
+en fin (`:bon à savoir:`) ; majuscules et minuscules comptent. Le groupe
+commence au premier ` :` d'où la fin de la ligne est un groupe valide. Un
+`:` vide (`::`) ou un autre caractère : ce n'est pas un groupe
+d'étiquettes, la fin de la ligne reste du texte. Une même étiquette n'est
+gardée qu'une fois. Dans la page, elles s'affichent en badges.
+
+**Héritage**, comme dans Org : un titre hérite des étiquettes de tous les
+titres qui le contiennent. Rien ne l'écrit dans le fichier, l'éditeur
+l'affiche (badges hérités d'abord, cerclés et plus éteints). Seuls les titres
+portent des étiquettes ; un titre redevenu texte perd les siennes.
+
+Un texte de titre qui finit comme des étiquettes s'écrit avec un `\`
+devant elles (`* Réunion \:ordre:du:jour:`) ; l'enregistrement l'ajoute de
+lui-même.
 
 ## Réservé
 

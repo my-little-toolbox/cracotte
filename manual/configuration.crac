@@ -58,6 +58,8 @@ Avancement incomplet [1/3], trait d'une case en partie faite.
 État À FAIRE d'un titre ; :selected, l'état FAIT.
 ** cracotte-priority
 Priorité d'un titre, [#A].
+** cracotte-tag
+Fond des badges des étiquettes d'un titre (leur texte prend le fond du document) ; :inactive, contour et texte des étiquettes héritées des titres au-dessus.
 ** cracotte-directive
 Directives.
 ** cracotte-link

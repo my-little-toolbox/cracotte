@@ -80,9 +80,10 @@ pub fn apply(doc: &mut Document, index: usize, at: usize, op: Op) -> Option<Care
                 (Kind::Item { .. }, Kind::Item { .. }) => before.0,
                 _ => kind,
             };
-            // État et priorité n'existent que sur un titre.
+            // État, priorité et étiquettes n'existent que sur un titre.
             if !matches!(block.kind, Kind::Heading(_)) {
                 block.task = Task::default();
+                block.tags.clear();
             }
             if block.kind != Kind::Paragraph {
                 block.text = block.text.replace('\n', " ");
@@ -313,6 +314,7 @@ pub fn join_previous(doc: &mut Document, index: usize) -> Option<Caret> {
     if block.kind != Kind::Paragraph {
         block.kind = Kind::Paragraph;
         block.task = Task::default();
+        block.tags.clear();
         let caret = Caret {
             block: block.id,
             at: 0,
@@ -356,6 +358,58 @@ fn append(target: &mut crate::document::Block, removed: crate::document::Block) 
         block: target.id,
         at,
     }
+}
+
+/// Étiquettes d'une saisie, séparées par des virgules (`projet, bon à
+/// savoir`), dans l'ordre, sans doublon ; espaces autour retirées, espaces
+/// répétées réduites à une. `Err` : la première qui n'est pas valide (voir
+/// `syntax::is_tag`).
+pub fn read_tags(input: &str) -> Result<Vec<String>, String> {
+    let mut tags: Vec<String> = Vec::new();
+    for tag in input.split(',') {
+        let tag = tag.split_whitespace().collect::<Vec<_>>().join(" ");
+        if tag.is_empty() {
+            continue;
+        }
+        if !crate::syntax::is_tag(&tag) {
+            return Err(tag);
+        }
+        if !tags.contains(&tag) {
+            tags.push(tag);
+        }
+    }
+    Ok(tags)
+}
+
+/// Ajoute `tags` au titre `heading`, après les siennes ; renvoie celles qui
+/// ne s'y trouvaient pas déjà (rien pour un bloc qui n'est pas un titre).
+pub fn add_tags(doc: &mut Document, heading: usize, tags: &[String]) -> Vec<String> {
+    let Some(block) = doc
+        .blocks
+        .get_mut(heading)
+        .filter(|b| matches!(b.kind, Kind::Heading(_)))
+    else {
+        return Vec::new();
+    };
+    let mut added = Vec::new();
+    for tag in tags {
+        if crate::syntax::is_tag(tag) && !block.tags.contains(tag) {
+            block.tags.push(tag.clone());
+            added.push(tag.clone());
+        }
+    }
+    added
+}
+
+/// Retire l'étiquette `tag` du titre `heading` ; faux s'il ne la portait
+/// pas (une étiquette héritée se retire du titre qui la porte).
+pub fn remove_tag(doc: &mut Document, heading: usize, tag: &str) -> bool {
+    let Some(block) = doc.blocks.get_mut(heading) else {
+        return false;
+    };
+    let before = block.tags.len();
+    block.tags.retain(|t| t != tag);
+    block.tags.len() != before
 }
 
 /// Remplace les caractères `start..end` du bloc `index` par `text` et pose
@@ -534,6 +588,31 @@ mod tests {
         );
         apply(&mut doc, 4, 0, Op::Insert(NewBlock::Paragraph));
         assert_eq!(texts(&doc)[5], (Kind::Paragraph, ""));
+    }
+
+    #[test]
+    fn tags_are_added_once_and_removed() {
+        let mut doc = parse("* A :a:\ntexte\n");
+        assert_eq!(
+            read_tags(" bon   à savoir , c,, b,c "),
+            Ok(vec!["bon à savoir".into(), "c".into(), "b".into()])
+        );
+        assert_eq!(read_tags("ok, pas-bon"), Err("pas-bon".into()));
+        assert_eq!(read_tags("a:b"), Err("a:b".into()));
+        let added = add_tags(&mut doc, 0, &read_tags("b, a, c").unwrap());
+        assert_eq!(added, ["b", "c"]);
+        assert_eq!(doc.blocks[0].tags, ["a", "b", "c"]);
+        // Pas sur un paragraphe.
+        assert!(add_tags(&mut doc, 1, &["x".into()]).is_empty());
+        assert!(remove_tag(&mut doc, 0, "b"));
+        assert!(!remove_tag(&mut doc, 0, "b"));
+        assert_eq!(doc.blocks[0].tags, ["a", "c"]);
+        // Un titre qui redevient du texte perd ses étiquettes.
+        apply(&mut doc, 0, 0, Op::SetKind(Kind::Paragraph));
+        assert!(doc.blocks[0].tags.is_empty());
+        let mut doc = parse("* A :a:\n");
+        join_previous(&mut doc, 0);
+        assert!(doc.blocks[0].tags.is_empty());
     }
 
     #[test]
