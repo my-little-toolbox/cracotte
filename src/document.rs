@@ -282,14 +282,25 @@ pub enum Kind {
         checked: bool,
         depth: usize,
     },
-    /// `@nom valeur` du fichier, gardée sans être affichée (réservée aux
-    /// blocs à venir : données lues par une API…). `text` vaut `nom valeur`.
-    Directive,
+    /// Instruction `@nom valeur` du fichier, cachée sauf à la demande
+    /// (Ctrl+D @). `text` vaut `nom valeur` ; une instruction à clefs
+    /// (`@api.url …`, `@api.method …`) a une ligne par clef, `api.url …`
+    /// (voir `instruction`). `local` : collée sous un bloc dans le fichier,
+    /// elle le concerne (repli d'un titre…) et le suit ; sinon (en tête ou
+    /// après une ligne vide), elle concerne le document.
+    Directive {
+        local: bool,
+    },
 }
 
 impl Kind {
     pub fn is_text(self) -> bool {
-        !matches!(self, Kind::Directive)
+        !matches!(self, Kind::Directive { .. })
+    }
+
+    /// Instruction collée sous un bloc, qui le concerne.
+    pub fn is_local(self) -> bool {
+        matches!(self, Kind::Directive { local: true })
     }
 
     pub fn label(self) -> &'static str {
@@ -300,7 +311,7 @@ impl Kind {
             Kind::Heading(3) => "Titre 3",
             Kind::Heading(_) => "Titre",
             Kind::Item { .. } => "Case à cocher",
-            Kind::Directive => "Directive",
+            Kind::Directive { .. } => "Instruction",
         }
     }
 }
@@ -432,7 +443,8 @@ impl Document {
         for i in (0..index).rev() {
             match self.blocks[i].kind {
                 Kind::Item { depth: d, .. } if d < depth => return Some(i),
-                Kind::Item { .. } => {}
+                // Les instructions d'une case ne coupent pas la liste.
+                Kind::Item { .. } | Kind::Directive { local: true } => {}
                 _ => return None,
             }
         }
@@ -456,6 +468,7 @@ impl Document {
                         lowest = d;
                     }
                 }
+                Kind::Directive { local: true } => {}
                 _ => break,
             }
         }
@@ -583,11 +596,42 @@ impl Document {
         out
     }
 
-    /// Valeur de la première directive `@nom`.
+    /// Fin du bloc `index` et de ses instructions locales (indice du bloc
+    /// suivant) : un bloc se déplace avec elles, un bloc inséré après lui
+    /// va après elles.
+    pub fn attached_end(&self, index: usize) -> usize {
+        let mut end = index + 1;
+        while self.blocks.get(end).is_some_and(|b| b.kind.is_local()) {
+            end += 1;
+        }
+        end
+    }
+
+    /// Bloc de texte juste au-dessus du bloc `index`, par-dessus ses
+    /// instructions locales ; `None` s'il n'y en a pas (début, instruction
+    /// du document).
+    pub fn previous_text(&self, index: usize) -> Option<usize> {
+        let mut i = index.checked_sub(1)?;
+        while self.blocks[i].kind.is_local() {
+            i = i.checked_sub(1)?;
+        }
+        self.blocks[i].kind.is_text().then_some(i)
+    }
+
+    /// Bloc que concerne l'instruction locale `index` (le bloc de texte
+    /// au-dessus d'elle).
+    pub fn owner(&self, index: usize) -> Option<usize> {
+        if !self.blocks.get(index)?.kind.is_local() {
+            return None;
+        }
+        self.previous_text(index)
+    }
+
+    /// Valeur de la première instruction `@nom`.
     pub fn directive(&self, name: &str) -> Option<&str> {
         self.blocks
             .iter()
-            .filter(|b| b.kind == Kind::Directive)
+            .filter(|b| !b.kind.is_text())
             .find_map(|b| {
                 let (n, value) = b.text.split_once(' ').unwrap_or((&b.text, ""));
                 (n == name).then_some(value)

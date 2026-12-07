@@ -161,7 +161,10 @@ mod tests {
         let last = doc.blocks.last().unwrap().id;
         let search = Search::new(&doc, "été", Some(Caret { block: last, at: 2 }));
         assert_eq!(search.current, 0);
-        assert_eq!(search.in_block(second), vec![(3, 6, false), (15, 18, false)]);
+        assert_eq!(
+            search.in_block(second),
+            vec![(3, 6, false), (15, 18, false)]
+        );
         let mut none = Search::new(&doc, "hiver", None);
         none.step(1);
         assert_eq!(none.current(), None);

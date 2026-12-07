@@ -301,6 +301,18 @@ pub const BINDINGS: &[Binding] = &[
         Command::CycleAll,
     ),
     bind(('d', 't'), "Thème suivant", Menu::View, Command::CycleTheme),
+    bind(
+        ('d', '@'),
+        "Afficher ou cacher les instructions",
+        Menu::View,
+        Command::ToggleDirectives,
+    ),
+    bind(
+        ('d', 'i'),
+        "Modifier l'instruction…",
+        Menu::View,
+        Command::EditDirective,
+    ),
     // Lien
     bind(('n', 'n'), "Lien…", Menu::Insert, Command::LinkCreate),
     bind(
