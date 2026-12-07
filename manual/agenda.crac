@@ -1,0 +1,73 @@
+@title Ctrl+R — Agenda
+
+[← Sommaire de l'aide](doc://index)
+
+Tapez Ctrl+R (« rendez-vous ») puis l'une de ces touches. Échap annule.
+
+L'agenda rassemble, dans le buffer du bas, ce qui est daté dans plusieurs documents : les rendez-vous (dates actives du texte), les dates prévues et les échéances des titres. Il dresse aussi des listes de titres : les tâches à faire, les titres qui portent certaines étiquettes, ceux qui contiennent certains mots. C'est l'agenda d'Org (C-c a).
+
+* Les documents de l'agenda
+Tous les documents ouverts, tels qu'ils sont à l'écran (même non enregistrés), puis les fichiers de l'agenda qui ne sont pas ouverts, lus sur le disque. Ctrl+R + ajoute le document courant aux fichiers de l'agenda, Ctrl+R - l'en retire, Ctrl+R l les liste. Ils restent dans les préférences (voir [Configuration et thèmes](doc://configuration)).
+
+Chaque ligne commence par le nom du document d'où elle vient, sans .crac (la « catégorie » d'Org).
+
+* Les jours
+Ctrl+R a montre la semaine (du lundi au dimanche), Ctrl+R j un seul jour. Sous chaque jour :
+• les dates actives du texte qui tombent ce jour-là, avec leur heure : un rendez-vous ; une plage de jours se montre chaque jour, avec son rang (2/3) ; une date répétée (+1s) se montre à chacune de ses répétitions. Une ligne porte le titre de l'entrée où se trouve la date. Les dates inactives n'y figurent pas.
+• les dates prévues du jour (Prévu :) ;
+• les échéances du jour (Échéance :).
+Aujourd'hui reçoit en plus :
+• les échéances qui approchent (Échéance dans 3 j :), 14 jours avant, ou selon leur alerte (-3j) ; une alerte --3j ne vaut que pour la date elle-même, pas pour ses répétitions, qui s'annoncent 14 jours avant ;
+• les échéances dépassées des tâches à faire (En retard de 2 j :) et leurs dates prévues passées (Prévu depuis 4 j :), jusqu'à ce qu'elles soient faites ;
+• une ligne « maintenant » à l'heure qu'il est, parmi les rendez-vous.
+Une tâche faite n'a plus de date prévue ni d'échéance dans l'agenda ; ses rendez-vous restent. Les lignes à l'heure viennent d'abord, puis les échéances dépassées ou du jour, les dates prévues, les rendez-vous sans heure et les échéances qui approchent ; à égalité, la priorité.
+
+* Le calendrier du mois
+Ctrl+R m montre le mois comme un calendrier de papier : une ligne par semaine, du lundi au dimanche, le numéro du jour dans le coin de chaque case. Une case montre au milieu le nombre d'éléments de l'agenda ce jour-là (rendez-vous, dates prévues, échéances ; aujourd'hui compte aussi les échéances qui approchent et les retards) ; rien quand il n'y en a pas. Aujourd'hui est encadré ; les jours des mois voisins sont éteints.
+
+Les flèches choisissent un jour (← → d'un jour, ↑ ↓ d'une semaine, en passant au mois voisin s'il le faut) ; Entrée ou un clic sur une case ouvre la vue de ce jour. Ctrl+R → et Ctrl+R ← changent de mois, Ctrl+R . revient à aujourd'hui. Depuis la vue d'un jour, Ctrl+R m revient au calendrier de son mois.
+
+* Dans l'agenda
+Il prend le clavier à son ouverture. ↑ et ↓ choisissent une ligne, Entrée (ou un clic) mène à son entrée : son document s'affiche, ouvert s'il ne l'était pas, le curseur sur l'entrée, dépliée s'il le faut ; l'agenda reste ouvert et le clavier va au document (Ctrl+D o pour revenir). ← et → passent à la période précédente ou suivante. Pg.préc et Pg.suiv font défiler, Début et Fin vont en haut et en bas. Échap le ferme.
+
+L'agenda suit le document à mesure qu'on l'écrit ; les fichiers lus sur le disque sont relus à chaque commande Ctrl+R.
+
+* Les rappels
+Un rendez-vous, une date prévue ou une échéance d'aujourd'hui qui a une heure s'annonce 10 minutes avant, dans la barre d'état et par une notification du bureau (si notify-send est installé), comme appt dans Emacs. Le délai se règle par reminder_minutes dans les préférences ; 0 supprime les rappels. Au démarrage, la barre d'état dit combien d'échéances tombent aujourd'hui ou sont dépassées, et s'il y a quelque chose à rappeler aujourd'hui, l'agenda s'ouvre de lui-même sur les rappels du jour (voir Ctrl+R p), à la place du buffer du bas s'il était fermé ; Échap le ferme. Les documents sont ceux de l'agenda ; il n'a pas besoin d'être ouvert.
+
+* Les raccourcis
+** Ctrl+R a — Agenda de la semaine
+Ouvre l'agenda sur la semaine d'aujourd'hui (ou sur celle du jour montré, depuis l'agenda d'un jour).
+** Ctrl+R j — Agenda du jour
+Ouvre l'agenda sur aujourd'hui (ou sur le premier jour de la semaine montrée, si ce n'est pas celle d'aujourd'hui).
+** Ctrl+R m — Calendrier du mois
+Ouvre le calendrier du mois d'aujourd'hui (ou du jour montré par l'agenda). Voir plus haut.
+** Ctrl+R → — Période suivante
+Semaine, jour ou mois suivant ; → seul suffit quand l'agenda des jours a le clavier.
+** Ctrl+R ← — Période précédente
+Semaine, jour ou mois précédent ; ← seul suffit quand l'agenda des jours a le clavier.
+** Ctrl+R . — Aujourd'hui
+Revient à la semaine, au jour ou au mois d'aujourd'hui.
+** Ctrl+R p — Rappels du jour
+Ce qui fait l'objet d'un rappel aujourd'hui, comme à l'ouverture de Cracotte : les échéances dépassées, du jour ou qui approchent, les dates prévues en retard, et tout ce qui a une heure encore à venir aujourd'hui (rendez-vous, dates prévues, échéances), avec la ligne « maintenant ».
+** Ctrl+R t — Tâches à faire
+Tous les titres À FAIRE des documents de l'agenda, les plus prioritaires d'abord (A, B, sans priorité, C), puis dans l'ordre des documents.
+** Ctrl+R g — Titres par étiquettes…
+La barre d'état demande les étiquettes ; ce qu'elle comprend s'affiche à côté, en mots. Puis l'agenda liste les titres qui y répondent, étiquettes héritées comprises :
+• projet : les titres qui portent projet ;
+• projet+urgent : projet et urgent ;
+• projet-maison : projet, sans maison ; -maison : tous ceux sans maison ;
+• projet|perso : l'un ou l'autre (| lie moins que + et -).
+Une étiquette peut contenir des espaces (bon à savoir). Majuscules et minuscules comptent. La dernière recherche est proposée de nouveau.
+** Ctrl+R r — Rechercher…
+La barre d'état demande des mots ; l'agenda liste les titres dont l'entrée (le titre, ses étiquettes et son texte jusqu'au titre suivant) les contient tous, sans tenir compte des majuscules ni des accents.
+** Ctrl+R + — Ajouter le document à l'agenda
+Le fichier du document courant entre dans les fichiers de l'agenda. Un document jamais enregistré n'a pas de fichier : enregistrez-le d'abord.
+** Ctrl+R - — Retirer le document de l'agenda
+Le fichier du document courant sort des fichiers de l'agenda (le fichier lui-même ne change pas).
+** Ctrl+R l — Fichiers de l'agenda
+Liste les fichiers de l'agenda, ouverts ou non ; Entrée en ouvre un. Un fichier disparu ou illisible y est signalé.
+** Ctrl+R h — Aide
+Affiche cette page.
+
+[← Sommaire de l'aide](doc://index)

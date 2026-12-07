@@ -4,7 +4,7 @@
 
 Tapez Ctrl+G puis l'une de ces touches. Échap annule.
 
-Une étiquette (un « tag » dans Org) se pose sur un titre pour le ranger dans une catégorie : projet, maison, @téléphone… Elles s'affichent en badges à droite du titre, juste avant son avancement, qui reste au bord droit. Une étiquette peut contenir des espaces : bon à savoir. Elles serviront ensuite à filtrer le document.
+Une étiquette (un « tag » dans Org) se pose sur un titre pour le ranger dans une catégorie : projet, maison, @téléphone… Elles s'affichent en badges à droite du titre, juste avant son avancement, qui reste au bord droit. Une étiquette peut contenir des espaces : bon à savoir. L'agenda liste les titres qui portent certaines étiquettes : voir [Ctrl+R g](doc://agenda).
 
 * Héritage
 Un sous-titre hérite des étiquettes des titres qui le contiennent, comme dans Org : sous un titre :projet:, chaque sous-titre est aussi un titre :projet:, quel que soit son niveau. Les étiquettes héritées s'affichent avant les siennes, en badges cerclés, plus éteints ; les siennes sont pleines. Une étiquette héritée se retire du titre qui la porte.

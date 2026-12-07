@@ -136,6 +136,17 @@ impl Folds {
         global
     }
 
+    /// Déplie ce qui cache le bloc `index` : les titres qui le contiennent
+    /// (aller à une entrée depuis l'agenda).
+    pub fn reveal(&mut self, doc: &Document, index: usize) {
+        for (heading, block) in doc.blocks[..index.min(doc.blocks.len())].iter().enumerate() {
+            if doc.section(heading).is_some_and(|s| s.end > index) {
+                self.sections.remove(&block.id);
+                self.bodies.remove(&block.id);
+            }
+        }
+    }
+
     /// Le titre `heading` et tout ce qu'il contient, dépliés.
     fn show_subtree(&mut self, doc: &Document, heading: usize) {
         let Some(section) = doc.section(heading) else {
@@ -248,6 +259,18 @@ mod tests {
         assert_eq!(
             shown(&doc, &folds),
             ["intro", "A", "B", "b", "C", "c", "D", "E"]
+        );
+    }
+
+    #[test]
+    fn reveal_unfolds_the_headings_above_a_block() {
+        let doc = parse(DOC);
+        let mut folds = Folds::overview(&doc);
+        folds.bodies.insert(doc.blocks[8].id);
+        folds.reveal(&doc, 6);
+        assert_eq!(
+            shown(&doc, &folds),
+            ["intro", "A", "a", "B", "b", "C", "c", "D", "E"]
         );
     }
 

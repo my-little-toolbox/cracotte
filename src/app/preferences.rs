@@ -20,6 +20,12 @@ pub struct Settings {
     /// Hauteur du buffer du bas, en points (réglée en glissant la ligne de
     /// mode du document).
     pub pane_height: f32,
+    /// Fichiers de l'agenda (`agenda=` une ligne par fichier, chemins
+    /// absolus), en plus des documents ouverts.
+    pub agenda_files: Vec<PathBuf>,
+    /// Rappel d'un rendez-vous de la journée, tant de minutes avant son
+    /// heure (0 : aucun rappel).
+    pub reminder_minutes: u32,
 }
 
 /// Hauteur la plus petite du buffer du bas.
@@ -30,6 +36,8 @@ impl Default for Settings {
         Self {
             theme: "cde/emacs".to_owned(),
             pane_height: 220.0,
+            agenda_files: Vec::new(),
+            reminder_minutes: 10,
         }
     }
 }
@@ -73,6 +81,17 @@ fn parse(text: &str) -> Settings {
                     s.pane_height = height.max(MIN_PANE_HEIGHT);
                 }
             }
+            "agenda" => {
+                let path = PathBuf::from(value);
+                if path.is_absolute() && !s.agenda_files.contains(&path) {
+                    s.agenda_files.push(path);
+                }
+            }
+            "reminder_minutes" => {
+                if let Ok(minutes) = value.parse::<u32>() {
+                    s.reminder_minutes = minutes.min(24 * 60);
+                }
+            }
             _ => {}
         }
     }
@@ -93,11 +112,20 @@ fn theme_id(value: &str) -> Option<String> {
 }
 
 fn serialize(s: &Settings) -> String {
-    format!(
-        "# Préférences de Cracotte\ntheme={}\npane_height={}\n",
+    let mut out = format!(
+        "# Préférences de Cracotte\ntheme={}\npane_height={}\nreminder_minutes={}\n",
         s.theme,
-        s.pane_height.round()
-    )
+        s.pane_height.round(),
+        s.reminder_minutes
+    );
+    for path in &s.agenda_files {
+        // Un saut de ligne ferait une autre ligne : un tel chemin n'est pas
+        // gardé.
+        if let Some(path) = path.to_str().filter(|p| !p.contains('\n')) {
+            out.push_str(&format!("agenda={path}\n"));
+        }
+    }
+    out
 }
 
 #[cfg(test)]
@@ -112,6 +140,8 @@ mod tests {
         let settings = Settings {
             theme: "cde/ocean".to_owned(),
             pane_height: 340.0,
+            agenda_files: vec!["/home/a/notes.crac".into(), "/home/a/b c.crac".into()],
+            reminder_minutes: 0,
         };
         save(&path, &settings).unwrap();
         assert_eq!(load(&path), settings);
@@ -129,6 +159,9 @@ mod tests {
         assert_eq!(parse("theme=chicago/95").theme, "chicago/95");
         assert_eq!(parse("theme=a/b/c").theme, Settings::default().theme);
         assert_eq!(parse("pane_height=5").pane_height, MIN_PANE_HEIGHT);
+        assert!(parse("agenda=relatif.crac").agenda_files.is_empty());
+        assert_eq!(parse("agenda=/a\nagenda=/a").agenda_files.len(), 1);
+        assert_eq!(parse("reminder_minutes=-3").reminder_minutes, 10);
         assert_eq!(
             parse("pane_height=NaN").pane_height,
             Settings::default().pane_height

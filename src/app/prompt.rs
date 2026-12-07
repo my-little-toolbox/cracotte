@@ -152,6 +152,57 @@ impl TagPrompt {
     }
 }
 
+/// Ce que l'agenda demande (Ctrl+R g, Ctrl+R r).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum AgendaQuery {
+    /// Étiquettes : `projet+urgent-maison|perso`.
+    Tags,
+    /// Mots cherchés dans les entrées.
+    Search,
+}
+
+/// Saisie de l'agenda : étiquettes ou mots à chercher dans ses documents.
+#[derive(Debug, Clone)]
+pub struct AgendaPrompt {
+    pub query: AgendaQuery,
+    pub input: String,
+    pub chord: String,
+    focus: bool,
+}
+
+impl AgendaPrompt {
+    pub fn new(query: AgendaQuery, input: String, chord: String) -> Self {
+        Self {
+            query,
+            input,
+            chord,
+            focus: true,
+        }
+    }
+
+    fn label(&self) -> &'static str {
+        match self.query {
+            AgendaQuery::Tags => "Étiquettes (a+b-c|d) : ",
+            AgendaQuery::Search => "Rechercher les mots : ",
+        }
+    }
+
+    /// Ce que la recherche par étiquettes comprend, montré à côté du champ.
+    fn preview(&self) -> Option<(String, bool)> {
+        if self.query != AgendaQuery::Tags {
+            return None;
+        }
+        if self.input.trim().is_empty() {
+            return Some((String::new(), true));
+        }
+        Some(match cracotte::agenda::TagMatch::parse(&self.input) {
+            Ok(m) => (format!("→ {}", m.describe()), true),
+            Err(bad) if bad.is_empty() => ("étiquette manquante".to_owned(), false),
+            Err(bad) => (format!("« {bad} » : pas une étiquette"), false),
+        })
+    }
+}
+
 /// Ce que devient la date saisie.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum DateTarget {
@@ -382,6 +433,7 @@ pub enum Prompt {
     FileName(FileNamePrompt),
     Tag(TagPrompt),
     Date(DatePrompt),
+    Agenda(AgendaPrompt),
     Ask(Question),
 }
 
@@ -404,6 +456,7 @@ impl Prompt {
                 &mut p.focus,
             ),
             Prompt::Date(p) => (&p.chord, p.label().to_owned(), &mut p.input, &mut p.focus),
+            Prompt::Agenda(p) => (&p.chord, p.label().to_owned(), &mut p.input, &mut p.focus),
             Prompt::Ask(_) => return None,
         })
     }
@@ -412,6 +465,7 @@ impl Prompt {
     fn preview(&self) -> Option<(String, bool)> {
         match self {
             Prompt::Date(p) => Some(p.preview()),
+            Prompt::Agenda(p) => p.preview(),
             _ => None,
         }
     }

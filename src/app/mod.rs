@@ -5,6 +5,7 @@
 //! messages). Pas d'onglets : on change de document par Ctrl+F → / ← (en
 //! anneau) ou par la liste (Ctrl+F l).
 
+mod agenda;
 mod buffer_list;
 mod buffers;
 mod cde;
@@ -20,6 +21,7 @@ mod mode_line;
 mod preferences;
 mod prompt;
 mod recent;
+mod reminders;
 mod scrollbar;
 mod welcome;
 
@@ -33,11 +35,13 @@ use cracotte::theme::DocTheme;
 use cracotte::{Document, style};
 use eframe::egui::{self, CentralPanel, Frame, Panel, ScrollArea, ViewportCommand};
 
+use agenda::{AgendaPane, Span, View};
 use buffers::{Buffer, BufferId};
 use file_browser::{Choice, FileBrowser, Purpose};
 use help::HelpPane;
 use prompt::{
-    Answer, DatePrompt, DateTarget, FileNamePrompt, LinkPrompt, Prompt, Question, TagPrompt,
+    AgendaPrompt, AgendaQuery, Answer, DatePrompt, DateTarget, FileNamePrompt, LinkPrompt, Prompt,
+    Question, TagPrompt,
 };
 
 /// Ce que l'utilisateur demande ; exécuté par `CracotteApp::run`.
@@ -123,6 +127,28 @@ pub enum Command {
     OpenRecent(usize),
     /// Lettre tapée en réponse à la question de la barre d'état.
     Answer(Answer),
+    /// Agenda de la semaine ou du jour, dans le buffer du bas.
+    AgendaDays(Span),
+    /// Période suivante (`1`) ou précédente (`-1`) de l'agenda.
+    AgendaShift(i32),
+    /// L'agenda revient à la période d'aujourd'hui.
+    AgendaToday,
+    /// Liste des tâches à faire de l'agenda.
+    AgendaTodo,
+    /// Étiquettes ou mots à chercher dans l'agenda (saisie dans la barre
+    /// d'état).
+    AgendaAsk(AgendaQuery),
+    /// Liste des fichiers de l'agenda.
+    AgendaFiles,
+    /// Ce qui fait l'objet d'un rappel aujourd'hui.
+    AgendaReminders,
+    /// Calendrier du mois.
+    AgendaMonth,
+    /// Dans le calendrier : jour précédent (`-1`) ou suivant.
+    CalendarMove(i32),
+    /// Ajouter le document courant aux fichiers de l'agenda (vrai), ou l'en
+    /// retirer.
+    AgendaFile(bool),
 }
 
 pub struct CracotteApp {
@@ -181,6 +207,8 @@ pub struct CracotteApp {
     quitting: Option<Vec<BufferId>>,
     /// Document à fermer une fois enregistré (Ctrl+F f, réponse `e`).
     closing: Option<BufferId>,
+    /// Rappels des rendez-vous et bilan des échéances.
+    reminders: reminders::Reminders,
     title: String,
 }
 
@@ -213,6 +241,7 @@ impl CracotteApp {
             allow_close: false,
             quitting: None,
             closing: None,
+            reminders: reminders::Reminders::default(),
             title: String::new(),
         };
         app.load_settings();
@@ -378,16 +407,25 @@ impl CracotteApp {
                     browser.move_by(delta);
                     self.list_follow = true;
                 }
+                Some(Pane::Agenda(agenda)) => {
+                    agenda.move_by(delta);
+                    self.list_follow = true;
+                }
                 _ => {}
             },
             Command::ListPick(index) => {
                 // Pendant la saisie du nom, le dossier est déjà choisi.
-                if self.prompt.is_none()
-                    && let Some(Pane::Files(browser)) = &mut self.pane
-                {
-                    browser.selected = index;
-                    self.pane_focus = true;
-                    self.run(Command::ListActivate);
+                match &mut self.pane {
+                    Some(Pane::Files(browser)) if self.prompt.is_none() => {
+                        browser.selected = index;
+                        self.pane_focus = true;
+                        self.run(Command::ListActivate);
+                    }
+                    Some(Pane::Agenda(agenda)) => {
+                        agenda.pick(index);
+                        self.run(Command::ListActivate);
+                    }
+                    _ => {}
                 }
             }
             Command::ListUp => {
@@ -414,6 +452,17 @@ impl CracotteApp {
                 Some(Pane::Files(browser)) => {
                     if let Some(choice) = browser.activate() {
                         self.chosen(choice);
+                    }
+                }
+                Some(Pane::Agenda(agenda)) => {
+                    if agenda.open_day() {
+                        agenda.files.reload();
+                        self.pane_scroll = Some(Scroll::Top);
+                        return;
+                    }
+                    match agenda.target() {
+                        Some(target) => self.go_to_entry(target),
+                        None => self.message = "Aucune ligne à ouvrir.".to_owned(),
                     }
                 }
                 _ => {}
@@ -452,7 +501,9 @@ impl CracotteApp {
                 self.give_up();
                 self.message = "Annulé.".to_owned();
                 // Le nom abandonné, on peut choisir un autre dossier.
-                if naming && matches!(self.pane, Some(Pane::Files(_))) {
+                if naming && matches!(self.pane, Some(Pane::Files(_)))
+                    || matches!(self.pane, Some(Pane::Agenda(_)))
+                {
                     self.focus_pane();
                 } else {
                     self.focus_document();
@@ -464,7 +515,204 @@ impl CracotteApp {
                 }
             }
             Command::Answer(answer) => self.answer(answer),
+            Command::AgendaDays(span) => {
+                let today = cracotte::date::Date::today();
+                // Depuis l'agenda : la nouvelle période garde le jour montré
+                // (aujourd'hui, s'il est dans la période montrée).
+                let anchor = match &self.pane {
+                    Some(Pane::Agenda(agenda)) => match agenda.view {
+                        View::Days { start, span: shown } if shown.start(today) != start => start,
+                        View::Month { cursor } => cursor,
+                        _ => today,
+                    },
+                    _ => today,
+                };
+                self.show_agenda(View::Days {
+                    start: span.start(anchor),
+                    span,
+                });
+            }
+            Command::AgendaShift(n) => {
+                let shifted = match &mut self.pane {
+                    Some(Pane::Agenda(agenda)) => {
+                        agenda.files.reload();
+                        agenda.shift(i64::from(n))
+                    }
+                    _ => false,
+                };
+                if shifted {
+                    self.pane_scroll = Some(Scroll::Top);
+                } else {
+                    self.message =
+                        "Pas de période à changer : ouvrez l'agenda (Ctrl+R a).".to_owned();
+                }
+            }
+            Command::AgendaToday => {
+                if let Some(Pane::Agenda(agenda)) = &self.pane
+                    && matches!(agenda.view, View::Month { .. })
+                {
+                    let cursor = cracotte::date::Date::today();
+                    return self.show_agenda(View::Month { cursor });
+                }
+                let span = match &self.pane {
+                    Some(Pane::Agenda(agenda)) => match agenda.view {
+                        View::Days { span, .. } => span,
+                        _ => Span::Week,
+                    },
+                    _ => Span::Week,
+                };
+                let today = cracotte::date::Date::today();
+                self.show_agenda(View::Days {
+                    start: span.start(today),
+                    span,
+                });
+            }
+            Command::AgendaTodo => self.show_agenda(View::Todo),
+            Command::AgendaFiles => self.show_agenda(View::Files),
+            Command::AgendaReminders => self.show_agenda(View::Reminders),
+            Command::AgendaMonth => {
+                // Le mois du jour montré par l'agenda, sinon d'aujourd'hui.
+                let cursor = match &self.pane {
+                    Some(Pane::Agenda(agenda)) => match agenda.view {
+                        View::Days { start, .. } => start,
+                        View::Month { cursor } => cursor,
+                        _ => cracotte::date::Date::today(),
+                    },
+                    _ => cracotte::date::Date::today(),
+                };
+                self.show_agenda(View::Month { cursor });
+            }
+            Command::CalendarMove(delta) => {
+                if let Some(Pane::Agenda(agenda)) = &mut self.pane {
+                    agenda.move_day(delta);
+                    self.list_follow = true;
+                }
+            }
+            Command::AgendaAsk(query) => {
+                // Reprendre la dernière recherche de la même sorte.
+                let input = match (&self.pane, query) {
+                    (Some(Pane::Agenda(a)), AgendaQuery::Tags) => match &a.view {
+                        View::Tags { input, .. } => input.clone(),
+                        _ => String::new(),
+                    },
+                    (Some(Pane::Agenda(a)), AgendaQuery::Search) => match &a.view {
+                        View::Search(words) => words.clone(),
+                        _ => String::new(),
+                    },
+                    _ => String::new(),
+                };
+                let key = match query {
+                    AgendaQuery::Tags => 'g',
+                    AgendaQuery::Search => 'r',
+                };
+                let chord = format!("{} {key}", keymap::prefix_text('r'));
+                self.prompt = Some(Prompt::Agenda(AgendaPrompt::new(query, input, chord)));
+                self.pane_focus = false;
+                self.message.clear();
+            }
+            Command::AgendaFile(add) => self.agenda_file(add),
         }
+    }
+
+    /// Ouvre l'agenda sur `view` dans le buffer du bas, qui prend le clavier ;
+    /// les fichiers de l'agenda sont relus.
+    fn show_agenda(&mut self, view: View) {
+        match &mut self.pane {
+            Some(Pane::Agenda(agenda)) => {
+                if agenda.view != view {
+                    agenda.selected = 0;
+                }
+                agenda.view = view;
+                agenda.files.reload();
+            }
+            _ => self.pane = Some(Pane::Agenda(Box::new(AgendaPane::new(view)))),
+        }
+        self.focus_pane();
+        self.list_follow = true;
+        self.pane_scroll = Some(Scroll::Top);
+        self.message.clear();
+    }
+
+    /// Entrée ou clic sur une ligne de l'agenda : son document est affiché
+    /// (ouvert s'il ne l'était pas), le curseur au début de l'entrée, déplié
+    /// au besoin. L'agenda reste ouvert, le clavier va au document.
+    fn go_to_entry(&mut self, target: agenda::Target) {
+        let index = match &target.origin {
+            agenda::Origin::Buffer(id) => self.buffers.iter().position(|b| b.id == *id),
+            agenda::Origin::File(path) => {
+                self.open(path.clone());
+                self.buffers
+                    .iter()
+                    .position(|b| b.path.as_ref() == Some(path))
+            }
+        };
+        let Some(index) = index else {
+            self.message = "Ce document n'est plus ouvert.".to_owned();
+            return;
+        };
+        self.switch_to(index);
+        let buffer = self.buffer_mut();
+        let block = match target.spot {
+            agenda::Spot::Id(id) => buffer.doc.index_of(id),
+            agenda::Spot::Index(i) => (i < buffer.doc.blocks.len()).then_some(i),
+            agenda::Spot::Start => None,
+        };
+        match block {
+            Some(block) => editor::go_to(&buffer.doc, &mut buffer.editor, block),
+            None if target.spot != agenda::Spot::Start => {
+                self.message = "Cette entrée n'existe plus.".to_owned();
+            }
+            None => {}
+        }
+    }
+
+    /// Ctrl+R + et Ctrl+R - : le document courant entre dans les fichiers de
+    /// l'agenda, ou en sort (préférences).
+    fn agenda_file(&mut self, add: bool) {
+        let Some(path) = self.buffer().path.clone() else {
+            self.message = if add {
+                "Enregistrez d'abord le document : l'agenda retient son fichier.".to_owned()
+            } else {
+                "Ce document n'est pas un fichier de l'agenda.".to_owned()
+            };
+            return;
+        };
+        let files = &mut self.settings.agenda_files;
+        let present = files.contains(&path);
+        self.message = match (add, present) {
+            (true, true) => "Ce document est déjà dans l'agenda.".to_owned(),
+            (false, false) => "Ce document n'est pas un fichier de l'agenda.".to_owned(),
+            (true, false) => {
+                files.push(path.clone());
+                format!("Ajouté à l'agenda : {}", path.display())
+            }
+            (false, true) => {
+                files.retain(|p| *p != path);
+                format!("Retiré de l'agenda : {}", path.display())
+            }
+        };
+        if add != present {
+            self.save_settings();
+        }
+    }
+
+    /// Entrée sur la saisie de l'agenda : étiquettes ou mots cherchés.
+    fn submit_agenda(&mut self) {
+        let Some(Prompt::Agenda(prompt)) = &self.prompt else {
+            return;
+        };
+        let input = prompt.input.trim().to_owned();
+        let view = match prompt.query {
+            AgendaQuery::Tags => match cracotte::agenda::TagMatch::parse(&input) {
+                Ok(wanted) => View::Tags { input, wanted },
+                // La saisie reste ouverte : l'aperçu dit ce qui ne va pas.
+                Err(_) => return,
+            },
+            AgendaQuery::Search if input.is_empty() => return,
+            AgendaQuery::Search => View::Search(input),
+        };
+        self.prompt = None;
+        self.show_agenda(view);
     }
 
     /// Préférences lues au démarrage ; un thème disparu (non installé)
@@ -924,6 +1172,7 @@ impl CracotteApp {
             Some(Prompt::FileName(_)) => return self.submit_file_name(),
             Some(Prompt::Tag(_)) => return self.submit_tags(),
             Some(Prompt::Date(_)) => return self.submit_date(),
+            Some(Prompt::Agenda(_)) => return self.submit_agenda(),
             Some(Prompt::Ask(_)) | None => return,
         };
         if !prompt.submit() {
@@ -1358,6 +1607,9 @@ impl CracotteApp {
                 Pane::Files(browser) => {
                     mode_line::file_browser(ui, browser, self.pane_metrics, &theme, active);
                 }
+                Pane::Agenda(agenda) => {
+                    mode_line::agenda(ui, agenda, self.pane_metrics, &theme, active);
+                }
             });
         let (offset, visible, content) = self.pane_metrics;
         let target = self.pane_scroll.take().map(|scroll| {
@@ -1371,6 +1623,10 @@ impl CracotteApp {
         });
         let follow = std::mem::take(&mut self.list_follow);
         let buffers = &self.buffers;
+        let agenda_files = &self.settings.agenda_files;
+        if let Pane::Agenda(agenda) = pane {
+            agenda.files.sync(agenda_files, buffers);
+        }
         let current = self.active;
         let panel = CentralPanel::default()
             .frame(Frame::new().fill(theme.background))
@@ -1413,6 +1669,19 @@ impl CracotteApp {
                                 }
                                 Pane::Files(browser) => {
                                     let clicked = file_browser::show(ui, browser, follow, &theme);
+                                    if let Some(index) = clicked {
+                                        commands.push(Command::ListPick(index));
+                                    }
+                                }
+                                Pane::Agenda(agenda) => {
+                                    let clicked = agenda::show(
+                                        ui,
+                                        agenda,
+                                        buffers,
+                                        agenda_files,
+                                        follow,
+                                        &theme,
+                                    );
                                     if let Some(index) = clicked {
                                         commands.push(Command::ListPick(index));
                                     }
@@ -1526,6 +1795,8 @@ enum Pane {
     },
     /// Choix d'un fichier à ouvrir, ou du dossier où enregistrer.
     Files(FileBrowser),
+    /// Agenda : jours, tâches, étiquettes, recherche, fichiers.
+    Agenda(Box<AgendaPane>),
 }
 
 impl eframe::App for CracotteApp {
@@ -1637,8 +1908,16 @@ impl eframe::App for CracotteApp {
         // Dans l'aide, les flèches, Début et Fin déplacent son curseur
         // (champ en lecture seule) : seules les pages font défiler.
         let focused = self.pane_focus;
-        let list = focused && matches!(self.pane, Some(Pane::Buffers { .. } | Pane::Files(_)));
+        let list = focused
+            && matches!(
+                self.pane,
+                Some(Pane::Buffers { .. } | Pane::Files(_) | Pane::Agenda(_))
+            );
         let files = focused && matches!(self.pane, Some(Pane::Files(_)));
+        let days = focused
+            && matches!(&self.pane, Some(Pane::Agenda(a)) if matches!(a.view, View::Days { .. }));
+        let calendar = focused
+            && matches!(&self.pane, Some(Pane::Agenda(a)) if matches!(a.view, View::Month { .. }));
         raw_input.events.retain(|event| {
             let egui::Event::Key {
                 key,
@@ -1658,6 +1937,10 @@ impl eframe::App for CracotteApp {
                 egui::Key::ArrowDown if list => Command::ListMove(1),
                 egui::Key::Enter if list => Command::ListActivate,
                 egui::Key::Backspace if files => Command::ListUp,
+                egui::Key::ArrowLeft if calendar => Command::CalendarMove(-1),
+                egui::Key::ArrowRight if calendar => Command::CalendarMove(1),
+                egui::Key::ArrowLeft if days => Command::AgendaShift(-1),
+                egui::Key::ArrowRight if days => Command::AgendaShift(1),
 
                 egui::Key::PageUp if focused => Command::PaneScroll(Scroll::Pages(-1)),
                 egui::Key::PageDown if focused => Command::PaneScroll(Scroll::Pages(1)),
@@ -1677,6 +1960,20 @@ impl eframe::App for CracotteApp {
         }
         let mut commands = std::mem::take(&mut self.queued);
         let theme = self.doc_theme();
+        let tick = self.reminders.tick(
+            &ctx,
+            &self.buffers,
+            &self.settings.agenda_files,
+            self.settings.reminder_minutes,
+        );
+        // Au lancement, l'agenda s'ouvre sur les rappels du jour (sans
+        // remplacer un buffer du bas déjà ouvert).
+        if tick.recall && self.pane.is_none() {
+            self.show_agenda(View::Reminders);
+        }
+        if let Some(message) = tick.message {
+            self.message = message;
+        }
 
         Panel::top("menu_bar")
             .frame(cde::menu_bar_frame(&ctx))
@@ -1692,7 +1989,12 @@ impl eframe::App for CracotteApp {
                 Some(prompt) => prompt::show(ui, prompt, &theme, mode_line::SHORTCUT_ZONE),
                 None => mode_line::status(ui, self.chords.pending(), &self.message, &theme),
             });
-        if self.pane_focus && matches!(self.pane, Some(Pane::Buffers { .. } | Pane::Files(_))) {
+        if self.pane_focus
+            && matches!(
+                self.pane,
+                Some(Pane::Buffers { .. } | Pane::Files(_) | Pane::Agenda(_))
+            )
+        {
             // La liste a le clavier : aucun champ du document ne le garde.
             ctx.memory_mut(|m| {
                 if let Some(id) = m.focused() {

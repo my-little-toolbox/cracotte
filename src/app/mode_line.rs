@@ -8,6 +8,7 @@ use cracotte::document::Kind;
 use cracotte::theme::DocTheme;
 use eframe::egui::{Align2, FontId, Label, RichText, Sense, TextWrapMode, Ui, vec2};
 
+use super::agenda::{AgendaPane, View};
 use super::buffers::Buffer;
 use super::file_browser::{FileBrowser, Purpose};
 use super::{cde, keymap};
@@ -161,6 +162,32 @@ pub fn file_browser(
             "%%  {:<20} {:<4}        (Fichiers)--↑ ↓ Entrée : {enter} · Retour arrière : dossier parent · Échap : fermer",
             browser.name(),
             position(scroll)
+        ),
+        theme,
+        active,
+    );
+}
+
+/// Ligne de mode de l'agenda (`%%` : lecture seule).
+pub fn agenda(
+    ui: &mut Ui,
+    agenda: &AgendaPane,
+    scroll: (f32, f32, f32),
+    theme: &DocTheme,
+    active: bool,
+) {
+    let keys = match agenda.view {
+        View::Days { .. } => "↑ ↓ Entrée : aller à l'entrée · ← → : période",
+        View::Month { .. } => "flèches : jour · Entrée : vue du jour · Ctrl+R → ← : mois",
+        _ => "↑ ↓ Entrée : aller à l'entrée",
+    };
+    line(
+        ui,
+        format!(
+            "%%  {:<20} {:<4}        ({})--{keys} · Échap : fermer",
+            agenda.name(),
+            position(scroll),
+            agenda.mode()
         ),
         theme,
         active,
