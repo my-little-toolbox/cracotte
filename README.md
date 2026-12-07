@@ -93,7 +93,8 @@ elle, un `.crac` aurait l'icône d'un fichier texte. Wasabi a la même.
   l'autre, Entrée y place le curseur, Échap le laisse où il était.
 - **Tâches**, à la manière d'Org : un titre porte un état, À FAIRE ou FAIT
   (`* TODO …` dans le fichier ; un clic sur l'état le fait passer au
-  suivant), et une priorité `[#A]` à `[#C]`. L'avancement d'une section
+  suivant), et une priorité A à C, en pastille rouge, orange ou jaune
+  (`[#A]` à `[#C]` dans le fichier). L'avancement d'une section
   compte ses cases et ses sous-titres qui sont des tâches (un sous-titre
   tâche compte pour un : on découpe une tâche en tâches plus petites), en
   fraction `[3/5]` ou en pourcentage `[60%]`. Tout coché, un titre À FAIRE

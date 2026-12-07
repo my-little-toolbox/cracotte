@@ -288,32 +288,91 @@ pub fn checkbox(
     }
 }
 
-/// « À FAIRE [#A] » devant un titre : état et priorité, s'il en a.
-pub fn task_job(task: Task, kind: Kind, theme: &DocTheme) -> Option<LayoutJob> {
-    if task.state.is_none() && task.priority.is_none() {
-        return None;
-    }
-    let mut job = LayoutJob::default();
-    if let Some(state) = task.state {
-        let color = match state {
-            TodoState::Todo => theme.todo_keyword,
-            TodoState::Done => theme.done_keyword,
+/// « À FAIRE » puis la priorité en pastille devant un titre : sa lettre
+/// sur le fond de sa couleur (`DocTheme::priorities` : A rouge, B orange,
+/// C jaune), comme les badges des étiquettes.
+pub struct TaskLabel {
+    state: Option<Arc<Galley>>,
+    pill: Option<(Arc<Galley>, Color32)>,
+    /// Hauteur de la première ligne du titre, où la pastille se centre.
+    line: f32,
+}
+
+/// Marge intérieure d'une pastille de priorité.
+const PILL_PADDING: Vec2 = Vec2::new(5.0, 1.0);
+
+impl TaskLabel {
+    /// `None` pour un titre sans état ni priorité.
+    pub fn new(ui: &egui::Ui, task: Task, kind: Kind, theme: &DocTheme) -> Option<Self> {
+        if task.state.is_none() && task.priority.is_none() {
+            return None;
+        }
+        let layout = |text: String, font: FontId, color: Color32| {
+            ui.ctx().fonts_mut(|f| f.layout_no_wrap(text, font, color))
         };
-        job.append(state.label(), 0.0, TextFormat::simple(font(kind), color));
+        let state = task.state.map(|state| {
+            let color = match state {
+                TodoState::Todo => theme.todo_keyword,
+                TodoState::Done => theme.done_keyword,
+            };
+            layout(state.label().to_owned(), font(kind), color)
+        });
+        let pill = task.priority.map(|priority| {
+            let pill = theme.pill(priority);
+            let font = FontId::proportional(font(kind).size * 0.7);
+            (
+                layout(priority.letter().to_string(), font, pill.text),
+                pill.background,
+            )
+        });
+        let line = ui.ctx().fonts_mut(|f| f.row_height(&self::font(kind)));
+        Some(Self { state, pill, line })
     }
-    if let Some(priority) = task.priority {
-        let gap = if task.state.is_some() {
+
+    /// Fond de la pastille : largeur au moins égale à sa hauteur (un
+    /// rond pour une lettre).
+    fn pill_size(&self) -> Option<Vec2> {
+        self.pill.as_ref().map(|(galley, _)| {
+            let height = galley.size().y + 2.0 * PILL_PADDING.y;
+            Vec2::new((galley.size().x + 2.0 * PILL_PADDING.x).max(height), height)
+        })
+    }
+
+    fn gap(&self) -> f32 {
+        if self.state.is_some() && self.pill.is_some() {
             TEXT_SIZE * 0.4
         } else {
             0.0
-        };
-        job.append(
-            &format!("[#{}]", priority.letter()),
-            gap,
-            TextFormat::simple(font(kind), theme.priority),
-        );
+        }
     }
-    Some(job)
+
+    pub fn size(&self) -> Vec2 {
+        let state = self.state.as_ref().map_or(Vec2::ZERO, |g| g.size());
+        let pill = self.pill_size().unwrap_or(Vec2::ZERO);
+        Vec2::new(
+            state.x + self.gap() + pill.x,
+            self.line.max(state.y).max(pill.y),
+        )
+    }
+
+    /// Dessine l'état puis la pastille dans `rect` (de taille `size`).
+    pub fn paint(self, painter: &Painter, rect: Rect) {
+        let mut left = rect.left();
+        let gap = self.gap();
+        let pill_size = self.pill_size();
+        if let Some(galley) = self.state {
+            left += galley.size().x + gap;
+            painter.galley(rect.min, galley, Color32::PLACEHOLDER);
+        }
+        if let (Some((galley, background)), Some(size)) = (self.pill, pill_size) {
+            let center_y = rect.top() + self.line / 2.0;
+            let pill = Rect::from_min_size(pos2(left, center_y - size.y / 2.0), size);
+            let radius = CornerRadius::same((size.y / 2.0).round() as u8);
+            painter.rect_filled(pill, radius, background);
+            let at = pill.center() - galley.size() / 2.0;
+            painter.galley(at, galley, Color32::PLACEHOLDER);
+        }
+    }
 }
 
 /// Ligne des dates d'un titre, sous lui : `PRÉVU mar. 8 déc. 2026 (dans

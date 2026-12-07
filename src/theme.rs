@@ -8,6 +8,13 @@
 use egui::ecolor::Hsva;
 use egui::{Color32, Margin, Rgba, Visuals};
 
+/// Fond et lettre d'une pastille (priorité d'un titre).
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Pill {
+    pub background: Color32,
+    pub text: Color32,
+}
+
 #[derive(Debug, Clone, PartialEq)]
 pub struct DocTheme {
     pub background: Color32,
@@ -28,8 +35,10 @@ pub struct DocTheme {
     pub todo_keyword: Color32,
     /// État « FAIT » d'un titre.
     pub done_keyword: Color32,
-    /// Priorité d'un titre, `[#A]`.
+    /// Dates d'un titre (prévu, échéance).
     pub priority: Color32,
+    /// Pastilles des priorités A, B, C (rouge, orange, jaune).
+    pub priorities: [Pill; 3],
     /// Fond des badges des étiquettes d'un titre.
     pub tag: Color32,
     /// Contour et texte des badges des étiquettes héritées.
@@ -47,6 +56,10 @@ pub struct DocTheme {
     pub mode_line_inactive_text: Color32,
     /// Marges autour du document.
     pub padding: Margin,
+}
+
+fn pill(background: Color32, text: Color32) -> Pill {
+    Pill { background, text }
 }
 
 impl DocTheme {
@@ -74,6 +87,19 @@ impl DocTheme {
             todo_keyword: v.error_fg_color,
             done_keyword: done,
             priority: v.strong_text_color(),
+            priorities: if v.dark_mode {
+                [
+                    pill(Color32::from_rgb(0xef, 0x53, 0x50), Color32::BLACK),
+                    pill(Color32::from_rgb(0xff, 0xa7, 0x26), Color32::BLACK),
+                    pill(Color32::from_rgb(0xff, 0xd5, 0x4f), Color32::BLACK),
+                ]
+            } else {
+                [
+                    pill(Color32::from_rgb(0xd3, 0x2f, 0x2f), Color32::WHITE),
+                    pill(Color32::from_rgb(0xf5, 0x7c, 0x00), Color32::BLACK),
+                    pill(Color32::from_rgb(0xfb, 0xc0, 0x2d), Color32::BLACK),
+                ]
+            },
             tag: v.strong_text_color(),
             inherited_tag: v.weak_text_color(),
             directive: v.weak_text_color(),
@@ -131,6 +157,13 @@ impl DocTheme {
                 .color
                 .unwrap_or(f.done_keyword),
             priority: color("cracotte-priority").unwrap_or(f.priority),
+            priorities: [0, 1, 2].map(|i| {
+                let style = theme.style(&format!("cracotte-priority-{}", ["a", "b", "c"][i]));
+                pill(
+                    style.background.unwrap_or(f.priorities[i].background),
+                    style.color.unwrap_or(f.priorities[i].text),
+                )
+            }),
             tag: color("cracotte-tag").unwrap_or(f.tag),
             inherited_tag: state("cracotte-tag", "inactive")
                 .color
@@ -152,6 +185,11 @@ impl DocTheme {
                 .padding
                 .map_or(f.padding, tartan::Sides::margin),
         }
+    }
+
+    /// Pastille d'une priorité.
+    pub fn pill(&self, priority: crate::document::Priority) -> Pill {
+        self.priorities[priority as usize]
     }
 
     /// Fond et texte de la ligne de mode d'une zone, selon qu'elle a le
