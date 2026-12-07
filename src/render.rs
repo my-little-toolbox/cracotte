@@ -79,27 +79,47 @@ impl Visible {
     }
 }
 
-/// Blocs visibles (sections repliées, texte caché des titres et directives
-/// exclus), dans l'ordre.
-pub(crate) fn visible(doc: &Document, folded: &Folds) -> Vec<Visible> {
+/// Blocs visibles (sections repliées, texte caché des titres exclus), dans
+/// l'ordre. Les instructions (`@…`) n'en sont que si `directives` (Ctrl+D
+/// @) : celles d'un titre replié restent sous lui.
+pub(crate) fn visible(doc: &Document, folded: &Folds, directives: bool) -> Vec<Visible> {
     let mut out = Vec::new();
-    let mut hidden_until = 0;
+    // Blocs cachés par un repli : `début..fin`.
+    let mut hidden = 0..0;
     for (index, block) in doc.blocks.iter().enumerate() {
-        if index < hidden_until || !block.kind.is_text() {
+        if hidden.contains(&index) {
+            continue;
+        }
+        if !block.kind.is_text() {
+            if directives {
+                out.push(Visible {
+                    index,
+                    progress: None,
+                    folded: false,
+                    partial: false,
+                });
+            }
             continue;
         }
         let section = doc.section(index);
         let is_folded = section.is_some() && folded.sections.contains(&block.id);
+        // Les instructions du titre restent visibles sous lui.
+        let start = if directives {
+            doc.attached_end(index)
+        } else {
+            index + 1
+        };
         if let Some(section) = section.filter(|_| is_folded) {
-            hidden_until = section.end;
+            hidden = start..section.end;
         } else if section.is_some() && folded.bodies.contains(&block.id) {
-            hidden_until = fold::body_end(doc, index);
+            hidden = start..fold::body_end(doc, index);
         }
         let (progress, partial) = match block.kind {
             Kind::Item { checked, depth } => {
                 // Une case qui en dépend, même plus bas, est cochée.
                 let below = doc.blocks[index + 1..]
                     .iter()
+                    .filter(|b| !b.kind.is_local())
                     .map_while(|b| match b.kind {
                         Kind::Item { checked, depth: d } if d > depth => Some(checked),
                         _ => None,
@@ -141,7 +161,7 @@ pub fn show(
         ui.add_space(style::TEXT_SIZE);
     }
     let mut previous = None;
-    for line in visible(doc, &state.folded) {
+    for line in visible(doc, &state.folded, false) {
         let block = &doc.blocks[line.index];
         ui.add_space(style::space_before(block.kind, previous));
         previous = Some(block.kind);

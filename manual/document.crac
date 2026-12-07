@@ -19,6 +19,11 @@ Déplie toutes les sections du document.
 Comme Maj+Tab : le document passe de la vue d'ensemble (titres de premier niveau) à tous les titres (sans le texte), puis tout déplié, et recommence. La barre d'état nomme l'état atteint.
 ** Ctrl+D t — Thème suivant
 Passe au thème suivant dans la liste d'Affichage › Thème : egui clair, egui sombre, puis les thèmes tartan installés.
+** Ctrl+D @ — Afficher ou cacher les instructions
+Les instructions sont des lignes cachées du fichier, qui commencent par @ : comment afficher ou configurer le document. Ctrl+D @ les montre dans la page, à leur place, en petits caractères éteints : celles du document en tête, celles d'un bloc en retrait juste sous lui (même sous un titre replié). Le curseur s'y pose (↑ ↓, clic) mais la frappe n'y écrit rien : elles se modifient par Ctrl+D i. Ctrl+D @ à nouveau les cache ; le curseur qui était sur l'une d'elles revient au bloc au-dessus.
+Le repli des sections (fold) et la place du curseur (cursor) sont enregistrés ainsi : un document se rouvre comme on l'a laissé. Replier ou déplacer le curseur ne rend pas le document modifié ; si seul cela a changé, le fichier est réécrit sans rien demander à la fermeture du document ou de Cracotte (sauf s'il a changé sur le disque entre-temps).
+** Ctrl+D i — Modifier l'instruction…
+Le curseur sur une instruction affichée (Ctrl+D @), ouvre son formulaire dans le buffer du bas, qui prend le clavier. Une instruction simple n'a qu'un champ, sa valeur ; une instruction à clefs a une ligne par clef (vider une valeur retire la clef) et une dernière ligne pour ajouter une clef et sa valeur. Tab ou ↓ passent au champ suivant, Maj+Tab ou ↑ au précédent ; Entrée applique au document (qui devient modifié), Échap renonce. Le repli et le curseur n'ont pas de formulaire : ils suivent ce que l'on fait dans la page.
 ** Ctrl+D h — Aide
 Affiche cette page.
 

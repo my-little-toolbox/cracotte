@@ -131,18 +131,33 @@ pub fn apply(doc: &mut Document, index: usize, at: usize, op: Op) -> Option<Care
         | Op::ShiftPriority(_)
         | Op::TogglePercent => return None,
         Op::Move(delta) => {
-            let target = index as i64 + i64::from(delta);
-            if target < 0 || target as usize >= doc.blocks.len() {
-                return None;
-            }
-            doc.blocks.swap(index, target as usize);
-            refresh(doc, index);
-            refresh(doc, target as usize);
+            // Le bloc passe par-dessus son voisin, chacun avec ses
+            // instructions locales.
+            let end = doc.attached_end(index);
+            let (first, middle, last) = if delta < 0 {
+                let mut start = index.checked_sub(1)?;
+                while doc.blocks[start].kind.is_local() {
+                    start = start.checked_sub(1)?;
+                }
+                (start, index, end)
+            } else {
+                if end >= doc.blocks.len() {
+                    return None;
+                }
+                (index, end, doc.attached_end(end))
+            };
+            doc.blocks[first..last].rotate_left(middle - first);
+            let moved = doc.index_of(here.block)?;
+            refresh(doc, first);
+            refresh(doc, moved);
+            refresh(doc, last - 1);
             return Some(here);
         }
         Op::Insert(new) => {
             let caret = insert(doc, index, new);
-            refresh(doc, index + 1);
+            if let Some(inserted) = doc.index_of(caret.block) {
+                refresh(doc, inserted);
+            }
             return Some(caret);
         }
     }
@@ -239,6 +254,7 @@ pub fn toggle_item(doc: &mut Document, index: usize) -> bool {
     for (offset, block) in doc.blocks[index..].iter_mut().enumerate() {
         match &mut block.kind {
             Kind::Item { checked, depth: d } if offset == 0 || *d > depth => *checked = value,
+            Kind::Directive { local: true } => {}
             _ => break,
         }
     }
@@ -273,7 +289,9 @@ fn insert(doc: &mut Document, index: usize, new: NewBlock) -> Caret {
         block: block.id,
         at: 0,
     };
-    doc.blocks.insert(index + 1, block);
+    // Après les instructions du bloc courant, qui restent les siennes.
+    let at = doc.attached_end(index);
+    doc.blocks.insert(at, block);
     caret
 }
 
@@ -314,8 +332,9 @@ pub fn split(doc: &mut Document, index: usize, at: usize) -> Option<Caret> {
         block: new.id,
         at: 0,
     };
-    doc.blocks.insert(index + 1, new);
-    refresh(doc, index + 1);
+    let at = doc.attached_end(index);
+    doc.blocks.insert(at, new);
+    refresh(doc, at);
     Some(caret)
 }
 
@@ -333,10 +352,8 @@ pub fn join_previous(doc: &mut Document, index: usize) -> Option<Caret> {
         refresh(doc, index);
         return Some(caret);
     }
-    let previous = index.checked_sub(1)?;
-    if !doc.blocks[previous].kind.is_text() {
-        return None;
-    }
+    // Par-dessus les instructions du bloc précédent.
+    let previous = doc.previous_text(index)?;
     let removed = doc.blocks.remove(index);
     let caret = append(&mut doc.blocks[previous], removed);
     refresh(doc, previous);
@@ -345,7 +362,8 @@ pub fn join_previous(doc: &mut Document, index: usize) -> Option<Caret> {
 
 /// Suppr en fin de bloc : le bloc de texte suivant rejoint celui-ci.
 pub fn join_next(doc: &mut Document, index: usize) -> Option<Caret> {
-    let next = index + 1;
+    // Par-dessus les instructions de ce bloc, qui restent les siennes.
+    let next = doc.attached_end(index);
     if !doc.blocks.get(next)?.kind.is_text() || !doc.blocks[index].kind.is_text() {
         return None;
     }

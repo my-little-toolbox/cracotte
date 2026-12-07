@@ -13,15 +13,22 @@ pub fn parse(source: &str) -> Document {
     let mut open = false;
     // La ligne précédente était un titre : une ligne de dates s'y rattache.
     let mut after_heading = false;
+    // Vrai sous un bloc, sans ligne vide entre : une instruction y est
+    // locale (elle concerne ce bloc). Une instruction ne le change pas.
+    let mut glued = false;
+    // La ligne précédente était une instruction : une clef de la même s'y
+    // ajoute (`@api.url …` puis `@api.method …`).
+    let mut after_directive = false;
     for line in source.lines() {
         let mut continues = false;
         let mut heading = false;
+        let mut directive = false;
         let mut class = syntax::classify(line);
         if matches!(class, Line::Planning(_)) && !after_heading {
             class = Line::Text(line);
         }
         match class {
-            Line::Blank => {}
+            Line::Blank => glued = false,
             Line::Planning(planning) => {
                 if let Some(last) = doc.blocks.last_mut() {
                     last.planning = planning;
@@ -39,6 +46,7 @@ pub fn parse(source: &str) -> Document {
                 );
                 block.task = task;
                 heading = true;
+                glued = true;
                 for tag in syntax::tag_names(tags) {
                     if !block.tags.iter().any(|t| t == tag) {
                         block.tags.push(tag.to_owned());
@@ -51,27 +59,42 @@ pub fn parse(source: &str) -> Document {
                 checked,
                 text,
                 ..
-            } => doc.push(
-                Kind::Item {
-                    checked,
-                    depth: depth.min(crate::document::MAX_DEPTH),
-                },
-                text.to_owned(),
-            ),
+            } => {
+                glued = true;
+                doc.push(
+                    Kind::Item {
+                        checked,
+                        depth: depth.min(crate::document::MAX_DEPTH),
+                    },
+                    text.to_owned(),
+                );
+            }
             Line::Directive {
                 name: "title",
                 value,
             } => doc.title = value.to_owned(),
             Line::Directive { name, value } => {
+                directive = true;
                 let text = if value.is_empty() {
                     name.to_owned()
                 } else {
                     format!("{name} {value}")
                 };
-                doc.push(Kind::Directive, text);
+                match doc.blocks.last_mut() {
+                    Some(last)
+                        if after_directive
+                            && name.contains('.')
+                            && crate::instruction::same_instruction(&last.text, name) =>
+                    {
+                        last.text.push('\n');
+                        last.text.push_str(&text);
+                    }
+                    _ => doc.push(Kind::Directive { local: glued }, text),
+                }
             }
             Line::Text(text) => {
                 continues = true;
+                glued = true;
                 match doc.blocks.last_mut() {
                     Some(last) if open && last.kind == Kind::Paragraph => {
                         last.text.push('\n');
@@ -83,6 +106,7 @@ pub fn parse(source: &str) -> Document {
         }
         open = continues;
         after_heading = heading;
+        after_directive = directive;
     }
     // Liens `[texte](cible)` et dates `<…>` : lus une fois les lignes réunies.
     for block in doc.blocks.iter_mut().filter(|b| b.kind.is_text()) {
@@ -92,26 +116,56 @@ pub fn parse(source: &str) -> Document {
     doc
 }
 
+/// Le document tel qu'il s'enregistre, état d'affichage compris (repli,
+/// curseur : voir `instruction::sync_view`).
 pub fn serialize(doc: &Document) -> String {
+    write(doc, false)
+}
+
+/// Le document sans son état d'affichage : ce qui le dit modifié ou non
+/// (replier une section ne demande pas d'enregistrer).
+pub fn serialize_content(doc: &Document) -> String {
+    write(doc, true)
+}
+
+fn write(doc: &Document, without_view: bool) -> String {
     let mut out = String::new();
+    // Dernier bloc écrit ; le titre compte comme une instruction du
+    // document (celles qui le suivent s'y collent).
+    let mut previous: Option<Kind> = None;
     if !doc.title.trim().is_empty() {
         out.push_str("@title ");
         out.push_str(&one_line(&doc.title));
-        out.push_str("\n\n");
+        out.push('\n');
+        previous = Some(Kind::Directive { local: false });
     }
+    // Dernier bloc de texte écrit : une ligne vide le sépare du suivant ou
+    // non, par-dessus ses instructions.
+    let mut previous_text: Option<Kind> = None;
     // Un paragraphe vide ne s'écrit pas : il ne se relirait pas.
-    let blocks = doc
-        .blocks
-        .iter()
-        .filter(|b| !(b.kind == Kind::Paragraph && b.text.is_empty()));
-    let mut previous: Option<Kind> = None;
+    let blocks = doc.blocks.iter().filter(|b| {
+        !(b.kind == Kind::Paragraph && b.text.is_empty())
+            && !(without_view && crate::instruction::is_view(b))
+    });
     for block in blocks {
-        // Une ligne vide entre deux blocs, sauf dans une liste et après un titre.
-        let tight = matches!(
-            (previous, block.kind),
-            (Some(Kind::Item { .. }), Kind::Item { .. }) | (Some(Kind::Heading(_)), _)
-        );
-        if previous.is_some() && !tight {
+        let tight = match (previous, block.kind) {
+            (None, _) => true,
+            // Une instruction locale se colle à son bloc ; celle du document
+            // suit une ligne vide, sauf après une autre instruction du
+            // document.
+            (Some(_), Kind::Directive { local: true }) => true,
+            (Some(Kind::Directive { local: false }), kind) => {
+                kind == Kind::Directive { local: false }
+            }
+            (Some(_), Kind::Directive { local: false }) => false,
+            // Une ligne vide entre deux blocs, sauf dans une liste et après
+            // un titre.
+            (Some(_), kind) => matches!(
+                (previous_text, kind),
+                (Some(Kind::Item { .. }), Kind::Item { .. }) | (Some(Kind::Heading(_)), _)
+            ),
+        };
+        if !tight {
             out.push('\n');
         }
         match block.kind {
@@ -135,11 +189,16 @@ pub fn serialize(doc: &Document) -> String {
                 out.push_str(&single_line(block));
                 out.push('\n');
             }
-            Kind::Directive => {
-                out.push('@');
-                out.push_str(&one_line(&block.text));
-                out.push('\n');
+            Kind::Directive { .. } => {
+                for line in block.text.lines() {
+                    out.push('@');
+                    out.push_str(line.trim());
+                    out.push('\n');
+                }
             }
+        }
+        if block.kind.is_text() {
+            previous_text = Some(block.kind);
         }
         previous = Some(block.kind);
     }
@@ -252,7 +311,7 @@ mod tests {
                     "golden"
                 ),
                 (Kind::Paragraph, "Autre"),
-                (Kind::Directive, "api https://exemple.fr"),
+                (Kind::Directive { local: true }, "api https://exemple.fr"),
             ]
         );
         assert_eq!(doc.directive("api"), Some("https://exemple.fr"));
@@ -306,7 +365,7 @@ mod tests {
             (Kind::Heading(2), "a :b: :c d:"),
             (Kind::Heading(1), "Étiqueté"),
             (Kind::Heading(1), ""),
-            (Kind::Directive, "api https://exemple.fr"),
+            (Kind::Directive { local: true }, "api https://exemple.fr"),
         ] {
             doc.push(kind, text.to_owned());
         }
@@ -339,6 +398,28 @@ mod tests {
             Kind::Paragraph,
             "SCHEDULED: <2026-12-08 Tue>\n<2026-12-08 Tue> n'est pas une date".to_owned(),
         );
+        // Instructions : du document (à clefs, après une ligne vide), locales
+        // à une case et à un titre daté (sous sa ligne de dates), et un texte
+        // qui ressemble à une clef d'instruction.
+        doc.push(
+            Kind::Directive { local: false },
+            "api.url https://exemple.fr\napi.method GET".to_owned(),
+        );
+        doc.push(Kind::Directive { local: false }, "cursor 3:2".to_owned());
+        doc.push(
+            Kind::Item {
+                checked: false,
+                depth: 0,
+            },
+            "case".to_owned(),
+        );
+        doc.push(Kind::Directive { local: true }, "note x".to_owned());
+        doc.push(Kind::Directive { local: true }, "api.url y".to_owned());
+        let mut dated = doc.new_block(Kind::Heading(1), "Daté et replié".to_owned());
+        dated.planning.deadline = Some(stamp("<2026-12-11 Fri>"));
+        doc.blocks.push(dated);
+        doc.push(Kind::Directive { local: true }, "fold closed".to_owned());
+        doc.push(Kind::Paragraph, "@api.url pas une clef".to_owned());
         doc.push(Kind::Heading(2), "Sans date".to_owned());
         doc.push(Kind::Paragraph, "DEADLINE: <2026-12-08 Tue>".to_owned());
         let mut with_stamp = doc.new_block(Kind::Paragraph, "le mar. 8 déc. 2026".to_owned());

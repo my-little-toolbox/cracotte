@@ -65,7 +65,7 @@ Priorité d'un titre, [#A].
 ** cracotte-tag
 Fond des badges des étiquettes d'un titre (leur texte prend le fond du document) ; :inactive, contour et texte des étiquettes héritées des titres au-dessus.
 ** cracotte-directive
-Directives.
+Instructions affichées par Ctrl+D @, et noms des champs de leur formulaire.
 ** cracotte-link
 Liens.
 ** cracotte-cursor

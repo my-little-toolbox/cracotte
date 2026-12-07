@@ -29,7 +29,8 @@ pub enum Line<'a> {
     /// `SCHEDULED: <…> DEADLINE: <…> CLOSED: […]`, dans n'importe quel
     /// ordre : les dates du titre juste au-dessus (sinon, du texte).
     Planning(Planning),
-    /// `@nom valeur`.
+    /// `@nom valeur`, ou `@nom.clef valeur` (une clef d'une instruction à
+    /// plusieurs clefs) : `name` comprend la clef.
     Directive {
         name: &'a str,
         value: &'a str,
@@ -61,11 +62,7 @@ pub fn classify(line: &str) -> Line<'_> {
     }
     if let Some(rest) = line.strip_prefix('@') {
         let (name, value) = rest.split_once(char::is_whitespace).unwrap_or((rest, ""));
-        if !name.is_empty()
-            && name
-                .chars()
-                .all(|c| c.is_alphanumeric() || c == '_' || c == '-')
-        {
+        if is_directive_name(name) {
             return Line::Directive {
                 name,
                 value: value.trim(),
@@ -73,6 +70,20 @@ pub fn classify(line: &str) -> Line<'_> {
         }
     }
     Line::Text(line)
+}
+
+/// `nom` ou `nom.clef` : lettres, chiffres, `_` et `-`, un seul point
+/// entre deux mots.
+pub fn is_directive_name(name: &str) -> bool {
+    let word = |w: &str| {
+        !w.is_empty()
+            && w.chars()
+                .all(|c| c.is_alphanumeric() || c == '_' || c == '-')
+    };
+    match name.split_once('.') {
+        Some((base, key)) => word(base) && word(key),
+        None => word(name),
+    }
 }
 
 fn heading(line: &str) -> Option<Line<'_>> {
@@ -284,6 +295,20 @@ mod tests {
                 value: "Mon document"
             }
         );
+        assert_eq!(
+            classify("@api.url https://exemple.fr"),
+            Line::Directive {
+                name: "api.url",
+                value: "https://exemple.fr"
+            }
+        );
+        for text in ["@api.", "@.url x", "@a.b.c x", "@a b.c"] {
+            let line = classify(text);
+            assert!(
+                matches!(line, Line::Text(_)) || matches!(line, Line::Directive { name: "a", .. }),
+                "{text}"
+            );
+        }
         assert_eq!(classify("\\* pas un titre"), Line::Text("* pas un titre"));
         assert!(matches!(
             classify("- [-] en partie"),

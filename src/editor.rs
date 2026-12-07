@@ -67,6 +67,9 @@ pub struct EditorState {
     /// Faire défiler jusqu'à cet endroit à la prochaine image, sans donner
     /// le clavier au bloc (occurrence courante d'une recherche).
     reveal: Option<Caret>,
+    /// Les instructions `@…` sont affichées (Ctrl+D @), en lecture seule :
+    /// le curseur s'y pose, un formulaire les modifie.
+    pub show_directives: bool,
 }
 
 impl EditorState {
@@ -166,6 +169,32 @@ pub fn cycle_all(doc: &Document, state: &mut EditorState) -> Global {
     global
 }
 
+/// Affiche ou cache les instructions `@…` (Ctrl+D @). Cachées, le curseur
+/// qui était sur l'une d'elles revient au bloc de texte au-dessus.
+pub fn set_show_directives(doc: &Document, state: &mut EditorState, show: bool) {
+    state.show_directives = show;
+    let Some(index) = state.current.and_then(|c| doc.index_of(c.block)) else {
+        return;
+    };
+    if show || doc.blocks[index].kind.is_text() {
+        return;
+    }
+    let target = (0..index)
+        .rev()
+        .find(|&i| doc.blocks[i].kind.is_text())
+        .or_else(|| doc.blocks.iter().position(|b| b.kind.is_text()));
+    if let Some(target) = target {
+        let block = &doc.blocks[target];
+        let caret = Caret {
+            block: block.id,
+            at: block.text.chars().count(),
+        };
+        state.current = Some(caret);
+        state.focus(caret);
+        reveal_caret(doc, state);
+    }
+}
+
 /// Remplace ce qui est replié, le curseur restant visible.
 pub fn set_folds(doc: &Document, state: &mut EditorState, folds: Folds) {
     state.folded = folds;
@@ -245,7 +274,7 @@ fn reveal_caret(doc: &Document, state: &mut EditorState) {
     let Some(index) = state.current.and_then(|c| doc.index_of(c.block)) else {
         return;
     };
-    let lines = render::visible(doc, &state.folded);
+    let lines = render::visible(doc, &state.folded, state.show_directives);
     if lines.iter().any(|l| l.index == index) {
         return;
     }
@@ -283,7 +312,7 @@ pub fn show(ui: &mut Ui, doc: &mut Document, theme: &DocTheme, state: &mut Edito
         state.in_title = false;
     }
 
-    let lines = render::visible(doc, &state.folded);
+    let lines = render::visible(doc, &state.folded, state.show_directives);
     let mut action: Option<(usize, Action)> = None;
     // Clic sur une case ou sur l'état d'un titre : appliqué après l'image.
     let mut clicked: Option<(usize, Op)> = None;
@@ -292,7 +321,8 @@ pub fn show(ui: &mut Ui, doc: &mut Document, theme: &DocTheme, state: &mut Edito
         let id = block_id(doc.blocks[line.index].id);
         let focused = ui.memory(|m| m.has_focus(id));
         if focused && action.is_none() {
-            let read_only = state.read_only;
+            // Une instruction ne se modifie que par son formulaire.
+            let read_only = state.read_only || !doc.blocks[line.index].kind.is_text();
             action = keyboard(ui, id, &doc.blocks[line.index], state.rows, read_only)
                 .map(|a| (position, a));
         }
@@ -475,14 +505,19 @@ fn block(
         let newline =
             (kind == Kind::Paragraph).then(|| KeyboardShortcut::new(Modifiers::SHIFT, Key::Enter));
         let cursor = style::BlockCursor::before(ui);
-        // En lecture seule, le champ porte sur un `&str` : curseur sans frappe.
-        let copy = if state.read_only {
+        // En lecture seule, le champ porte sur un `&str` : curseur sans
+        // frappe. Une instruction s'affiche comme dans le fichier, `@`
+        // compris, et ne se modifie que par son formulaire (Ctrl+D i).
+        let fixed_text = state.read_only || !kind.is_text();
+        let copy = if !kind.is_text() {
+            crate::instruction::display(&block.text)
+        } else if state.read_only {
             block.text.clone()
         } else {
             String::new()
         };
         let mut fixed: &str = &copy;
-        let text: &mut dyn TextBuffer = if state.read_only {
+        let text: &mut dyn TextBuffer = if fixed_text {
             &mut fixed
         } else {
             &mut block.text
@@ -494,7 +529,7 @@ fn block(
             .desired_width((ui.available_width() - reserved).max(40.0))
             .desired_rows(1)
             .return_key(newline)
-            .hint_text(if state.read_only {
+            .hint_text(if fixed_text {
                 RichText::new("")
             } else {
                 hint(kind, theme)
@@ -633,7 +668,13 @@ fn run(
         Action::JoinPrevious => {
             // Le bloc précédent dans le document peut être replié : on ne
             // fusionne qu'avec le bloc visible juste au-dessus.
-            let adjacent = position > 0 && lines[position - 1].index + 1 == index;
+            // (par-dessus ses instructions, cachées ou non).
+            let above = lines[..position]
+                .iter()
+                .rev()
+                .map(|l| l.index)
+                .find(|&i| doc.blocks[i].kind.is_text());
+            let adjacent = above.is_some() && above == doc.previous_text(index);
             if doc.blocks[index].kind == Kind::Paragraph && !adjacent {
                 None
             } else {
@@ -641,9 +682,11 @@ fn run(
             }
         }
         Action::JoinNext => {
-            let adjacent = lines
-                .get(position + 1)
-                .is_some_and(|l| l.index == index + 1);
+            let next = doc.attached_end(index);
+            let adjacent = lines[position + 1..]
+                .iter()
+                .find(|l| doc.blocks[l.index].kind.is_text())
+                .is_some_and(|l| l.index == next);
             if adjacent {
                 ops::join_next(doc, index)
             } else {

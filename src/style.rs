@@ -24,6 +24,11 @@ pub fn frame(theme: &DocTheme) -> Frame {
 }
 
 pub fn font(kind: Kind) -> FontId {
+    // Instructions affichées (Ctrl+D @) : petites, en chasse fixe, comme
+    // dans le fichier.
+    if let Kind::Directive { .. } = kind {
+        return FontId::monospace(TEXT_SIZE * 0.85);
+    }
     let scale = match kind {
         Kind::Heading(1) => 1.5,
         Kind::Heading(2) => 1.3,
@@ -41,7 +46,7 @@ pub fn color(kind: Kind, theme: &DocTheme) -> Color32 {
     match kind {
         Kind::Heading(level) => theme.level(level),
         Kind::Item { checked: true, .. } => theme.done_text,
-        Kind::Directive => theme.directive,
+        Kind::Directive { .. } => theme.directive,
         _ => theme.text,
     }
 }
@@ -211,6 +216,8 @@ pub fn indent(kind: Kind) -> f32 {
     match kind {
         Kind::Heading(level) => (level.saturating_sub(1)) as f32 * TEXT_SIZE * 0.9,
         Kind::Item { depth, .. } => depth as f32 * TEXT_SIZE * 1.6 + TEXT_SIZE * 0.2,
+        // Une instruction locale, en retrait sous le bloc qu'elle concerne.
+        Kind::Directive { local: true } => TEXT_SIZE * 1.2,
         _ => 0.0,
     }
 }
@@ -219,6 +226,7 @@ pub fn indent(kind: Kind) -> f32 {
 pub fn space_before(kind: Kind, previous: Option<Kind>) -> f32 {
     match (previous, kind) {
         (None, _) => 0.0,
+        (_, Kind::Directive { local: true }) => 1.0,
         (_, Kind::Heading(1)) => TEXT_SIZE * 1.1,
         (_, Kind::Heading(_)) => TEXT_SIZE * 0.7,
         (Some(Kind::Item { .. }), Kind::Item { .. }) => 1.0,

@@ -77,6 +77,16 @@ elle, un `.crac` aurait l'icône d'un fichier texte. Wasabi a la même.
   lui redonne ; `Ctrl+D o` passe de l'un à l'autre (comme `C-x o`). La
   ligne de mode de la zone qui n'a pas le clavier est grisée.
 - Titres repliables (triangle, Tab et Maj+Tab comme dans Org), avancement `[2/5]` des sections.
+- **Le document se rouvre comme on l'a laissé** : repli des sections et
+  place du curseur sont enregistrés dans le fichier, en instructions
+  cachées (`@fold closed` sous un titre, `@cursor 4:12` en tête). Cela ne
+  rend pas le document modifié ; à la fermeture, un fichier dont seul cet
+  état a changé est réécrit sans question.
+- **Instructions** `@…` (comme les mots-clés d'Org) : cachées dans la page,
+  `Ctrl+D @` les affiche, en lecture seule ; `Ctrl+D i` modifie celle du
+  curseur par un **formulaire** dans le buffer du bas (une ligne par clef
+  pour `@api.url …`, `@api.method …`). Collée sous un bloc, une instruction
+  le concerne ; en tête ou après une ligne vide, elle concerne le document.
 - **Recherche** dans le document (`Ctrl+D f`) : le texte se tape dans la
   barre d'état, qui compte les occurrences ; elles sont mises en évidence
   dans la page (sections repliées dépliées), ↑ ↓ passent de l'une à
@@ -182,7 +192,7 @@ touche. Le préfixe en attente s'affiche dans le buffer de raccourcis, en bas
 | Ctrl+G | Étiquette (« taG ») | `n` ajouter des étiquettes au titre, `d` en retirer une |
 | Ctrl+J | Date (« Jour ») | `.` date au curseur (ou la modifier), `!` date inactive, `p` prévoir, `e` échéance, `r` retirer la date prévue ou l'échéance, `→` / `←` jour suivant / précédent, `a` active / inactive, `m` montrer les échéances proches |
 | Ctrl+R | Agenda (« Rendez-vous ») | `a` semaine, `j` jour, `m` calendrier du mois, `→` / `←` période suivante / précédente, `.` aujourd'hui, `p` rappels du jour, `t` tâches à faire, `g` titres par étiquettes, `r` rechercher, `+` / `-` ajouter / retirer le document de l'agenda, `l` fichiers de l'agenda |
-| Ctrl+D | Document | `f` rechercher (↑ ↓ d'une occurrence à l'autre, Entrée y va), `o` autre zone (document ↔ buffer du bas), `r` tout replier, `d` tout déplier, `c` vue d'ensemble → titres → tout (comme Maj+Tab), `t` thème suivant |
+| Ctrl+D | Document | `f` rechercher (↑ ↓ d'une occurrence à l'autre, Entrée y va), `o` autre zone (document ↔ buffer du bas), `r` tout replier, `d` tout déplier, `c` vue d'ensemble → titres → tout (comme Maj+Tab), `t` thème suivant, `@` afficher ou cacher les instructions, `i` modifier l'instruction du curseur |
 | Ctrl+H | Aide | `h` sommaire de l'aide, `a` à propos (logo, version), `e` écrire dans la page, `z` les zones de la fenêtre, `c` configuration et thèmes, `f` fermer le buffer du bas |
 
 Après **n'importe quel** préfixe, `h` affiche ses commandes dans le buffer
@@ -283,7 +293,7 @@ src/app/          fenêtre : style CDE, menus, questions, lignes de mode
 
 ## Pistes
 
-Données lues par une API dans un document (directive `@…` réservée),
+Données lues par un outil externe dans un document (instructions `@…`),
 annulation globale, mise en forme dans le texte, déplacement d'une section
 entière, export HTML, recherche dans la page, changer l'état d'une
 tâche depuis l'agenda.

@@ -22,6 +22,7 @@ pub mod document;
 pub mod editor;
 pub mod fold;
 pub mod inline;
+pub mod instruction;
 pub mod ops;
 pub mod render;
 pub mod search;
@@ -32,7 +33,7 @@ pub mod theme;
 mod parse;
 
 pub use document::Document;
-pub use parse::{parse, serialize};
+pub use parse::{parse, serialize, serialize_content};
 
 /// Extension des fichiers Cracotte.
 pub const EXTENSION: &str = "crac";

@@ -130,6 +130,19 @@ pub fn help(
     );
 }
 
+/// Ligne de mode du formulaire d'une instruction.
+pub fn form(ui: &mut Ui, name: &str, theme: &DocTheme, active: bool) {
+    line(
+        ui,
+        format!(
+            "--  {:<20}             (Instruction)--Tab : champ suivant · Entrée : appliquer · Échap : renoncer",
+            format!("*@{name}*")
+        ),
+        theme,
+        active,
+    );
+}
+
 /// Ligne de mode de la liste des documents (`%%` : lecture seule).
 pub fn buffer_list(ui: &mut Ui, scroll: (f32, f32, f32), theme: &DocTheme, active: bool) {
     line(

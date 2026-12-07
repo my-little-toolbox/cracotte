@@ -7,6 +7,10 @@ Cliquez sur le triangle d'un titre pour le replier ou le déplier.
 
 Un lien s'ouvre d'un clic ou par Entrée : [l'aide des liens](doc://liens), [le site d'Emacs](https://www.gnu.org/software/emacs/).
 
+Le document se rouvre comme on l'a laissé : sections repliées et place du curseur sont gardées dans le fichier, en instructions cachées. Ctrl+D @ les affiche ; Ctrl+D i, sur l'une d'elles, ouvre son formulaire.
+@source.url http://localhost:8080/taches
+@source.method GET
+
 * Courses de la semaine :maison:
 ** Marché :@marché:
 - [x] Pommes
@@ -16,6 +20,7 @@ Un lien s'ouvre d'un clic ou par Entrée : [l'aide des liens](doc://liens), [le 
 - [ ] Fromage de chèvre
 
 ** Boulangerie :bon à savoir:
+@fold closed
 - [ ] Pain de campagne
 - [x] Cracottes
 

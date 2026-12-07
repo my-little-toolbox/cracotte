@@ -202,7 +202,7 @@ mod tests {
 
     /// Texte des blocs visibles.
     fn shown(doc: &crate::Document, folds: &Folds) -> Vec<String> {
-        visible(doc, folds)
+        visible(doc, folds, false)
             .iter()
             .map(|l| doc.blocks[l.index].text.clone())
             .collect()

@@ -12,6 +12,7 @@ mod cde;
 mod conf;
 mod file_browser;
 mod files;
+mod form;
 mod help;
 mod keymap;
 mod links;
@@ -38,6 +39,7 @@ use eframe::egui::{self, CentralPanel, Frame, Panel, ScrollArea, ViewportCommand
 use agenda::{AgendaPane, Span, View};
 use buffers::{Buffer, BufferId};
 use file_browser::{Choice, FileBrowser, Purpose};
+use form::FormPane;
 use help::HelpPane;
 use prompt::{
     AgendaPrompt, AgendaQuery, Answer, DatePrompt, DateTarget, FileNamePrompt, LinkPrompt, Prompt,
@@ -153,6 +155,12 @@ pub enum Command {
     /// Ajouter le document courant aux fichiers de l'agenda (vrai), ou l'en
     /// retirer.
     AgendaFile(bool),
+    /// Afficher ou cacher les instructions `@…` du document.
+    ToggleDirectives,
+    /// Formulaire de l'instruction sous le curseur, dans le buffer du bas.
+    EditDirective,
+    /// Dans le formulaire : appliquer au document.
+    FormSubmit,
 }
 
 pub struct CracotteApp {
@@ -471,6 +479,18 @@ impl CracotteApp {
                 }
                 _ => {}
             },
+            Command::ToggleDirectives => {
+                let buffer = self.buffer_mut();
+                let show = !buffer.editor.show_directives;
+                editor::set_show_directives(&buffer.doc, &mut buffer.editor, show);
+                self.message = if show {
+                    "Instructions affichées (Ctrl+D i : modifier celle du curseur).".to_owned()
+                } else {
+                    "Instructions cachées.".to_owned()
+                };
+            }
+            Command::EditDirective => self.edit_directive(),
+            Command::FormSubmit => self.submit_form(),
             Command::ClosePane => {
                 // Enregistrer sous abandonné : on ne quitte ni ne ferme plus.
                 self.give_up();
@@ -1365,6 +1385,14 @@ impl CracotteApp {
             }
         }
         let document = &self.buffers[self.active].editor;
+        if let Some(Pane::Form(form)) = &mut self.pane {
+            if self.pane_focus && !form.has_focus && !document.focus_pending() {
+                form.take_focus();
+            } else if !self.pane_focus && form.has_focus && !document.focus_pending() {
+                self.focus_document();
+            }
+            return;
+        }
         if let Some(Pane::Help(help)) = &mut self.pane {
             let waiting = help.editor.focus_pending() || document.focus_pending();
             if self.pane_focus && !help.editor.has_focus && !waiting {
@@ -1386,6 +1414,8 @@ impl CracotteApp {
 
     fn close_buffer(&mut self, id: BufferId) {
         if let Some(index) = self.buffers.iter().position(|b| b.id == id) {
+            // Un document abandonné reste modifié : rien n'est écrit.
+            self.save_view(index);
             self.buffers.remove(index);
             if self.buffers.is_empty() {
                 self.add_buffer(None, Document::default());
@@ -1427,6 +1457,7 @@ impl CracotteApp {
             }
             None => {
                 self.prompt = None;
+                self.save_views();
                 self.allow_close = true;
             }
         }
@@ -1520,15 +1551,15 @@ impl CracotteApp {
             self.switch_to(index);
             return;
         }
-        let doc = match files::read(&path) {
+        let (doc, disk) = match files::read(&path) {
             Ok(text) => {
                 self.message = format!("Lu {}", path.display());
                 self.remember(&path);
-                cracotte::parse(&text)
+                (cracotte::parse(&text), Some(text))
             }
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
                 self.message = format!("(Nouveau fichier) {}", path.display());
-                Document::default()
+                (Document::default(), None)
             }
             Err(e) => {
                 self.message = format!("Erreur : {} : {e}", path.display());
@@ -1539,6 +1570,93 @@ impl CracotteApp {
             self.buffers.remove(self.active);
         }
         self.add_buffer(Some(path), doc);
+        if let Some(text) = disk {
+            self.buffer_mut().set_disk(text);
+        }
+    }
+
+    /// Ctrl+D i : formulaire de l'instruction où se trouve le curseur.
+    fn edit_directive(&mut self) {
+        let buffer = &self.buffers[self.active];
+        let block = buffer
+            .editor
+            .current
+            .filter(|_| buffer.editor.show_directives && !buffer.editor.in_title)
+            .and_then(|c| buffer.doc.index_of(c.block))
+            .map(|i| &buffer.doc.blocks[i])
+            .filter(|b| !b.kind.is_text());
+        let Some(block) = block else {
+            self.message =
+                "Pas d'instruction au curseur (Ctrl+D @ affiche les instructions).".to_owned();
+            return;
+        };
+        let instruction = cracotte::instruction::Instruction::read(&block.text);
+        if instruction.is_view() {
+            self.message = format!(
+                "@{} est tenue par Cracotte : repliez ou déplacez le curseur.",
+                instruction.name
+            );
+            return;
+        }
+        let form = FormPane::new(buffer.id, block.id, instruction);
+        self.pane = Some(Pane::Form(Box::new(form)));
+        self.focus_pane();
+        self.pane_scroll = Some(Scroll::Top);
+        self.message.clear();
+    }
+
+    /// Entrée dans le formulaire : l'instruction remplie remplace celle du
+    /// document (modification ordinaire), le formulaire se ferme.
+    fn submit_form(&mut self) {
+        let Some(Pane::Form(form)) = &self.pane else {
+            return;
+        };
+        let instruction = match form.instruction() {
+            Ok(instruction) => instruction,
+            Err(message) => {
+                self.message = message;
+                return;
+            }
+        };
+        let (buffer_id, block_id) = (form.buffer, form.block);
+        let Some(index) = self.buffers.iter().position(|b| b.id == buffer_id) else {
+            self.message = "Le document de cette instruction est fermé.".to_owned();
+            return;
+        };
+        let buffer = &mut self.buffers[index];
+        let Some(block) = buffer.doc.index_of(block_id) else {
+            self.message = "Cette instruction n'existe plus.".to_owned();
+            return;
+        };
+        let text = instruction.write();
+        self.message = if buffer.doc.blocks[block].text == text {
+            "Instruction inchangée.".to_owned()
+        } else {
+            buffer.doc.blocks[block].text = text;
+            buffer.refresh_dirty();
+            "Instruction modifiée.".to_owned()
+        };
+        self.pane = None;
+        self.focus_document();
+    }
+
+    /// Réécrit sans rien demander le fichier du document `index` si seul
+    /// son état d'affichage (repli, curseur) a changé.
+    fn save_view(&mut self, index: usize) {
+        let Some((path, text)) = self.buffers[index].view_to_write() else {
+            return;
+        };
+        match files::write(&path, &text) {
+            Ok(()) => self.buffers[index].mark_saved(path, text),
+            Err(e) => self.message = format!("Erreur : {} : {e}", path.display()),
+        }
+    }
+
+    /// Avant de quitter : l'état d'affichage de chaque document non modifié.
+    fn save_views(&mut self) {
+        for index in 0..self.buffers.len() {
+            self.save_view(index);
+        }
     }
 
     /// `path` passe en tête des fichiers récents.
@@ -1589,11 +1707,16 @@ impl CracotteApp {
             ctx.send_viewport_cmd(ViewportCommand::Close);
             return;
         }
-        if ctx.input(|i| i.viewport().close_requested()) && self.any_dirty() {
+        if !ctx.input(|i| i.viewport().close_requested()) {
+            return;
+        }
+        if self.any_dirty() {
             ctx.send_viewport_cmd(ViewportCommand::CancelClose);
             if self.quitting.is_none() {
                 self.start_quit();
             }
+        } else {
+            self.save_views();
         }
     }
 
@@ -1608,6 +1731,8 @@ impl CracotteApp {
             return;
         }
         let buffer = &mut self.buffers[self.active];
+        // Lignes `@fold` et `@cursor` à jour, affichées ou non.
+        buffer.sync_view();
         let salt = format!("page-{}", buffer.id);
         let area = ScrollArea::vertical().auto_shrink(false);
         let output = scrollbar::show(ui, &salt, [false, true].into(), area, |area, ui| {
@@ -1665,6 +1790,7 @@ impl CracotteApp {
                 Pane::Agenda(agenda) => {
                     mode_line::agenda(ui, agenda, self.pane_metrics, &theme, active);
                 }
+                Pane::Form(form) => mode_line::form(ui, &form.name, &theme, active),
             });
         let (offset, visible, content) = self.pane_metrics;
         let target = self.pane_scroll.take().map(|scroll| {
@@ -1728,6 +1854,7 @@ impl CracotteApp {
                                         commands.push(Command::ListPick(index));
                                     }
                                 }
+                                Pane::Form(form) => form::show(ui, form, &theme),
                                 Pane::Agenda(agenda) => {
                                     let clicked = agenda::show(
                                         ui,
@@ -1852,13 +1979,15 @@ enum Pane {
     Files(FileBrowser),
     /// Agenda : jours, tâches, étiquettes, recherche, fichiers.
     Agenda(Box<AgendaPane>),
+    /// Formulaire d'une instruction `@…` (Ctrl+D i).
+    Form(Box<FormPane>),
 }
 
 impl eframe::App for CracotteApp {
     /// Les raccourcis composés sont lus ici, avant qu'egui ne distribue les
     /// touches : la seconde touche d'un raccourci n'atteint jamais le texte.
     /// Échap, sans préfixe en attente, ferme le buffer d'aide.
-    fn raw_input_hook(&mut self, _ctx: &egui::Context, raw_input: &mut egui::RawInput) {
+    fn raw_input_hook(&mut self, ctx: &egui::Context, raw_input: &mut egui::RawInput) {
         // Saisie dans la barre d'état : Entrée et Échap lui reviennent, aucun
         // raccourci composé ne s'ouvre ; le reste va au champ.
         // Question à une lettre : toute frappe lui revient, rien n'atteint
@@ -1931,6 +2060,47 @@ impl eframe::App for CracotteApp {
         }
         if self.welcome && !self.pane_focus {
             self.welcome_keys(raw_input);
+        }
+        // Formulaire qui a le clavier : Tab, Maj+Tab, ↑ et ↓ changent de
+        // champ, Entrée applique (Échap, plus bas, renonce).
+        if self.pane_focus
+            && let Some(Pane::Form(form)) = &mut self.pane
+        {
+            // Le changement de champ se fait tout de suite : la frappe qui
+            // suit Tab va au nouveau champ dès cette image.
+            let mut moves = Vec::new();
+            let queued = &mut self.queued;
+            raw_input.events.retain(|event| {
+                let egui::Event::Key {
+                    key,
+                    pressed,
+                    modifiers,
+                    ..
+                } = event
+                else {
+                    return true;
+                };
+                let shift = modifiers.matches_exact(egui::Modifiers::SHIFT);
+                let delta = match key {
+                    egui::Key::Tab if !*pressed => return false,
+                    egui::Key::Tab if shift => -1,
+                    egui::Key::Tab if modifiers.is_none() => 1,
+                    egui::Key::ArrowUp if *pressed && modifiers.is_none() => -1,
+                    egui::Key::ArrowDown if *pressed && modifiers.is_none() => 1,
+                    egui::Key::Enter if *pressed && modifiers.is_none() => {
+                        queued.push(Command::FormSubmit);
+                        return false;
+                    }
+                    _ => return true,
+                };
+                moves.push(delta);
+                false
+            });
+            for delta in moves {
+                form.step(delta);
+                let id = form.field_id(form.field);
+                ctx.memory_mut(|m| m.request_focus(id));
+            }
         }
         // Tab et Maj+Tab replient et déplient (comme dans Org), dans le
         // document comme dans l'aide ; egui ne s'en sert jamais pour passer
