@@ -14,6 +14,10 @@ Un titre ou une case redevient du texte ; un texte rejoint le bloc précédent.
 Rattache le bloc suivant au bloc courant.
 ** ↑ et ↓
 Sur la première ou la dernière ligne d'un bloc, passent au bloc précédent ou suivant. ↑ depuis le premier bloc monte dans le titre du document, s'il y en a un.
+** Tab
+Replie et déplie la section du curseur, comme dans le mode Org : repliée (le titre seul), puis ses sous-titres (sans son texte), puis dépliée. Une section sans sous-titre passe directement de repliée à dépliée. Dans le texte d'une section, Tab agit sur son titre, où va le curseur. La barre d'état nomme l'état atteint. Aussi Ctrl+T r.
+** Maj+Tab
+Replie et déplie tout le document : vue d'ensemble (les titres de premier niveau), puis tous les titres (sans le texte), puis tout déplié. Aussi Ctrl+D c.
 ** Ctrl+C, Ctrl+X, Ctrl+V
 Copier, couper, coller.
 ** Ctrl+Z

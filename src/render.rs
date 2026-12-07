@@ -5,19 +5,18 @@
 //! (À FAIRE, FAIT), priorités et avancements s'affichent comme dans
 //! l'éditeur.
 
-use std::collections::BTreeSet;
-
 use egui::{Label, Sense, Ui, Vec2, vec2};
 
-use crate::document::{BlockId, Document, Kind, Progress};
+use crate::document::{Document, Kind, Progress};
+use crate::fold::{self, Folds};
 use crate::style;
 use crate::theme::DocTheme;
 
 /// État visuel du rendu, à garder d'une image à l'autre.
 #[derive(Debug, Clone, Default)]
 pub struct ViewState {
-    /// Titres repliés.
-    pub folded: BTreeSet<BlockId>,
+    /// Ce qui est replié.
+    pub folded: Folds,
 }
 
 /// Une ligne affichée : bloc, avancement (de sa section s'il est un titre,
@@ -56,8 +55,9 @@ impl Visible {
     }
 }
 
-/// Blocs visibles (sections repliées et directives exclues), dans l'ordre.
-pub(crate) fn visible(doc: &Document, folded: &BTreeSet<BlockId>) -> Vec<Visible> {
+/// Blocs visibles (sections repliées, texte caché des titres et directives
+/// exclus), dans l'ordre.
+pub(crate) fn visible(doc: &Document, folded: &Folds) -> Vec<Visible> {
     let mut out = Vec::new();
     let mut hidden_until = 0;
     for (index, block) in doc.blocks.iter().enumerate() {
@@ -65,9 +65,11 @@ pub(crate) fn visible(doc: &Document, folded: &BTreeSet<BlockId>) -> Vec<Visible
             continue;
         }
         let section = doc.section(index);
-        let is_folded = section.is_some() && folded.contains(&block.id);
+        let is_folded = section.is_some() && folded.sections.contains(&block.id);
         if let Some(section) = section.filter(|_| is_folded) {
             hidden_until = section.end;
+        } else if section.is_some() && folded.bodies.contains(&block.id) {
+            hidden_until = fold::body_end(doc, index);
         }
         let (progress, partial) = match block.kind {
             Kind::Item { checked, depth } => {
@@ -128,7 +130,7 @@ pub fn show(
                     let color = style::color(block.kind, theme);
                     style::fold_arrow(ui.painter(), rect, line.folded, color);
                     if response.clicked() {
-                        toggle(&mut state.folded, block.id);
+                        state.folded.toggle(block.id);
                     }
                 }
                 Kind::Item { checked, .. } => {
@@ -164,7 +166,7 @@ pub fn show(
                     followed = Some(link.target.clone());
                 }
             } else if matches!(block.kind, Kind::Heading(_)) && response.clicked() {
-                toggle(&mut state.folded, block.id);
+                state.folded.toggle(block.id);
             }
             if let Some(galley) = progress {
                 ui.add(Label::new(galley));
@@ -172,10 +174,4 @@ pub fn show(
         });
     }
     followed
-}
-
-pub(crate) fn toggle(folded: &mut BTreeSet<BlockId>, id: BlockId) {
-    if !folded.remove(&id) {
-        folded.insert(id);
-    }
 }

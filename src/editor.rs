@@ -18,7 +18,6 @@
 //! Le reste (style, niveau, cases, déplacement, insertion) passe par `apply`,
 //! appelé par les raccourcis composés et les menus de l'application.
 
-use std::collections::BTreeSet;
 use std::sync::Arc;
 
 use egui::text::{CCursor, CCursorRange};
@@ -29,6 +28,7 @@ use egui::{
 };
 
 use crate::document::{BlockId, Document, Kind};
+use crate::fold::{Cycle, Folds, Global};
 use crate::ops::{self, Caret, Op};
 use crate::render::{self, Visible};
 use crate::style;
@@ -36,7 +36,7 @@ use crate::theme::DocTheme;
 
 #[derive(Debug, Clone, Default)]
 pub struct EditorState {
-    pub folded: BTreeSet<BlockId>,
+    pub folded: Folds,
     /// Dernier bloc qui a eu le clavier, et son curseur : un menu
     /// agit sur lui même quand il a pris le clavier.
     pub current: Option<Caret>,
@@ -129,21 +129,62 @@ pub fn apply(doc: &mut Document, state: &mut EditorState, op: Op) -> bool {
     result.is_some()
 }
 
-/// Replie ou déplie la section du bloc courant : son titre, ou le titre
-/// au-dessus. Le curseur va sur le titre.
-pub fn toggle_section(doc: &Document, state: &mut EditorState) {
+/// Tab : la section du bloc courant (son titre, ou le titre au-dessus)
+/// passe à l'état suivant (repliée, sous-titres, dépliée). Le curseur va
+/// sur le titre.
+pub fn cycle_section(doc: &Document, state: &mut EditorState) -> Option<Cycle> {
+    let index = state.current.and_then(|c| doc.index_of(c.block))?;
+    let heading = (0..=index)
+        .rev()
+        .find(|&i| matches!(doc.blocks[i].kind, Kind::Heading(_)))?;
+    let cycle = state.folded.cycle(doc, heading)?;
+    let block = &doc.blocks[heading];
+    let at = if block.id == state.current?.block {
+        state.current?.at
+    } else {
+        block.text.chars().count()
+    };
+    state.focus(Caret {
+        block: block.id,
+        at,
+    });
+    Some(cycle)
+}
+
+/// Maj+Tab : tout le document passe à l'état suivant (vue d'ensemble, tous
+/// les titres, tout déplié).
+pub fn cycle_all(doc: &Document, state: &mut EditorState) -> Global {
+    let global = state.folded.cycle_all(doc);
+    reveal_caret(doc, state);
+    global
+}
+
+/// Remplace ce qui est replié, le curseur restant visible.
+pub fn set_folds(doc: &Document, state: &mut EditorState, folds: Folds) {
+    state.folded = folds;
+    reveal_caret(doc, state);
+}
+
+/// Bloc courant caché par un repli : le curseur remonte au bloc visible
+/// au-dessus (le titre qui le cache).
+fn reveal_caret(doc: &Document, state: &mut EditorState) {
     let Some(index) = state.current.and_then(|c| doc.index_of(c.block)) else {
         return;
     };
-    let heading = doc.blocks[..=index]
+    let lines = render::visible(doc, &state.folded);
+    if lines.iter().any(|l| l.index == index) {
+        return;
+    }
+    let above = lines
         .iter()
         .rev()
-        .find(|b| matches!(b.kind, Kind::Heading(_)));
-    if let Some(heading) = heading {
-        render::toggle(&mut state.folded, heading.id);
+        .find(|l| l.index < index)
+        .or(lines.first());
+    if let Some(line) = above {
+        let block = &doc.blocks[line.index];
         state.focus(Caret {
-            block: heading.id,
-            at: heading.text.chars().count(),
+            block: block.id,
+            at: block.text.chars().count(),
         });
     }
 }
@@ -305,7 +346,7 @@ fn block(
                 let (rect, response) = ui.allocate_exact_size(Vec2::splat(size), Sense::click());
                 style::fold_arrow(ui.painter(), rect, line.folded, style::color(kind, theme));
                 if response.clicked() {
-                    render::toggle(&mut state.folded, block.id);
+                    state.folded.toggle(block.id);
                 }
             }
             Kind::Item { checked, .. } => {
