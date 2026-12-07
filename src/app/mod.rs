@@ -1438,12 +1438,24 @@ impl eframe::App for CracotteApp {
             }
             _ => true,
         });
+        // Échap ne sert qu'à fermer le buffer du bas (et au préfixe en
+        // attente, traité plus haut) : sans buffer, elle est ignorée, sans
+        // quoi egui retirerait le clavier au champ du document.
         if self.pane.is_none() {
+            raw_input.events.retain(|event| {
+                !matches!(
+                    event,
+                    egui::Event::Key {
+                        key: egui::Key::Escape,
+                        ..
+                    }
+                )
+            });
             return;
         }
-        // Échap ferme le buffer du bas. Quand il a le clavier, il prend les
-        // flèches, les pages, Début et Fin (et Entrée dans une liste, Retour
-        // arrière dans celle des fichiers).
+        // Échap ferme le buffer du bas, qu'il ait le clavier ou non. Quand il
+        // a le clavier, il prend les flèches, les pages, Début et Fin (et
+        // Entrée dans une liste, Retour arrière dans celle des fichiers).
         // Dans l'aide, les flèches, Début et Fin déplacent son curseur
         // (champ en lecture seule) : seules les pages font défiler.
         let focused = self.pane_focus;
