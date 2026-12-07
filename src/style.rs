@@ -9,7 +9,8 @@ use egui::{
     pos2,
 };
 
-use crate::document::{Kind, Link, Progress, Task, TodoState};
+use crate::date::{self, Date, Timestamp};
+use crate::document::{Block, Kind, Link, Planning, Progress, Stamp, Task, TodoState};
 use crate::theme::DocTheme;
 
 /// Taille du texte courant ; les titres en sont proportionnels.
@@ -53,23 +54,53 @@ pub fn format(kind: Kind, theme: &DocTheme) -> TextFormat {
     format
 }
 
-/// Mise en page d'un bloc ; les liens sont soulignés, couleur `link`. Un
-/// titre FAIT est éteint, comme une case cochée.
+/// Couleur d'une date dans le texte : active, comme une priorité ;
+/// inactive, éteinte comme un texte fait.
+pub fn stamp_color(active: bool, theme: &DocTheme) -> Color32 {
+    if active {
+        theme.priority
+    } else {
+        theme.done_text
+    }
+}
+
+/// Mise en page d'un bloc ; les liens sont soulignés, couleur `link`, les
+/// dates en couleur (`stamp_color`). Un titre FAIT est éteint, comme une
+/// case cochée.
 pub fn job(
     text: &str,
     kind: Kind,
     task: Task,
-    links: &[Link],
+    (links, stamps): (&[Link], &[Stamp]),
     theme: &DocTheme,
     wrap_width: f32,
 ) -> LayoutJob {
     let mut plain = format(kind, theme);
-    if task.state == Some(TodoState::Done) {
+    let done = task.state == Some(TodoState::Done);
+    if done {
         plain.color = theme.done_text;
     }
     let mut linked = plain.clone();
     linked.color = theme.link;
     linked.underline = Stroke::new(1.0, theme.link);
+    let dated = |active: bool| {
+        let mut format = plain.clone();
+        if !done {
+            format.color = stamp_color(active, theme);
+        }
+        format
+    };
+    // Passages mis en forme, dans l'ordre.
+    let mut spans: Vec<(usize, usize, TextFormat)> = links
+        .iter()
+        .map(|l| (l.start, l.end, linked.clone()))
+        .chain(
+            stamps
+                .iter()
+                .map(|s| (s.start, s.end, dated(s.time.active))),
+        )
+        .collect();
+    spans.sort_by_key(|(start, _, _)| *start);
     // Positions en caractères → octets. Pendant la frappe, le texte peut
     // avoir changé avant que les liens ne suivent : bornes ramenées au texte.
     let bytes: Vec<usize> = text
@@ -79,17 +110,17 @@ pub fn job(
         .collect();
     let byte = |at: usize| bytes[at.min(bytes.len() - 1)];
     let mut job = LayoutJob::default();
-    let mut done = 0;
-    for link in links {
-        let (start, end) = (byte(link.start).max(done), byte(link.end));
+    let mut written = 0;
+    for (start, end, format) in spans {
+        let (start, end) = (byte(start).max(written), byte(end));
         if start >= end {
             continue;
         }
-        job.append(&text[done..start], 0.0, plain.clone());
-        job.append(&text[start..end], 0.0, linked.clone());
-        done = end;
+        job.append(&text[written..start], 0.0, plain.clone());
+        job.append(&text[start..end], 0.0, format);
+        written = end;
     }
-    job.append(&text[done..], 0.0, plain);
+    job.append(&text[written..], 0.0, plain);
     job.wrap.max_width = wrap_width;
     job
 }
@@ -138,6 +169,12 @@ pub fn space_before(kind: Kind, previous: Option<Kind>) -> f32 {
         (Some(Kind::Item { .. }), Kind::Item { .. }) => 1.0,
         _ => TEXT_SIZE * 0.45,
     }
+}
+
+/// Retrait de la ligne des dates d'un titre : sous son texte, après la
+/// flèche (`spacing` : écart d'egui entre deux éléments d'une rangée).
+pub fn planning_indent(kind: Kind, spacing: f32) -> f32 {
+    indent(kind) + marker_size(kind) + spacing
 }
 
 /// Carré de la marge gauche d'un titre (flèche) ou d'une case.
@@ -213,6 +250,55 @@ pub fn task_job(task: Task, kind: Kind, theme: &DocTheme) -> Option<LayoutJob> {
             TextFormat::simple(font(kind), theme.priority),
         );
     }
+    Some(job)
+}
+
+/// Ligne des dates d'un titre, sous lui : `PRÉVU mar. 8 déc. 2026 (dans
+/// 1 j)   ÉCHÉANCE ven. 11 déc. 2026 (dans 4 j)`. Une échéance proche ou
+/// dépassée (`Block::deadline_due`) est en couleur d'alerte ; tout est
+/// éteint sur une tâche FAITE.
+pub fn planning_job(block: &Block, today: Date, theme: &DocTheme) -> Option<LayoutJob> {
+    let Planning {
+        scheduled,
+        deadline,
+        closed,
+    } = block.planning;
+    if block.planning.is_empty() {
+        return None;
+    }
+    let done = block.task.state == Some(TodoState::Done);
+    let size = TEXT_SIZE * 0.85;
+    let format = |color: Color32| TextFormat::simple(FontId::proportional(size), color);
+    let dim = |color: Color32| if done { theme.done_text } else { color };
+    let mut job = LayoutJob::default();
+    let mut part = |label: &str, time: Timestamp, note: Option<(String, Color32)>| {
+        let gap = if job.is_empty() { 0.0 } else { size * 1.6 };
+        job.append(label, gap, format(theme.directive));
+        job.append(&time.display(), size * 0.4, format(dim(theme.priority)));
+        if let Some((note, color)) = note {
+            job.append(&format!("({note})"), size * 0.4, format(dim(color)));
+        }
+    };
+    if let Some(time) = scheduled {
+        let days = time.days_from(today);
+        let note = (!done).then(|| match days {
+            d if d < 0 => (format!("depuis {} j", -d), theme.priority),
+            d => (date::relative(d), theme.directive),
+        });
+        part("PRÉVU", time, note);
+    }
+    if let Some(time) = deadline {
+        let note = block.deadline_due(today).map(|days| match days {
+            d if d < 0 => (format!("en retard de {} j", -d), theme.todo_keyword),
+            0 => (date::relative(0), theme.todo_keyword),
+            d => (date::relative(d), theme.priority),
+        });
+        part("ÉCHÉANCE", time, note);
+    }
+    if let Some(time) = closed {
+        part("FAIT LE", time, None);
+    }
+    job.wrap.max_width = f32::INFINITY;
     Some(job)
 }
 

@@ -4,14 +4,17 @@
 //! avait une sélection, son texte est déjà connu et l'on passe à la cible.
 //! Sert aussi au nom du fichier à enregistrer, une fois son dossier choisi
 //! dans le buffer du bas (Ctrl+F a), et aux étiquettes à poser sur un titre
-//! (Ctrl+G n). Entrée valide une étape, Échap abandonne. Pose aussi les
-//! questions auxquelles on répond d'une lettre (`Question` : enregistrer
-//! avant de quitter ou de fermer, remplacer un fichier, étiquette à
-//! retirer), lettre en évidence entre crochets ; Échap y renonce.
+//! (Ctrl+G n), et aux dates (Ctrl+J ., Ctrl+J p…), la date comprise
+//! s'affichant à mesure de la frappe. Entrée valide une étape, Échap
+//! abandonne. Pose aussi les questions auxquelles on répond d'une lettre
+//! (`Question` : enregistrer avant de quitter ou de fermer, remplacer un
+//! fichier, étiquette ou date à retirer), lettre en évidence entre
+//! crochets ; Échap y renonce.
 
 use std::path::PathBuf;
 
-use cracotte::document::BlockId;
+use cracotte::date::{self, Date, Timestamp};
+use cracotte::document::{BlockId, Plan};
 use cracotte::theme::DocTheme;
 use eframe::egui::text::{LayoutJob, TextFormat};
 use eframe::egui::{Align2, FontId, Frame, Id, Label, Margin, RichText, Sense, TextEdit, Ui, vec2};
@@ -149,6 +152,78 @@ impl TagPrompt {
     }
 }
 
+/// Ce que devient la date saisie.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum DateTarget {
+    /// Dans le texte, sur les caractères `range` (vide : au curseur ; sinon
+    /// la date modifiée).
+    Stamp { range: (usize, usize), active: bool },
+    /// Date prévue ou échéance du titre.
+    Plan(Plan),
+}
+
+/// Date saisie dans la barre d'état (Ctrl+J ., Ctrl+J !, Ctrl+J p, Ctrl+J
+/// e), pour le bloc `block` (le titre, pour `DateTarget::Plan`).
+#[derive(Debug, Clone)]
+pub struct DatePrompt {
+    pub buffer: BufferId,
+    pub block: BlockId,
+    pub target: DateTarget,
+    pub input: String,
+    pub chord: String,
+    /// Jour de départ des dates relatives (`demain`, `+3`).
+    pub today: Date,
+    focus: bool,
+}
+
+impl DatePrompt {
+    /// `current` : la date modifiée, proposée à la saisie.
+    pub fn new(
+        (buffer, block): (BufferId, BlockId),
+        target: DateTarget,
+        current: Option<Timestamp>,
+        chord: String,
+        today: Date,
+    ) -> Self {
+        Self {
+            buffer,
+            block,
+            target,
+            input: current.map(|t| t.input_text()).unwrap_or_default(),
+            chord,
+            today,
+            focus: true,
+        }
+    }
+
+    /// La date saisie, ou le premier mot non compris.
+    pub fn read(&self) -> Result<Timestamp, String> {
+        let time = date::read_input(&self.input, self.today)?;
+        Ok(match self.target {
+            DateTarget::Stamp { active, .. } => Timestamp { active, ..time },
+            DateTarget::Plan(_) => time,
+        })
+    }
+
+    fn label(&self) -> &'static str {
+        match self.target {
+            DateTarget::Stamp { active: true, .. } => "Date : ",
+            DateTarget::Stamp { active: false, .. } => "Date inactive : ",
+            DateTarget::Plan(Plan::Scheduled) => "Prévu le : ",
+            DateTarget::Plan(Plan::Deadline) => "Échéance le : ",
+        }
+    }
+
+    /// Ce que la frappe donne, montré à côté du champ : `→ mar. 8 déc.
+    /// 2026`, ou le mot non compris. Vrai si la date est comprise.
+    pub fn preview(&self) -> (String, bool) {
+        match self.read() {
+            Ok(time) => (format!("→ {}", time.display()), true),
+            Err(word) => (format!("« {word} » : pas compris"), false),
+        }
+    }
+}
+
 /// Lettres des étiquettes à retirer, dans l'ordre (`o` reste à « oups »).
 const TAG_LETTERS: &str = "123456789abcdefghijklmnpqrstuvwxyz";
 
@@ -160,6 +235,8 @@ pub enum Answer {
     Replace,
     /// Retirer l'étiquette n° (à partir de 0) de la question.
     Untag(usize),
+    /// Retirer la date prévue ou l'échéance.
+    Unplan(Plan),
     /// « Oups » (ou Échap) : on renonce à ce qui a posé la question.
     Cancel,
 }
@@ -179,6 +256,12 @@ pub enum Question {
         buffer: BufferId,
         block: BlockId,
         tags: Vec<String>,
+    },
+    /// Date à retirer du titre `block` (Ctrl+J r) : celles qu'il a.
+    Unplan {
+        buffer: BufferId,
+        block: BlockId,
+        plans: Vec<Plan>,
     },
 }
 
@@ -217,18 +300,37 @@ impl Question {
                 choices.extend(fixed(&REPLACE[1..]));
                 choices
             }
+            // `[p]révue, [é]chéance, [o]ups`.
+            Question::Unplan { plans, .. } => {
+                let mut choices: Vec<Choice> = plans
+                    .iter()
+                    .map(|&plan| match plan {
+                        Plan::Scheduled => ('p', "prévue".to_owned(), Answer::Unplan(plan)),
+                        Plan::Deadline => ('é', "échéance".to_owned(), Answer::Unplan(plan)),
+                    })
+                    .collect();
+                choices.extend(fixed(&REPLACE[1..]));
+                choices
+            }
         }
     }
 
-    /// Lettre tapée (majuscule ou minuscule) : la réponse qu'elle donne.
+    /// Lettre tapée (majuscule ou minuscule, accent facultatif : `e` vaut
+    /// `é`) : la réponse qu'elle donne.
     pub fn answer(&self, text: &str) -> Option<Answer> {
         let mut chars = text.chars().flat_map(char::to_lowercase);
         let (Some(c), None) = (chars.next(), chars.next()) else {
             return None;
         };
-        self.choices()
-            .iter()
-            .find(|(letter, _, _)| *letter == c)
+        let choices = self.choices();
+        let find = |c: char| choices.iter().find(|(letter, _, _)| *letter == c);
+        find(c)
+            .or_else(|| find(without_accent(c)))
+            .or_else(|| {
+                choices
+                    .iter()
+                    .find(|(letter, _, _)| without_accent(*letter) == c)
+            })
             .map(|&(_, _, answer)| answer)
     }
 
@@ -244,6 +346,7 @@ impl Question {
                 format!("{} existe déjà. Le remplacer ? ", path.display())
             }
             Question::Untag { .. } => "Retirer quelle étiquette ? ".to_owned(),
+            Question::Unplan { .. } => "Retirer quelle date ? ".to_owned(),
         }
     }
 
@@ -264,12 +367,21 @@ impl Question {
     }
 }
 
+fn without_accent(c: char) -> char {
+    match c {
+        'é' | 'è' | 'ê' => 'e',
+        'à' => 'a',
+        c => c,
+    }
+}
+
 /// Saisie en cours dans la barre d'état.
 #[derive(Debug, Clone)]
 pub enum Prompt {
     Link(LinkPrompt),
     FileName(FileNamePrompt),
     Tag(TagPrompt),
+    Date(DatePrompt),
     Ask(Question),
 }
 
@@ -291,8 +403,17 @@ impl Prompt {
                 &mut p.input,
                 &mut p.focus,
             ),
+            Prompt::Date(p) => (&p.chord, p.label().to_owned(), &mut p.input, &mut p.focus),
             Prompt::Ask(_) => return None,
         })
+    }
+
+    /// Ce que donne la frappe, à montrer après le champ (dates).
+    fn preview(&self) -> Option<(String, bool)> {
+        match self {
+            Prompt::Date(p) => Some(p.preview()),
+            _ => None,
+        }
     }
 }
 
@@ -332,6 +453,7 @@ pub fn show(ui: &mut Ui, prompt: &mut Prompt, theme: &DocTheme, zone_width: f32)
         });
         return;
     }
+    let preview = prompt.preview();
     let Some((chord, label, input, focus)) = prompt.parts() else {
         return;
     };
@@ -343,15 +465,29 @@ pub fn show(ui: &mut Ui, prompt: &mut Prompt, theme: &DocTheme, zone_width: f32)
         ui.visuals_mut().selection.bg_fill = theme.selection;
         // Curseur plein, comme dans le document.
         let cursor = cracotte::style::BlockCursor::before(ui);
+        // Avec un aperçu, le champ s'arrête pour lui laisser la place.
+        let width = if preview.is_some() {
+            ui.fonts_mut(|f| f.glyph_width(&font, '0')) * 28.0
+        } else {
+            f32::INFINITY
+        };
         let output = TextEdit::singleline(input)
             .id(Id::unique("cracotte-minibuffer"))
             .frame(Frame::new())
             .margin(Margin::ZERO)
-            .font(font)
+            .font(font.clone())
             .text_color(theme.text)
-            .desired_width(f32::INFINITY)
+            .desired_width(width)
             .show(ui);
         cursor.paint(ui, &output, theme.cursor, theme.background);
+        if let Some((text, understood)) = preview {
+            let color = if understood {
+                theme.link
+            } else {
+                theme.todo_keyword
+            };
+            ui.add(Label::new(RichText::new(text).font(font).color(color)));
+        }
         let response = output.response;
         // Le champ garde le clavier tant que la saisie dure.
         if std::mem::take(focus) || !response.has_focus() {
@@ -408,6 +544,55 @@ mod tests {
         unique.dedup();
         assert_eq!(unique.len(), letters.len());
         assert_eq!(untag.answer("o"), Some(Answer::Cancel));
+    }
+
+    #[test]
+    fn a_date_to_remove_is_chosen_by_its_letter_with_or_without_accent() {
+        let unplan = Question::Unplan {
+            buffer: 1,
+            block: 2,
+            plans: vec![Plan::Scheduled, Plan::Deadline],
+        };
+        assert_eq!(unplan.answer("p"), Some(Answer::Unplan(Plan::Scheduled)));
+        assert_eq!(unplan.answer("é"), Some(Answer::Unplan(Plan::Deadline)));
+        assert_eq!(unplan.answer("E"), Some(Answer::Unplan(Plan::Deadline)));
+        assert_eq!(unplan.answer("o"), Some(Answer::Cancel));
+        let shown: String = unplan.choice_parts().into_iter().map(|(t, _)| t).collect();
+        assert_eq!(shown, "([p]révue, [é]chéance, [o]ups)");
+        for (letter, label, _) in unplan.choices() {
+            assert!(label.starts_with(letter), "{label}");
+        }
+    }
+
+    #[test]
+    fn the_typed_date_is_shown_as_it_is_understood() {
+        let today = Date::new(2026, 12, 7).unwrap();
+        let mut p = DatePrompt::new(
+            (1, 2),
+            DateTarget::Stamp {
+                range: (0, 0),
+                active: false,
+            },
+            None,
+            String::new(),
+            today,
+        );
+        p.input = "demain 10h".into();
+        assert_eq!(p.preview(), ("→ mar. 8 déc. 2026 10:00".into(), true));
+        assert!(!p.read().unwrap().active);
+        p.input = "demain truc".into();
+        assert_eq!(p.preview(), ("« truc » : pas compris".into(), false));
+        // Une date modifiée est proposée telle quelle.
+        let (current, _) = Timestamp::parse("<2026-12-11 Fri +1w>").unwrap();
+        let p = DatePrompt::new(
+            (1, 2),
+            DateTarget::Plan(Plan::Deadline),
+            Some(current),
+            String::new(),
+            today,
+        );
+        assert_eq!(p.input, "2026-12-11 +1w");
+        assert_eq!(p.read(), Ok(current));
     }
 
     #[test]

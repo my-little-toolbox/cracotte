@@ -1,8 +1,9 @@
 //! Opérations de l'éditeur sur le document, sans affichage. Les positions
 //! sont en caractères (comme les curseurs d'egui), pas en octets.
 
+use crate::date::{Date, Timestamp, Unit};
 use crate::document::{
-    BlockId, Document, Kind, Link, MAX_DEPTH, MAX_LEVEL, Priority, Task, TodoState,
+    BlockId, Document, Kind, Link, MAX_DEPTH, MAX_LEVEL, Plan, Priority, Span, Stamp, TodoState,
 };
 use crate::inline;
 
@@ -37,6 +38,11 @@ pub enum Op {
     ShiftPriority(i32),
     /// Titre : avancement en pourcentage ou en fraction.
     TogglePercent,
+    /// Date sous le curseur, sinon date prévue ou échéance de l'entrée :
+    /// un jour plus tard (`1`) ou plus tôt (`-1`).
+    ShiftDate(i32),
+    /// Date sous le curseur : active ↔ inactive.
+    ToggleStampActive,
     /// Déplacer le bloc d'un cran vers le haut (`-1`) ou le bas (`+1`).
     Move(i32),
     /// Nouveau bloc vide après le bloc courant.
@@ -82,8 +88,7 @@ pub fn apply(doc: &mut Document, index: usize, at: usize, op: Op) -> Option<Care
             };
             // État, priorité et étiquettes n'existent que sur un titre.
             if !matches!(block.kind, Kind::Heading(_)) {
-                block.task = Task::default();
-                block.tags.clear();
+                block.clear_heading_data();
             }
             if block.kind != Kind::Paragraph {
                 block.text = block.text.replace('\n', " ");
@@ -103,6 +108,16 @@ pub fn apply(doc: &mut Document, index: usize, at: usize, op: Op) -> Option<Care
             }
         }
         Op::Toggle => return toggle_item(doc, index).then_some(here),
+        Op::ShiftDate(delta) => {
+            return shift_date(doc, index, at, delta).map(|at| Caret { at, ..here });
+        }
+        Op::ToggleStampActive => {
+            let stamp = block.stamp_at(at)?;
+            let mut time = block.stamps[stamp].time;
+            time.active = !time.active;
+            let range = (block.stamps[stamp].start, block.stamps[stamp].end);
+            return set_stamp(doc, index, range, time).map(|c| Caret { at, ..c });
+        }
         Op::CycleTodo if heading => block.task.state = TodoState::cycle(block.task.state),
         Op::SetTodo(state) if heading => block.task.state = state,
         Op::SetPriority(priority) if heading => block.task.priority = priority,
@@ -135,7 +150,10 @@ pub fn apply(doc: &mut Document, index: usize, at: usize, op: Op) -> Option<Care
     let changed = (block.kind, block.task) != before;
     if changed {
         match op {
-            Op::CycleTodo | Op::SetTodo(_) => update_task_states(doc, index),
+            Op::CycleTodo | Op::SetTodo(_) => {
+                repeat_if_done(doc, index, Date::today());
+                update_task_states(doc, index);
+            }
             // Structure changée : listes et sections autour.
             Op::SetKind(_) | Op::HeadingLevel(_) | Op::Nest(_) => refresh(doc, index),
             _ => {}
@@ -276,19 +294,12 @@ pub fn split(doc: &mut Document, index: usize, at: usize) -> Option<Caret> {
     }
     let byte = byte_at(&block.text, at);
     let rest = block.text.split_off(byte);
-    // Les liens suivent leur texte ; un lien coupé l'est en deux.
-    let mut moved = Vec::new();
-    for link in &mut block.links {
-        if link.end > at {
-            moved.push(Link {
-                start: link.start.max(at) - at,
-                end: link.end - at,
-                target: link.target.clone(),
-            });
-            link.end = link.end.min(at);
-        }
-    }
-    block.links.retain(|l| l.start < l.end);
+    // Liens et dates suivent leur texte ; un lien coupé l'est en deux, une
+    // date coupée redevient du texte.
+    let moved = split_spans(&mut block.links, at);
+    let mut moved_stamps = split_spans(&mut block.stamps, at);
+    inline::keep_stamps(&block.text, &mut block.stamps);
+    inline::keep_stamps(&rest, &mut moved_stamps);
     let kind = match block.kind {
         Kind::Item { depth, .. } => Kind::Item {
             checked: false,
@@ -298,6 +309,7 @@ pub fn split(doc: &mut Document, index: usize, at: usize) -> Option<Caret> {
     };
     let mut new = doc.new_block(kind, rest);
     new.links = moved;
+    new.stamps = moved_stamps;
     let caret = Caret {
         block: new.id,
         at: 0,
@@ -313,8 +325,7 @@ pub fn join_previous(doc: &mut Document, index: usize) -> Option<Caret> {
     let block = doc.blocks.get_mut(index)?;
     if block.kind != Kind::Paragraph {
         block.kind = Kind::Paragraph;
-        block.task = Task::default();
-        block.tags.clear();
+        block.clear_heading_data();
         let caret = Caret {
             block: block.id,
             at: 0,
@@ -354,6 +365,13 @@ fn append(target: &mut crate::document::Block, removed: crate::document::Block) 
         end: l.end + at,
         target: l.target,
     }));
+    target
+        .stamps
+        .extend(removed.stamps.into_iter().map(|s| Stamp {
+            start: s.start + at,
+            end: s.end + at,
+            time: s.time,
+        }));
     Caret {
         block: target.id,
         at,
@@ -437,8 +455,9 @@ pub fn set_link(
     let old = block.text.clone();
     let (from, to) = (byte_at(&old, start), byte_at(&old, end));
     block.text = format!("{}{text}{}", &old[..from], &old[to..]);
-    inline::adjust(&old, &block.text, &mut block.links);
+    block.follow_text(&old);
     let end = start + text.chars().count();
+    inline::clear(&mut block.stamps, (start, end));
     inline::put(
         &mut block.links,
         Link {
@@ -467,6 +486,118 @@ pub fn remove_link(doc: &mut Document, index: usize, at: usize) -> bool {
     }
 }
 
+/// Coupe les passages au caractère `at` : renvoie ce qui passe après,
+/// compté depuis `at`.
+fn split_spans<S: Span + Clone>(spans: &mut Vec<S>, at: usize) -> Vec<S> {
+    let mut moved = Vec::new();
+    for span in spans.iter_mut() {
+        let (start, end) = span.bounds();
+        if end > at {
+            let mut after = span.clone();
+            after.set_bounds(start.max(at) - at, end - at);
+            moved.push(after);
+            span.set_bounds(start, end.min(at));
+        }
+    }
+    spans.retain(|s| s.bounds().0 < s.bounds().1);
+    moved
+}
+
+/// Remplace les caractères `start..end` du bloc `index` par la date `time`
+/// (son texte affiché, `Timestamp::display`) : insertion au curseur
+/// (`start == end`) ou modification d'une date. Liens et dates recouverts
+/// disparaissent. Le curseur va après la date.
+pub fn set_stamp(
+    doc: &mut Document,
+    index: usize,
+    (start, end): (usize, usize),
+    time: Timestamp,
+) -> Option<Caret> {
+    let block = doc.blocks.get_mut(index)?;
+    let len = block.text.chars().count();
+    if !block.kind.is_text() || start > end || end > len {
+        return None;
+    }
+    let shown = time.display();
+    let old = block.text.clone();
+    let (from, to) = (byte_at(&old, start), byte_at(&old, end));
+    block.text = format!("{}{shown}{}", &old[..from], &old[to..]);
+    block.follow_text(&old);
+    let end = start + shown.chars().count();
+    inline::clear(&mut block.links, (start, end));
+    inline::put(&mut block.stamps, Stamp { start, end, time });
+    Some(Caret {
+        block: block.id,
+        at: end,
+    })
+}
+
+/// Pose (ou retire, `None`) la date prévue ou l'échéance du titre
+/// `heading`. Faux si ce n'est pas un titre ou si rien ne change.
+pub fn set_plan(doc: &mut Document, heading: usize, plan: Plan, time: Option<Timestamp>) -> bool {
+    let Some(block) = doc
+        .blocks
+        .get_mut(heading)
+        .filter(|b| matches!(b.kind, Kind::Heading(_)))
+    else {
+        return false;
+    };
+    // Prévu et échéance sont des dates actives.
+    let time = time.map(|t| Timestamp { active: true, ..t });
+    let slot = plan.slot(&mut block.planning);
+    let changed = *slot != time;
+    *slot = time;
+    changed
+}
+
+/// Ctrl+J → / ← : la date sous le curseur, sinon la date prévue, sinon
+/// l'échéance de l'entrée, d'un jour. Renvoie où placer le curseur.
+fn shift_date(doc: &mut Document, index: usize, at: usize, delta: i32) -> Option<usize> {
+    let block = &mut doc.blocks[index];
+    if let Some(stamp) = block.stamp_at(at) {
+        let mut time = block.stamps[stamp].time;
+        time.shift(i64::from(delta), Unit::Day);
+        let range = (block.stamps[stamp].start, block.stamps[stamp].end);
+        // Le curseur reste au même endroit de la date (dans sa nouvelle
+        // longueur).
+        let offset = at - range.0;
+        let caret = set_stamp(doc, index, range, time)?;
+        return Some((range.0 + offset).min(caret.at));
+    }
+    let heading = doc.entry_heading(index)?;
+    let planning = &mut doc.blocks[heading].planning;
+    let time = [&mut planning.scheduled, &mut planning.deadline]
+        .into_iter()
+        .find_map(Option::as_mut)?;
+    time.shift(i64::from(delta), Unit::Day);
+    Some(at)
+}
+
+/// Titre `index` passé à FAIT avec une date répétée (prévue ou échéance,
+/// `+1w`…) : comme dans Org, les dates passent à la suivante et la tâche
+/// redevient À FAIRE. Vrai si c'est arrivé.
+pub fn repeat_if_done(doc: &mut Document, index: usize, today: Date) -> bool {
+    let block = &mut doc.blocks[index];
+    if block.task.state != Some(TodoState::Done) {
+        // Une tâche rouverte n'a plus de date de fin.
+        block.planning.closed = None;
+        return false;
+    }
+    let planning = &mut block.planning;
+    let mut repeated = false;
+    for time in [&mut planning.scheduled, &mut planning.deadline]
+        .into_iter()
+        .flatten()
+    {
+        repeated |= time.repeat(today);
+    }
+    if repeated {
+        block.task.state = Some(TodoState::Todo);
+        block.planning.closed = None;
+    }
+    repeated
+}
+
 /// Titres et cases tiennent sur une ligne.
 fn joinable(kind: Kind, text: &str) -> String {
     if kind == Kind::Paragraph {
@@ -479,7 +610,8 @@ fn joinable(kind: Kind, text: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::parse;
+    use crate::document::Task;
+    use crate::{parse, serialize};
 
     fn texts(doc: &Document) -> Vec<(Kind, &str)> {
         doc.blocks
@@ -613,6 +745,76 @@ mod tests {
         let mut doc = parse("* A :a:\n");
         join_previous(&mut doc, 0);
         assert!(doc.blocks[0].tags.is_empty());
+    }
+
+    #[test]
+    fn dates_are_inserted_shifted_and_toggled() {
+        let mut doc = parse("Voir \n");
+        let time = crate::date::read_input("8/12 10h", Date::new(2026, 12, 7).unwrap()).unwrap();
+        let caret = set_stamp(&mut doc, 0, (5, 5), time).unwrap();
+        assert_eq!(doc.blocks[0].text, "Voir mar. 8 déc. 2026 10:00");
+        assert_eq!(caret.at, 27);
+        assert_eq!(serialize(&doc), "Voir <2026-12-08 Tue 10:00>\n");
+        // Un jour plus tard, curseur dans la date.
+        apply(&mut doc, 0, 10, Op::ShiftDate(1)).unwrap();
+        assert_eq!(serialize(&doc), "Voir <2026-12-09 Wed 10:00>\n");
+        apply(&mut doc, 0, 27, Op::ToggleStampActive).unwrap();
+        assert_eq!(serialize(&doc), "Voir [2026-12-09 Wed 10:00]\n");
+        // Hors d'une date, sans titre : rien.
+        assert!(apply(&mut doc, 0, 2, Op::ShiftDate(1)).is_none());
+        assert!(apply(&mut doc, 0, 2, Op::ToggleStampActive).is_none());
+        // Modifier la date la remplace.
+        let len = doc.blocks[0].text.chars().count();
+        set_stamp(
+            &mut doc,
+            0,
+            (5, len),
+            Timestamp::on(Date::new(2027, 1, 1).unwrap()),
+        );
+        assert_eq!(serialize(&doc), "Voir <2027-01-01 Fri>\n");
+        // Couper au milieu d'une date la défait ; à côté, elle suit.
+        split(&mut doc, 0, 4);
+        assert_eq!(doc.blocks[1].stamps[0].start, 1);
+        join_previous(&mut doc, 1);
+        assert_eq!(serialize(&doc), "Voir <2027-01-01 Fri>\n");
+        split(&mut doc, 0, 10);
+        assert!(doc.blocks[0].stamps.is_empty() && doc.blocks[1].stamps.is_empty());
+    }
+
+    #[test]
+    fn planning_dates_are_set_shifted_and_repeated() {
+        let today = Date::new(2026, 12, 7).unwrap();
+        let mut doc = parse("* TODO Rapport\ntexte\n");
+        let time = crate::date::read_input("ven +1s", today).unwrap();
+        assert!(set_plan(&mut doc, 0, Plan::Scheduled, Some(time)));
+        assert!(!set_plan(&mut doc, 0, Plan::Scheduled, Some(time)));
+        // Pas sur un texte.
+        assert!(!set_plan(&mut doc, 1, Plan::Deadline, Some(time)));
+        let inactive = Timestamp {
+            active: false,
+            ..crate::date::read_input("15", today).unwrap()
+        };
+        assert!(set_plan(&mut doc, 0, Plan::Deadline, Some(inactive)));
+        assert_eq!(
+            serialize(&doc),
+            "* TODO Rapport\nDEADLINE: <2026-12-15 Tue> SCHEDULED: <2026-12-11 Fri +1w>\ntexte\n"
+        );
+        // Depuis le texte de l'entrée : la date prévue bouge.
+        apply(&mut doc, 1, 0, Op::ShiftDate(-1)).unwrap();
+        assert_eq!(doc.blocks[0].planning.scheduled.unwrap().date.day, 10);
+        // Faite : répétée, elle redevient à faire une semaine plus tard.
+        doc.blocks[0].task.state = Some(TodoState::Done);
+        assert!(repeat_if_done(&mut doc, 0, today));
+        assert_eq!(doc.blocks[0].task.state, Some(TodoState::Todo));
+        assert_eq!(doc.blocks[0].planning.scheduled.unwrap().date.day, 17);
+        // L'échéance, sans répétition, ne bouge pas.
+        assert_eq!(doc.blocks[0].planning.deadline.unwrap().date.day, 15);
+        assert!(set_plan(&mut doc, 0, Plan::Scheduled, None));
+        doc.blocks[0].task.state = Some(TodoState::Done);
+        assert!(!repeat_if_done(&mut doc, 0, today));
+        // Un titre redevenu texte perd ses dates.
+        apply(&mut doc, 0, 0, Op::SetKind(Kind::Paragraph));
+        assert!(doc.blocks[0].planning.is_empty());
     }
 
     #[test]

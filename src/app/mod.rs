@@ -36,7 +36,9 @@ use eframe::egui::{self, CentralPanel, Frame, Panel, ScrollArea, ViewportCommand
 use buffers::{Buffer, BufferId};
 use file_browser::{Choice, FileBrowser, Purpose};
 use help::HelpPane;
-use prompt::{Answer, FileNamePrompt, LinkPrompt, Prompt, Question, TagPrompt};
+use prompt::{
+    Answer, DatePrompt, DateTarget, FileNamePrompt, LinkPrompt, Prompt, Question, TagPrompt,
+};
 
 /// Ce que l'utilisateur demande ; exécuté par `CracotteApp::run`.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -97,6 +99,16 @@ pub enum Command {
     TagAdd,
     /// Retirer une étiquette de ce titre (question à une lettre).
     TagRemove,
+    /// Poser une date au curseur, ou modifier celle qui s'y trouve ; vrai :
+    /// active (saisie dans la barre d'état).
+    DateStamp(bool),
+    /// Date prévue ou échéance du titre de l'entrée (saisie dans la barre
+    /// d'état).
+    DatePlan(cracotte::document::Plan),
+    /// Retirer la date prévue ou l'échéance (question à une lettre).
+    DateUnplan,
+    /// Replier tout ce qui ne mène pas à une échéance proche ou dépassée.
+    ShowDeadlines,
     /// Ouvrir la cible d'un lien ; `from_pane` : lien du buffer du bas (les
     /// chemins relatifs ne partent alors pas du dossier du document).
     FollowLink {
@@ -285,6 +297,16 @@ impl CracotteApp {
                 let buffer = self.buffer_mut();
                 if editor::apply(&mut buffer.doc, &mut buffer.editor, op) {
                     buffer.refresh_dirty();
+                } else {
+                    match op {
+                        Op::ShiftDate(_) => {
+                            self.message = "Pas de date sous le curseur, ni de date prévue ou d'échéance au titre de l'entrée.".to_owned();
+                        }
+                        Op::ToggleStampActive => {
+                            self.message = "Pas de date sous le curseur.".to_owned();
+                        }
+                        _ => {}
+                    }
                 }
             }
             Command::DocumentTitle => self.buffer_mut().editor.focus_title(),
@@ -311,6 +333,18 @@ impl CracotteApp {
                 let buffer = self.buffer_mut();
                 let folds = Folds::only(buffer.doc.folds_for_open_tasks());
                 editor::set_folds(&buffer.doc, &mut buffer.editor, folds);
+            }
+            Command::ShowDeadlines => {
+                let today = cracotte::date::Date::today();
+                let buffer = self.buffer_mut();
+                let due = buffer.doc.due_count(today);
+                let folds = Folds::only(buffer.doc.folds_for_deadlines(today));
+                editor::set_folds(&buffer.doc, &mut buffer.editor, folds);
+                self.message = match due {
+                    0 => "Aucune échéance proche.".to_owned(),
+                    1 => "Une échéance proche ou dépassée.".to_owned(),
+                    n => format!("{n} échéances proches ou dépassées."),
+                };
             }
             Command::SetTheme(id) => self.set_theme(id),
             Command::CycleTheme => {
@@ -407,6 +441,9 @@ impl CracotteApp {
             }
             Command::TagAdd => self.start_tag_prompt(),
             Command::TagRemove => self.ask_untag(),
+            Command::DateStamp(active) => self.start_stamp_prompt(active),
+            Command::DatePlan(plan) => self.start_plan_prompt(plan),
+            Command::DateUnplan => self.ask_unplan(),
             Command::FollowLink { target, from_pane } => self.follow(&target, from_pane),
             Command::PromptSubmit => self.submit_prompt(),
             Command::PromptCancel => {
@@ -654,6 +691,138 @@ impl CracotteApp {
         self.message.clear();
     }
 
+    /// Ctrl+J . ou Ctrl+J ! : date à poser au curseur, ou à mettre à la
+    /// place de celle qui s'y trouve (gardant alors son activité).
+    fn start_stamp_prompt(&mut self, active: bool) {
+        let Some((index, at)) = self.caret_block() else {
+            return;
+        };
+        let buffer = self.buffer();
+        let block = &buffer.doc.blocks[index];
+        let (range, current) = match block.stamp_at(at).map(|i| &block.stamps[i]) {
+            Some(stamp) => ((stamp.start, stamp.end), Some(stamp.time)),
+            None => ((at, at), None),
+        };
+        let active = current.map_or(active, |t| t.active);
+        let key = if active { '.' } else { '!' };
+        let chord = format!("{} {key}", keymap::prefix_text('j'));
+        let prompt = DatePrompt::new(
+            (buffer.id, block.id),
+            DateTarget::Stamp { range, active },
+            current,
+            chord,
+            cracotte::date::Date::today(),
+        );
+        self.prompt = Some(Prompt::Date(prompt));
+        self.pane_focus = false;
+        self.message.clear();
+    }
+
+    /// Ctrl+J p ou Ctrl+J e : date prévue ou échéance du titre de l'entrée.
+    fn start_plan_prompt(&mut self, plan: cracotte::document::Plan) {
+        let Some((index, _)) = self.caret_block() else {
+            return;
+        };
+        let Some(heading) = self.buffer().doc.entry_heading(index) else {
+            self.message =
+                "Aucun titre au-dessus du curseur : une date prévue ou une échéance se pose sur un titre."
+                    .to_owned();
+            return;
+        };
+        let buffer = self.buffer();
+        let block = &buffer.doc.blocks[heading];
+        let key = match plan {
+            cracotte::document::Plan::Scheduled => 'p',
+            cracotte::document::Plan::Deadline => 'e',
+        };
+        let chord = format!("{} {key}", keymap::prefix_text('j'));
+        let prompt = DatePrompt::new(
+            (buffer.id, block.id),
+            DateTarget::Plan(plan),
+            plan.get(&block.planning),
+            chord,
+            cracotte::date::Date::today(),
+        );
+        self.prompt = Some(Prompt::Date(prompt));
+        self.pane_focus = false;
+        self.message.clear();
+    }
+
+    /// Ctrl+J r : quelle date du titre retirer, d'une lettre.
+    fn ask_unplan(&mut self) {
+        let Some(index) = self.caret_heading() else {
+            return;
+        };
+        let buffer = self.buffer();
+        let block = &buffer.doc.blocks[index];
+        let plans: Vec<_> = [
+            cracotte::document::Plan::Scheduled,
+            cracotte::document::Plan::Deadline,
+        ]
+        .into_iter()
+        .filter(|plan| plan.get(&block.planning).is_some())
+        .collect();
+        if plans.is_empty() {
+            self.message = "Ce titre n'a ni date prévue ni échéance.".to_owned();
+            return;
+        }
+        self.prompt = Some(Prompt::Ask(Question::Unplan {
+            buffer: buffer.id,
+            block: block.id,
+            plans,
+        }));
+        self.pane_focus = false;
+        self.message.clear();
+    }
+
+    /// Entrée sur la date saisie : posée, si elle est comprise (sinon la
+    /// saisie reste ouverte, l'aperçu dit ce qui ne va pas).
+    fn submit_date(&mut self) {
+        let Some(Prompt::Date(prompt)) = &self.prompt else {
+            return;
+        };
+        let Ok(time) = prompt.read() else {
+            return;
+        };
+        let Some(Prompt::Date(prompt)) = self.prompt.take() else {
+            return;
+        };
+        self.focus_document();
+        let Some(buffer) = self.buffers.iter_mut().find(|b| b.id == prompt.buffer) else {
+            return;
+        };
+        let Some(index) = buffer.doc.index_of(prompt.block) else {
+            return;
+        };
+        match prompt.target {
+            DateTarget::Stamp { range, .. } => {
+                if let Some(caret) = cracotte::ops::set_stamp(&mut buffer.doc, index, range, time) {
+                    buffer.editor.focus(caret);
+                    buffer.refresh_dirty();
+                    self.message = format!("Date : {}", time.display());
+                }
+            }
+            DateTarget::Plan(plan) => {
+                cracotte::ops::set_plan(&mut buffer.doc, index, plan, Some(time));
+                buffer.refresh_dirty();
+                self.message = format!("{} : {}", plan.label(), time.display());
+            }
+        }
+    }
+
+    /// Réponse à « Retirer quelle date ? ».
+    fn unplan(&mut self, buffer: BufferId, block: BlockId, plan: cracotte::document::Plan) {
+        let Some(buffer) = self.buffers.iter_mut().find(|b| b.id == buffer) else {
+            return;
+        };
+        if let Some(index) = buffer.doc.index_of(block)
+            && cracotte::ops::set_plan(&mut buffer.doc, index, plan, None)
+        {
+            buffer.refresh_dirty();
+            self.message = format!("{} retirée.", plan.label());
+        }
+    }
+
     /// Entrée sur les étiquettes saisies : ajoutées au titre.
     fn submit_tags(&mut self) {
         let Some(Prompt::Tag(prompt)) = self.prompt.take() else {
@@ -754,6 +923,7 @@ impl CracotteApp {
             Some(Prompt::Link(prompt)) => prompt,
             Some(Prompt::FileName(_)) => return self.submit_file_name(),
             Some(Prompt::Tag(_)) => return self.submit_tags(),
+            Some(Prompt::Date(_)) => return self.submit_date(),
             Some(Prompt::Ask(_)) | None => return,
         };
         if !prompt.submit() {
@@ -969,6 +1139,7 @@ impl CracotteApp {
                 Question::Close { .. } => "Fermeture annulée.",
                 Question::Overwrite { .. } => "Rien n'a été enregistré.",
                 Question::Untag { .. } => "Aucune étiquette retirée.",
+                Question::Unplan { .. } => "Aucune date retirée.",
             }
             .to_owned();
             return self.give_up();
@@ -986,10 +1157,17 @@ impl CracotteApp {
             }
             return;
         }
+        if let Question::Unplan { buffer, block, .. } = &question {
+            if let Answer::Unplan(plan) = answer {
+                self.unplan(*buffer, *block, plan);
+            }
+            return;
+        }
         let (Question::Quit { buffer, .. }
         | Question::Close { buffer, .. }
         | Question::Overwrite { buffer, .. }
-        | Question::Untag { buffer, .. }) = question;
+        | Question::Untag { buffer, .. }
+        | Question::Unplan { buffer, .. }) = question;
         let Some(index) = self.buffers.iter().position(|b| b.id == buffer) else {
             return self.continue_quit();
         };

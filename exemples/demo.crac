@@ -30,6 +30,12 @@ Les étiquettes (Ctrl+G n, Ctrl+G d) se posent sur un titre ; ses sous-titres en
 - [ ] Rendu intégré à Wasabi
   - [x] Le rendu en lecture seule
   - [ ] L'aperçu des .crac
+** TODO [#A] Dates à la manière d'Org :org:
+DEADLINE: <2026-12-18 Fri -1w> SCHEDULED: <2026-12-08 Tue>
+Une date se pose dans le texte par Ctrl+J . : rendez-vous <2026-12-10 Thu 14:00-15:30>, notes prises le [2026-12-07 Mon]. Ctrl+J p et Ctrl+J e donnent à un titre sa date prévue et son échéance, affichées sous lui ; Ctrl+J m ne montre que les échéances proches.
+** TODO Relire les notes de la semaine
+SCHEDULED: <2026-12-11 Fri 09:00 +1w>
+Passée à FAIT, cette tâche répétée revient À FAIRE le vendredi suivant.
 ** Plus tard
 - [ ] Données lues par une API
 - [ ] Mise en forme dans le texte

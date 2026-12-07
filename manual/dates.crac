@@ -1,0 +1,68 @@
+@title Ctrl+J — Date
+
+[← Sommaire de l'aide](doc://index)
+
+Tapez Ctrl+J (« jour ») puis l'une de ces touches. Échap annule.
+
+Une date se pose dans le texte, comme un rendez-vous : <2026-12-08 Tue 10:00>. Un titre peut aussi avoir une date prévue (le jour où l'on compte s'y mettre) et une échéance (la date limite) : elles s'affichent sur la ligne sous lui, après PRÉVU et ÉCHÉANCE, avec le temps qui reste. Ce sont les dates d'Org (timestamps, SCHEDULED et DEADLINE).
+
+* Dates actives et inactives
+Une date active marque un rendez-vous ou une date qui compte ; elle s'affiche en couleur. Une date inactive est une simple mention (le jour où une note a été prise, par exemple : [2026-12-07 Mon]) ; elle s'affiche éteinte. Ctrl+J a passe de l'une à l'autre.
+
+Une date dans le texte ne se modifie pas lettre à lettre : écrire dedans la défait, son texte reste. Pour la changer, placez le curseur dessus et tapez Ctrl+J . (ou Ctrl+J → et Ctrl+J ←).
+
+* Saisir une date
+Les commandes Ctrl+J ., Ctrl+J !, Ctrl+J p et Ctrl+J e demandent la date dans la barre d'état. Ce que vous tapez s'affiche aussitôt à côté, tel que Cracotte le comprend (→ mar. 8 déc. 2026) ; Entrée pose la date, Échap abandonne. Sur une date existante, elle est proposée telle quelle, à corriger.
+
+Les mots se séparent par des espaces, en minuscules ou majuscules, accents facultatifs.
+** Le jour
+• rien, aujourd'hui ou . : aujourd'hui ; demain, après-demain, hier
+• un jour de la semaine, en entier ou en abrégé : ven, vendredi (le prochain, aujourd'hui compris) ; en anglais aussi : fri
+• le jour du mois : 15 (le prochain 15)
+• 8/12 ou 8.12 (le prochain 8 décembre), 8/12/2026, 8/12/26
+• 8 déc, 8 décembre 2027 (mois en entier ou abrégé, en français ou en anglais)
+• 2026-12-08
+• un écart à partir d'aujourd'hui : +3 (jours), -1, +2s (semaines, ou w), +1m (mois), +1a (an, ou y)
+** L'heure
+10:00, 10h, 10h30 ; une plage horaire : 10:00-12:00. Les mots le, du et à sont permis : le 15 à 10h.
+** Une plage de jours
+8/12 au 10/12 (ou -- ou →) : du 8 au 10 décembre. Après au, un écart part du premier jour : du 8/12 au +2.
+** Répétition et alerte
+Après le jour, une répétition :
+• +1s : toutes les semaines (j jours, s semaines, m mois, a ans, h heures ; ou d, w, y en anglais)
+• ++1s : toutes les semaines, en sautant celles déjà passées
+• .+1s : une semaine après le jour où la tâche est faite
+Puis une alerte avant une échéance : -3j (prévenir 3 jours avant), --3j (seulement la première fois). Sans alerte, une échéance s'annonce 14 jours avant.
+
+Exemple : ven 9h +1s, chaque vendredi à 9 h.
+
+* Les raccourcis
+Ctrl+J . et Ctrl+J ! portent sur le curseur ; les autres sur la date sous le curseur ou sur le titre de l'entrée (le titre où se trouve le curseur, ou celui de sa section, juste au-dessus).
+** Ctrl+J . — Date…
+Pose une date active au curseur, saisie dans la barre d'état. Le curseur sur une date : la modifie.
+** Ctrl+J ! — Date inactive…
+Pareil, pour une date inactive.
+** Ctrl+J p — Prévoir…
+Date prévue du titre de l'entrée : le jour où l'on compte s'y mettre. Elle s'affiche sous le titre, après PRÉVU, avec le temps qui reste (dans 3 j) ou qui a passé (depuis 2 j).
+** Ctrl+J e — Échéance…
+Date limite du titre de l'entrée, affichée sous lui après ÉCHÉANCE. Quand elle approche (14 jours avant, ou selon son alerte), le temps qui reste s'affiche ; une échéance dépassée s'affiche en retard, en couleur d'alerte. Une tâche FAITE éteint ses dates.
+** Ctrl+J r — Retirer la date prévue ou l'échéance…
+La barre d'état demande laquelle retirer, d'une lettre : ([p]révue, [é]chéance, [o]ups) ; e vaut é. Échap ou o y renonce.
+** Ctrl+J → — Jour suivant
+Avance d'un jour la date sous le curseur ; hors d'une date, la date prévue du titre de l'entrée, ou à défaut son échéance.
+** Ctrl+J ← — Jour précédent
+Recule d'un jour, de la même façon.
+** Ctrl+J a — Date active / inactive
+La date sous le curseur devient inactive, ou active.
+** Ctrl+J m — Montrer les échéances proches
+Replie tout ce qui ne mène pas à une échéance proche ou dépassée d'une tâche qui n'est pas faite ; la barre d'état dit combien il y en a. Ctrl+D d déplie tout de nouveau.
+** Ctrl+J h — Aide
+Affiche cette page.
+
+* Tâches répétées
+Une tâche dont la date prévue ou l'échéance se répète (+1s…) ne reste pas FAITE : quand vous la passez à FAIT (Ctrl+E e, Ctrl+E f ou un clic), ses dates passent à l'occurrence suivante et elle redevient À FAIRE, comme dans Org.
+
+* Dans le fichier
+Une date s'écrit comme dans Org : \<2026-12-08 Tue 10:00-12:00 +1w -3d> (active), \[2026-12-08 Tue] (inactive), \<2026-12-08 Tue>--\<2026-12-10 Thu> (plage). Les dates d'un titre occupent la ligne juste sous lui : DEADLINE: suivi de l'échéance, SCHEDULED: de la date prévue, CLOSED: de la date de fin (lue et gardée). Le jour de la semaine est recalculé, en anglais.
+
+[← Sommaire de l'aide](doc://index)

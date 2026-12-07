@@ -1,6 +1,7 @@
 //! Raccourcis composés, à la manière d'Emacs : Ctrl+<préfixe> puis une
 //! touche. Le préfixe est mnémonique (f : fichier, t : titre, k : case,
-//! « checK », e : état d'une tâche, g : étiquette, « taG », h : aide…). Ctrl+C, Ctrl+V, Ctrl+X restent copier, coller,
+//! « checK », e : état d'une tâche, g : étiquette, « taG », j : date,
+//! « Jour », h : aide…). Ctrl+C, Ctrl+V, Ctrl+X restent copier, coller,
 //! couper. Échap annule un préfixe en attente ; `h` après n'importe quel
 //! préfixe ouvre sa page du manuel (`manual/*.crac`) dans le buffer du bas.
 //!
@@ -13,7 +14,7 @@
 //! jamais le texte (et Ctrl+K, Ctrl+H, qui effacent du texte dans egui, ne
 //! lui parviennent pas).
 
-use cracotte::document::{Kind, Priority, TodoState};
+use cracotte::document::{Kind, Plan, Priority, TodoState};
 use cracotte::ops::{NewBlock, Op};
 use eframe::egui::{Event, Key, Modifiers};
 
@@ -31,13 +32,14 @@ pub enum Menu {
     Block,
     Link,
     Tag,
+    Date,
     View,
     Help,
 }
 
 /// Préfixes : lettre après Ctrl, domaine, et page du manuel qui le décrit
 /// (`manual/<page>.crac`).
-pub const PREFIXES: [(char, &str, &str); 10] = [
+pub const PREFIXES: [(char, &str, &str); 11] = [
     ('f', "Fichier", "fichier"),
     ('t', "Titre", "titre"),
     ('k', "Case à cocher", "case"),
@@ -46,6 +48,7 @@ pub const PREFIXES: [(char, &str, &str); 10] = [
     ('b', "Bloc", "bloc"),
     ('n', "Lien", "liens"),
     ('g', "Étiquette", "etiquettes"),
+    ('j', "Date", "dates"),
     ('d', "Document", "document"),
     ('h', "Aide", "aide"),
 ];
@@ -319,6 +322,51 @@ pub const BINDINGS: &[Binding] = &[
         "Supprimer une étiquette…",
         Menu::Tag,
         Command::TagRemove,
+    ),
+    // Dates (« Jour »)
+    bind(('j', '.'), "Date…", Menu::Insert, Command::DateStamp(true)),
+    bind(
+        ('j', '!'),
+        "Date inactive…",
+        Menu::Insert,
+        Command::DateStamp(false),
+    ),
+    bind(
+        ('j', 'p'),
+        "Prévoir…",
+        Menu::Date,
+        Command::DatePlan(Plan::Scheduled),
+    ),
+    bind(
+        ('j', 'e'),
+        "Échéance…",
+        Menu::Date,
+        Command::DatePlan(Plan::Deadline),
+    ),
+    bind(
+        ('j', 'r'),
+        "Retirer la date prévue ou l'échéance…",
+        Menu::Date,
+        Command::DateUnplan,
+    ),
+    bind(('j', '→'), "Jour suivant", Menu::Date, op(Op::ShiftDate(1))),
+    bind(
+        ('j', '←'),
+        "Jour précédent",
+        Menu::Date,
+        op(Op::ShiftDate(-1)),
+    ),
+    bind(
+        ('j', 'a'),
+        "Date active / inactive",
+        Menu::Date,
+        op(Op::ToggleStampActive),
+    ),
+    bind(
+        ('j', 'm'),
+        "Montrer les échéances proches",
+        Menu::Date,
+        Command::ShowDeadlines,
     ),
     // Aide
     bind(

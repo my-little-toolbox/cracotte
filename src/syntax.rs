@@ -2,7 +2,8 @@
 //! `docs/format.md`). `serialize` échappe toute ligne de texte que ceci
 //! prendrait pour autre chose.
 
-use crate::document::{Priority, Task, TodoState};
+use crate::date::Timestamp;
+use crate::document::{Planning, Priority, Task, TodoState};
 
 /// Nature d'une ligne. Les positions sont des indices d'octets dans la ligne.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -25,6 +26,9 @@ pub enum Line<'a> {
         marker: usize,
         text: &'a str,
     },
+    /// `SCHEDULED: <…> DEADLINE: <…> CLOSED: […]`, dans n'importe quel
+    /// ordre : les dates du titre juste au-dessus (sinon, du texte).
+    Planning(Planning),
     /// `@nom valeur`.
     Directive {
         name: &'a str,
@@ -51,6 +55,9 @@ pub fn classify(line: &str) -> Line<'_> {
     }
     if let Some(item) = item(line) {
         return item;
+    }
+    if let Some(planning) = planning(line) {
+        return Line::Planning(planning);
     }
     if let Some(rest) = line.strip_prefix('@') {
         let (name, value) = rest.split_once(char::is_whitespace).unwrap_or((rest, ""));
@@ -85,6 +92,37 @@ fn heading(line: &str) -> Option<Line<'_>> {
         tags,
         text,
     })
+}
+
+/// Mots-clés d'une ligne de dates, dans l'ordre où ils s'écrivent.
+pub const CLOSED: &str = "CLOSED:";
+pub const DEADLINE: &str = "DEADLINE:";
+pub const SCHEDULED: &str = "SCHEDULED:";
+
+/// `SCHEDULED: <2026-12-08 Tue> DEADLINE: <…>` : chaque mot-clé au plus
+/// une fois, suivi d'une date, et rien d'autre.
+fn planning(line: &str) -> Option<Planning> {
+    let mut planning = Planning::default();
+    let mut rest = line.trim();
+    while !rest.is_empty() {
+        let (slot, after) = [
+            (SCHEDULED, &mut planning.scheduled),
+            (DEADLINE, &mut planning.deadline),
+            (CLOSED, &mut planning.closed),
+        ]
+        .into_iter()
+        .find_map(|(keyword, slot)| Some((slot, rest.strip_prefix(keyword)?)))?;
+        let after = after.trim_start();
+        let (stamp, len) = Timestamp::parse(after)?;
+        if slot.replace(stamp).is_some() {
+            return None;
+        }
+        rest = after[len..].trim_start();
+        if !(rest.is_empty() || after[len..].starts_with(' ')) {
+            return None;
+        }
+    }
+    (!planning.is_empty()).then_some(planning)
 }
 
 /// Caractère permis dans une étiquette (comme dans Org : lettres, chiffres,
@@ -320,6 +358,31 @@ mod tests {
             split_tags("Note : point :important:"),
             ("important", "Note : point")
         );
+    }
+
+    #[test]
+    fn a_planning_line_holds_the_dates_of_a_heading() {
+        let Line::Planning(p) =
+            classify("  DEADLINE: <2026-12-11 Fri -3d> SCHEDULED: <2026-12-08 Tue>")
+        else {
+            panic!()
+        };
+        assert_eq!(p.scheduled.unwrap().date.day, 8);
+        assert_eq!(p.deadline.unwrap().warning.unwrap().value, 3);
+        assert!(p.closed.is_none());
+        assert!(matches!(
+            classify("CLOSED: [2026-12-07 Mon 18:00]"),
+            Line::Planning(_)
+        ));
+        for text in [
+            "SCHEDULED: <2026-12-08 Tue> et puis",
+            "SCHEDULED: <2026-12-08 Tue> SCHEDULED: <2026-12-09 Wed>",
+            "SCHEDULED:",
+            "SCHEDULED: demain",
+            "SCHEDULED:<2026-12-08 Tue>DEADLINE: <2026-12-09 Wed>",
+        ] {
+            assert!(matches!(classify(text), Line::Text(_)), "{text}");
+        }
     }
 
     #[test]

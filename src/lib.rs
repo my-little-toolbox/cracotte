@@ -16,6 +16,7 @@
 //! });
 //! ```
 
+pub mod date;
 pub mod document;
 pub mod editor;
 pub mod fold;

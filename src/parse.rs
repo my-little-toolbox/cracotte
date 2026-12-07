@@ -11,10 +11,22 @@ pub fn parse(source: &str) -> Document {
     // Faux après une ligne vide ou un autre bloc : la ligne de texte suivante
     // ouvre alors un nouveau paragraphe au lieu de prolonger le dernier.
     let mut open = false;
+    // La ligne précédente était un titre : une ligne de dates s'y rattache.
+    let mut after_heading = false;
     for line in source.lines() {
         let mut continues = false;
-        match syntax::classify(line) {
+        let mut heading = false;
+        let mut class = syntax::classify(line);
+        if matches!(class, Line::Planning(_)) && !after_heading {
+            class = Line::Text(line);
+        }
+        match class {
             Line::Blank => {}
+            Line::Planning(planning) => {
+                if let Some(last) = doc.blocks.last_mut() {
+                    last.planning = planning;
+                }
+            }
             Line::Heading {
                 level,
                 task,
@@ -26,6 +38,7 @@ pub fn parse(source: &str) -> Document {
                     text.to_owned(),
                 );
                 block.task = task;
+                heading = true;
                 for tag in syntax::tag_names(tags) {
                     if !block.tags.iter().any(|t| t == tag) {
                         block.tags.push(tag.to_owned());
@@ -69,10 +82,11 @@ pub fn parse(source: &str) -> Document {
             }
         }
         open = continues;
+        after_heading = heading;
     }
-    // Les liens `[texte](cible)` se lisent une fois les lignes réunies.
+    // Liens `[texte](cible)` et dates `<…>` : lus une fois les lignes réunies.
     for block in doc.blocks.iter_mut().filter(|b| b.kind.is_text()) {
-        (block.text, block.links) = inline::parse(&block.text);
+        (block.text, block.links, block.stamps) = inline::parse(&block.text);
     }
     doc.ensure_editable();
     doc
@@ -102,7 +116,7 @@ pub fn serialize(doc: &Document) -> String {
         }
         match block.kind {
             Kind::Paragraph => {
-                for line in inline::write(&block.text, &block.links).split('\n') {
+                for line in inline::write(&block.text, &block.links, &block.stamps).split('\n') {
                     out.push_str(&escape(line));
                     out.push('\n');
                 }
@@ -110,6 +124,10 @@ pub fn serialize(doc: &Document) -> String {
             Kind::Heading(level) => {
                 out.push_str(&heading(level, block));
                 out.push('\n');
+                if let Some(line) = planning(&block.planning) {
+                    out.push_str(&line);
+                    out.push('\n');
+                }
             }
             Kind::Item { checked, depth } => {
                 out.push_str(&" ".repeat(depth * syntax::INDENT));
@@ -160,9 +178,22 @@ fn heading(level: usize, block: &Block) -> String {
     parts.join(" ")
 }
 
-/// Texte d'un titre ou d'une case, liens compris, sur une ligne.
+/// `DEADLINE: <…> SCHEDULED: <…>`, ou rien sans date.
+fn planning(planning: &crate::document::Planning) -> Option<String> {
+    let parts: Vec<String> = [
+        (syntax::CLOSED, planning.closed),
+        (syntax::DEADLINE, planning.deadline),
+        (syntax::SCHEDULED, planning.scheduled),
+    ]
+    .into_iter()
+    .filter_map(|(keyword, stamp)| Some(format!("{keyword} {}", stamp?.write())))
+    .collect();
+    (!parts.is_empty()).then(|| parts.join(" "))
+}
+
+/// Texte d'un titre ou d'une case, liens et dates compris, sur une ligne.
 fn single_line(block: &Block) -> String {
-    inline::write(&block.text.replace('\n', " "), &block.links)
+    inline::write(&block.text.replace('\n', " "), &block.links, &block.stamps)
         .trim()
         .to_owned()
 }
@@ -294,7 +325,42 @@ mod tests {
             priority: None,
             percent: true,
         };
+        // Dates : d'un titre (ligne sous lui) et dans le texte ; un texte qui
+        // ressemble à une ligne de dates ou à une date reste du texte.
+        let stamp = |t: &str| crate::date::Timestamp::parse(t).unwrap().0;
+        let mut dated = doc.new_block(Kind::Heading(2), "Daté".to_owned());
+        dated.planning = crate::document::Planning {
+            scheduled: Some(stamp("<2026-12-08 Tue 10:00 +1w>")),
+            deadline: Some(stamp("<2026-12-11 Fri -3d>")),
+            closed: Some(stamp("[2026-12-07 Mon 18:00]")),
+        };
+        doc.blocks.push(dated);
+        doc.push(
+            Kind::Paragraph,
+            "SCHEDULED: <2026-12-08 Tue>\n<2026-12-08 Tue> n'est pas une date".to_owned(),
+        );
+        doc.push(Kind::Heading(2), "Sans date".to_owned());
+        doc.push(Kind::Paragraph, "DEADLINE: <2026-12-08 Tue>".to_owned());
+        let mut with_stamp = doc.new_block(Kind::Paragraph, "le mar. 8 déc. 2026".to_owned());
+        with_stamp.stamps = vec![crate::document::Stamp {
+            start: 3,
+            end: 19,
+            time: stamp("<2026-12-08 Tue>"),
+        }];
+        doc.blocks.push(with_stamp);
         let text = serialize(&doc);
+        assert!(
+            text.contains(
+                "** Daté\nCLOSED: [2026-12-07 Mon 18:00] DEADLINE: <2026-12-11 Fri -3d> SCHEDULED: <2026-12-08 Tue 10:00 +1w>\n"
+            ),
+            "{text}"
+        );
+        assert!(
+            text.contains("SCHEDULED: \\<2026-12-08 Tue>\n\\\\<2026-12-08 Tue> n'est"),
+            "{text}"
+        );
+        assert!(text.contains("** Sans date\nDEADLINE: \\<"), "{text}");
+        assert!(text.contains("\nle <2026-12-08 Tue>\n"), "{text}");
         assert!(text.contains("* TODO [#A] Tâche [%]\n"), "{text}");
         assert!(text.contains("* [#B] DONE\n"), "{text}");
         assert!(text.contains("**** DONE [%]\n"), "{text}");
@@ -315,6 +381,13 @@ mod tests {
         assert_eq!(tasks(&back), tasks(&doc), "{text}");
         let tags = |d: &Document| d.blocks.iter().map(|b| b.tags.clone()).collect::<Vec<_>>();
         assert_eq!(tags(&back), tags(&doc), "{text}");
+        let dates = |d: &Document| {
+            d.blocks
+                .iter()
+                .map(|b| (b.planning, b.stamps.clone()))
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(dates(&back), dates(&doc), "{text}");
         assert_eq!(serialize(&back), text);
     }
 
@@ -362,6 +435,33 @@ mod tests {
                 "{text}"
             );
         }
+    }
+
+    /// La démonstration se relit telle quelle, dates comprises.
+    #[test]
+    fn the_demo_survives_writing_and_reading() {
+        let doc = parse(include_str!("../exemples/demo.crac"));
+        let dated = doc.blocks.iter().filter(|b| !b.planning.is_empty()).count();
+        let stamps: usize = doc.blocks.iter().map(|b| b.stamps.len()).sum();
+        assert_eq!((dated, stamps), (2, 2));
+        let back = parse(&serialize(&doc));
+        let view = |d: &Document| {
+            d.blocks
+                .iter()
+                .map(|b| {
+                    (
+                        b.kind,
+                        b.text.clone(),
+                        b.links.clone(),
+                        b.stamps.clone(),
+                        b.planning,
+                        b.task,
+                        b.tags.clone(),
+                    )
+                })
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(view(&back), view(&doc));
     }
 
     #[test]

@@ -2,6 +2,8 @@
 //! l'éditeur modifie directement (WYSIWYG). Le texte du fichier n'est qu'un
 //! format d'enregistrement (`parse`, `serialize`).
 
+use crate::date::Timestamp;
+
 /// Identifiant d'un bloc, stable tant que le document est ouvert (repli des
 /// titres, curseur, identifiants egui).
 pub type BlockId = u64;
@@ -35,6 +37,95 @@ pub struct Block {
     /// fichier), dans l'ordre, sans doublon ; vide pour les autres blocs.
     /// Les sous-titres en héritent (`Document::inherited_tags`).
     pub tags: Vec<String>,
+    /// Dates posées dans le texte, triées, sans chevauchement : leur texte
+    /// est `Timestamp::display` (`<2026-12-08 Tue>` dans le fichier).
+    pub stamps: Vec<Stamp>,
+    /// Date prévue, échéance et date de fin d'un titre (ligne
+    /// `SCHEDULED: … DEADLINE: …` sous lui dans le fichier) ; vide pour les
+    /// autres blocs.
+    pub planning: Planning,
+}
+
+/// Date posée sur les caractères `start..end` du texte d'un bloc, qui
+/// l'affichent (`Timestamp::display`). Une modification de ce texte la
+/// retire (le texte reste).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Stamp {
+    pub start: usize,
+    pub end: usize,
+    pub time: Timestamp,
+}
+
+/// Dates d'une entrée, comme les lignes de planification d'Org.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct Planning {
+    /// `SCHEDULED:` : jour où l'on prévoit de s'y mettre.
+    pub scheduled: Option<Timestamp>,
+    /// `DEADLINE:` : date limite.
+    pub deadline: Option<Timestamp>,
+    /// `CLOSED:` : moment où la tâche a été faite (gardé, affiché).
+    pub closed: Option<Timestamp>,
+}
+
+impl Planning {
+    pub fn is_empty(&self) -> bool {
+        self.scheduled.is_none() && self.deadline.is_none() && self.closed.is_none()
+    }
+}
+
+/// Date prévue ou échéance d'une entrée.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Plan {
+    Scheduled,
+    Deadline,
+}
+
+impl Plan {
+    pub fn get(self, planning: &Planning) -> Option<Timestamp> {
+        match self {
+            Plan::Scheduled => planning.scheduled,
+            Plan::Deadline => planning.deadline,
+        }
+    }
+
+    pub fn slot(self, planning: &mut Planning) -> &mut Option<Timestamp> {
+        match self {
+            Plan::Scheduled => &mut planning.scheduled,
+            Plan::Deadline => &mut planning.deadline,
+        }
+    }
+
+    /// `Prévu`, `Échéance`.
+    pub fn label(self) -> &'static str {
+        match self {
+            Plan::Scheduled => "Prévu",
+            Plan::Deadline => "Échéance",
+        }
+    }
+}
+
+/// Passage du texte d'un bloc (lien, date), en caractères.
+pub trait Span {
+    fn bounds(&self) -> (usize, usize);
+    fn set_bounds(&mut self, start: usize, end: usize);
+}
+
+impl Span for Link {
+    fn bounds(&self) -> (usize, usize) {
+        (self.start, self.end)
+    }
+    fn set_bounds(&mut self, start: usize, end: usize) {
+        (self.start, self.end) = (start, end);
+    }
+}
+
+impl Span for Stamp {
+    fn bounds(&self) -> (usize, usize) {
+        (self.start, self.end)
+    }
+    fn set_bounds(&mut self, start: usize, end: usize) {
+        (self.start, self.end) = (start, end);
+    }
 }
 
 /// État d'une tâche, posé sur un titre : `* TODO …`, `* DONE …` dans le
@@ -142,6 +233,43 @@ impl Block {
     pub fn link_under(&self, at: usize) -> Option<&Link> {
         self.links.iter().find(|l| l.start <= at && at < l.end)
     }
+
+    /// Date sous un curseur placé en `at`, extrémités comprises.
+    pub fn stamp_at(&self, at: usize) -> Option<usize> {
+        self.stamps
+            .iter()
+            .position(|s| s.start <= at && at <= s.end)
+    }
+
+    /// Le texte a changé (`old` → `text`) : liens et dates le suivent ; une
+    /// date dont le texte n'est plus le sien disparaît.
+    pub fn follow_text(&mut self, old: &str) {
+        crate::inline::adjust(old, &self.text, &mut self.links);
+        crate::inline::adjust(old, &self.text, &mut self.stamps);
+        crate::inline::keep_stamps(&self.text, &mut self.stamps);
+    }
+
+    /// Échéance d'un titre qui n'est pas FAIT, si elle est dépassée ou
+    /// proche (dans les jours de son alerte, `-3d`, ou 14 par défaut) :
+    /// jours qui restent, négatif si elle est passée.
+    pub fn deadline_due(&self, today: crate::date::Date) -> Option<i64> {
+        if !matches!(self.kind, Kind::Heading(_)) || self.task.state == Some(TodoState::Done) {
+            return None;
+        }
+        let deadline = self.planning.deadline?;
+        let days = deadline.days_from(today);
+        let warning = deadline
+            .warning
+            .map_or(crate::date::DEADLINE_WARNING_DAYS, |w| w.days());
+        (days <= warning).then_some(days)
+    }
+
+    /// Titre seulement : état, priorité, étiquettes et dates d'entrée.
+    pub fn clear_heading_data(&mut self) {
+        self.task = Task::default();
+        self.tags.clear();
+        self.planning = Planning::default();
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -239,6 +367,8 @@ impl Document {
             links: Vec::new(),
             task: Task::default(),
             tags: Vec::new(),
+            stamps: Vec::new(),
+            planning: Planning::default(),
         }
     }
 
@@ -356,6 +486,29 @@ impl Document {
                 (!open).then_some(self.blocks[index].id)
             })
             .collect()
+    }
+
+    /// Titres à replier pour ne montrer que les échéances proches ou
+    /// dépassées (comme `C-c / d` dans Org) : tous, sauf ceux dont la
+    /// section contient un sous-titre à échéance (`Block::deadline_due`).
+    pub fn folds_for_deadlines(&self, today: crate::date::Date) -> Vec<BlockId> {
+        (0..self.blocks.len())
+            .filter_map(|index| {
+                let section = self.section(index)?;
+                let due = self.blocks[index + 1..section.end]
+                    .iter()
+                    .any(|b| b.deadline_due(today).is_some());
+                (!due).then_some(self.blocks[index].id)
+            })
+            .collect()
+    }
+
+    /// Échéances proches ou dépassées.
+    pub fn due_count(&self, today: crate::date::Date) -> usize {
+        self.blocks
+            .iter()
+            .filter(|b| b.deadline_due(today).is_some())
+            .count()
     }
 
     /// Numéro de ligne (à partir de 1) du caractère `at` du bloc `block`,
@@ -508,6 +661,31 @@ mod tests {
                 .collect::<Vec<_>>()
         };
         assert_eq!(doc.folds_for_open_tasks(), ids(&[1, 3, 4, 5]));
+    }
+
+    #[test]
+    fn showing_deadlines_keeps_those_due_soon() {
+        let today = crate::date::Date::new(2026, 12, 7).unwrap();
+        let doc = parse(
+            "* A\n** B\nDEADLINE: <2026-12-10 Thu>\n** C\nDEADLINE: <2027-01-30 Sat>\n* D\n** DONE E\nDEADLINE: <2026-12-01 Tue>\n** F\nDEADLINE: <2026-12-20 Sun -1w>\n** G\nDEADLINE: <2026-11-20 Fri>\n",
+        );
+        assert_eq!(doc.blocks[1].deadline_due(today), Some(3));
+        assert_eq!(doc.blocks[2].deadline_due(today), None, "loin");
+        assert_eq!(doc.blocks[4].deadline_due(today), None, "faite");
+        assert_eq!(
+            doc.blocks[5].deadline_due(today),
+            None,
+            "alerte d'une semaine"
+        );
+        assert_eq!(doc.blocks[6].deadline_due(today), Some(-17), "dépassée");
+        assert_eq!(doc.due_count(today), 2);
+        let ids = |indices: &[usize]| {
+            indices
+                .iter()
+                .map(|&i| doc.blocks[i].id)
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(doc.folds_for_deadlines(today), ids(&[1, 2, 4, 5, 6]));
     }
 
     #[test]
