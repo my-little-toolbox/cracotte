@@ -66,16 +66,15 @@ impl Visible {
         Some(ui.ctx().fonts_mut(|f| f.layout_job(job)))
     }
 
-    /// État et priorité devant un titre, mis en page.
-    pub fn task_galley(
+    /// État et priorité (en pastille) devant un titre, mis en page.
+    pub fn task_label(
         &self,
         ui: &Ui,
         doc: &Document,
         theme: &DocTheme,
-    ) -> Option<std::sync::Arc<egui::Galley>> {
+    ) -> Option<style::TaskLabel> {
         let block = &doc.blocks[self.index];
-        let job = style::task_job(block.task, block.kind, theme)?;
-        Some(ui.ctx().fonts_mut(|f| f.layout_job(job)))
+        style::TaskLabel::new(ui, block.task, block.kind, theme)
     }
 }
 
@@ -184,8 +183,9 @@ pub fn show(
                 }
                 _ => {}
             }
-            if let Some(galley) = line.task_galley(ui, doc, theme) {
-                ui.add(Label::new(galley));
+            if let Some(label) = line.task_label(ui, doc, theme) {
+                let (rect, _) = ui.allocate_exact_size(label.size(), Sense::hover());
+                label.paint(ui.painter(), rect);
             }
             // Mise en page faite ici, à la largeur restante : dans une rangée
             // horizontale, un `Label` ne revient pas à la ligne de lui-même.

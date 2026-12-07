@@ -428,7 +428,7 @@ fn block(
     clicked: &mut Option<(usize, Op)>,
 ) -> bool {
     let mut changed = false;
-    let task = line.task_galley(ui, doc, theme);
+    let task = line.task_label(ui, doc, theme);
     let progress = line.progress_galley(ui, doc, theme);
     let badges = line.badges(ui, doc, theme);
     let planning = line.planning_galley(ui, doc, crate::date::Date::today(), theme);
@@ -477,14 +477,14 @@ fn block(
             _ => {}
         }
         // État et priorité : un clic fait passer à l'état suivant.
-        if let Some(galley) = task {
+        if let Some(label) = task {
             let sense = if state.read_only || block_task.state.is_none() {
                 Sense::hover()
             } else {
                 Sense::click()
             };
-            let (rect, response) = ui.allocate_exact_size(galley.size(), sense);
-            ui.painter().galley(rect.min, galley, theme.text);
+            let (rect, response) = ui.allocate_exact_size(label.size(), sense);
+            label.paint(ui.painter(), rect);
             if response.clicked() {
                 *clicked = Some((line.index, Op::CycleTodo));
             }

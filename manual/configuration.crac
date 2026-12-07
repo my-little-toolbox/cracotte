@@ -61,7 +61,13 @@ Avancement incomplet [1/3], trait d'une case en partie faite.
 ** cracotte-todo-keyword
 État À FAIRE d'un titre ; :selected, l'état FAIT.
 ** cracotte-priority
-Priorité d'un titre, [#A].
+Dates d'un titre (prévu, échéance).
+** cracotte-priority-a
+Pastille de la priorité A : fond (rouge) et couleur de la lettre.
+** cracotte-priority-b
+Pastille de la priorité B : fond (orange) et couleur de la lettre.
+** cracotte-priority-c
+Pastille de la priorité C : fond (jaune) et couleur de la lettre.
 ** cracotte-tag
 Fond des badges des étiquettes d'un titre (leur texte prend le fond du document) ; :inactive, contour et texte des étiquettes héritées des titres au-dessus.
 ** cracotte-directive

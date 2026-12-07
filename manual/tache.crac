@@ -7,7 +7,7 @@ Tapez Ctrl+E puis l'une de ces touches. Échap annule. E comme « état ».
 Un titre peut devenir une tâche, à la manière du mode Org d'Emacs : il porte alors un état, À FAIRE ou FAIT, affiché devant son texte. Un clic sur l'état le fait passer au suivant. Le texte d'un titre FAIT s'éteint.
 
 * Priorités
-Un titre peut aussi porter une priorité, [#A] (la plus haute), [#B] ou [#C], affichée après son état. Monter la priorité d'un titre qui n'en a pas lui donne C ; baisser la priorité C la retire.
+Un titre peut aussi porter une priorité, A (la plus haute), B ou C, affichée après son état : sa lettre dans une pastille rouge pour A, orange pour B, jaune pour C. Monter la priorité d'un titre qui n'en a pas lui donne C ; baisser la priorité C la retire.
 
 * Avancement
 Un titre affiche l'avancement de sa section, par exemple [3/5] : ses cases à cocher, sous-sections comprises, et ses sous-titres qui sont des tâches. Un sous-titre À FAIRE ou FAIT compte pour une tâche, quel que soit son contenu, que son propre avancement détaille : c'est ainsi qu'on découpe une tâche en tâches plus petites. Un sous-titre sans état ne compte pas ; son contenu compte.
