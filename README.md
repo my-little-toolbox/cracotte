@@ -101,6 +101,16 @@ elle, un `.crac` aurait l'icône d'un fichier texte. Wasabi a la même.
   permises), `Ctrl+G d` en retire une (d'une lettre). Un sous-titre hérite
   des étiquettes des titres qui le contiennent ; elles s'affichent avant
   les siennes, en badges cerclés. Elles serviront ensuite à filtrer.
+- **Dates** (les *timestamps* d'Org, `<2026-12-08 Tue 10:00 +1w>` dans le
+  fichier) affichées en français dans la page (`mar. 8 déc. 2026 10:00,
+  chaque semaine`) : `Ctrl+J .` en pose une au curseur (`Ctrl+J !` :
+  inactive), saisie dans la barre d'état avec un aperçu immédiat (`demain
+  10h`, `ven`, `+3`, `15/12`, `8 déc`, `8/12 au 10/12`, répétition `+1s`,
+  alerte `-3j`). Un titre a une **date prévue** (`Ctrl+J p`, `SCHEDULED:`)
+  et une **échéance** (`Ctrl+J e`, `DEADLINE:`), affichées sous lui avec le
+  temps qui reste ; une échéance proche ou dépassée se signale, `Ctrl+J m`
+  ne montre qu'elles. `Ctrl+J →` / `←` décalent d'un jour ; une tâche
+  répétée passée à FAIT revient À FAIRE à sa date suivante.
 - Une ligne de mode façon Emacs sous chaque zone, en relief :
   `**  notes.crac   Top L12   (Cracotte Titre 2)` — état (`--` non
   modifié, `**` modifié, `%%` lecture seule), nom, position dans la page
@@ -152,6 +162,7 @@ touche. Le préfixe en attente s'affiche dans le buffer de raccourcis, en bas
 | Ctrl+B | Bloc | `↑` monter le bloc, `↓` descendre |
 | Ctrl+N | Lien | `n` créer un lien, `e` le modifier, `d` le supprimer |
 | Ctrl+G | Étiquette (« taG ») | `n` ajouter des étiquettes au titre, `d` en retirer une |
+| Ctrl+J | Date (« Jour ») | `.` date au curseur (ou la modifier), `!` date inactive, `p` prévoir, `e` échéance, `r` retirer la date prévue ou l'échéance, `→` / `←` jour suivant / précédent, `a` active / inactive, `m` montrer les échéances proches |
 | Ctrl+D | Document | `o` autre zone (document ↔ buffer du bas), `r` tout replier, `d` tout déplier, `c` vue d'ensemble → titres → tout (comme Maj+Tab), `t` thème suivant |
 | Ctrl+H | Aide | `h` sommaire de l'aide, `a` à propos (logo, version), `e` écrire dans la page, `z` les zones de la fenêtre, `c` configuration et thèmes, `f` fermer le buffer du bas |
 

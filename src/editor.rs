@@ -327,6 +327,7 @@ fn block(
     let task = line.task_galley(ui, doc, theme);
     let progress = line.progress_galley(ui, doc, theme);
     let badges = line.badges(ui, doc, theme);
+    let planning = line.planning_galley(ui, doc, crate::date::Date::today(), theme);
     let block = &mut doc.blocks[line.index];
     let block_task = block.task;
     let kind = block.kind;
@@ -383,10 +384,11 @@ fn block(
         }
 
         let reserved = progress.as_ref().map_or(0.0, |g| g.size().x + 8.0) + badges.width(ui);
-        let before = (!block.links.is_empty()).then(|| block.text.clone());
-        let links = &block.links;
+        let before =
+            (!block.links.is_empty() || !block.stamps.is_empty()).then(|| block.text.clone());
+        let spans = (&block.links[..], &block.stamps[..]);
         let mut layouter = |ui: &Ui, text: &dyn TextBuffer, wrap_width: f32| -> Arc<Galley> {
-            let job = style::job(text.as_str(), kind, block_task, links, theme, wrap_width);
+            let job = style::job(text.as_str(), kind, block_task, spans, theme, wrap_width);
             ui.ctx().fonts_mut(|f| f.layout_job(job))
         };
         let newline =
@@ -426,11 +428,11 @@ fn block(
             ui.painter().galley(rect.min, galley, theme.text);
         }
         changed |= output.response.changed();
-        // Les liens suivent le texte modifié.
+        // Liens et dates suivent le texte modifié.
         if let Some(before) = before
             && output.response.changed()
         {
-            crate::inline::adjust(&before, &block.text, &mut block.links);
+            block.follow_text(&before);
         }
         // Lien sous la souris : main ; cliqué : suivi.
         let pointed = output
@@ -469,6 +471,15 @@ fn block(
             state.selection = (a != b).then(|| (a.min(b), a.max(b)));
         }
     });
+    // Dates du titre (Ctrl+J p, Ctrl+J e), sur la ligne suivante, alignées
+    // sur son texte ; elles ne se modifient que par les raccourcis.
+    if let Some(galley) = planning {
+        ui.horizontal_top(|ui| {
+            ui.add_space(style::planning_indent(kind, ui.spacing().item_spacing.x));
+            let (rect, _) = ui.allocate_exact_size(galley.size(), Sense::hover());
+            ui.painter().galley(rect.min, galley, theme.text);
+        });
+    }
     changed
 }
 

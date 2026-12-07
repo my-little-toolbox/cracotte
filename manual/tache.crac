@@ -40,7 +40,7 @@ Retire la priorité du titre courant.
 ** Ctrl+E % — Avancement en pourcentage / fraction
 Affiche l'avancement du titre courant en pourcentage, [60%], ou de nouveau en fraction, [3/5].
 ** Ctrl+E m — Montrer les tâches à faire
-Replie tout ce qui ne mène pas à un titre À FAIRE : restent dépliés les titres au-dessus d'une tâche à faire. Ctrl+D d déplie tout de nouveau.
+Replie tout ce qui ne mène pas à un titre À FAIRE : restent dépliés les titres au-dessus d'une tâche à faire. Ctrl+D d déplie tout de nouveau. Les échéances proches se montrent de même par Ctrl+J m ([les dates](doc://dates)).
 ** Ctrl+E h — Aide
 Affiche cette page.
 

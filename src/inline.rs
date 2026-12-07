@@ -1,30 +1,47 @@
-//! Liens dans le texte d'un bloc. Dans le fichier, la syntaxe de Markdown :
-//! `[texte](cible)` ; dans le document, un texte sans balisage et des
-//! `Link` (positions en caractères).
+//! Liens et dates dans le texte d'un bloc. Dans le fichier, la syntaxe de
+//! Markdown pour un lien, `[texte](cible)`, et celle d'Org pour une date,
+//! `<2026-12-08 Tue>` ou `[2026-12-08 Tue]` ; dans le document, un texte
+//! sans balisage, des `Link` et des `Stamp` (positions en caractères).
 //!
 //! Échappements du fichier : `\\` et `\[` partout, `\]` dans le texte d'un
 //! lien, `\)` dans sa cible, `\:` devant des étiquettes écrites à la fin
-//! du texte d'un titre (`parse::serialize`). Une autre suite `\x` reste
-//! telle quelle.
+//! du texte d'un titre (`parse::serialize`), `\<` devant un texte qui se
+//! lirait comme une date, `\(` juste après une date inactive. Une autre
+//! suite `\x` reste telle quelle.
 
-use crate::document::Link;
+use crate::date::Timestamp;
+use crate::document::{Link, Span, Stamp};
 
-/// Texte du fichier → texte sans balisage et liens.
-pub fn parse(raw: &str) -> (String, Vec<Link>) {
+/// Texte du fichier → texte sans balisage, liens et dates.
+pub fn parse(raw: &str) -> (String, Vec<Link>, Vec<Stamp>) {
     let chars: Vec<char> = raw.chars().collect();
+    // Position en octets de chaque caractère (et de la fin).
+    let bytes: Vec<usize> = raw
+        .char_indices()
+        .map(|(i, _)| i)
+        .chain([raw.len()])
+        .collect();
     let mut text = String::new();
     let mut count = 0;
     let mut links = Vec::new();
+    let mut stamps = Vec::new();
     let mut i = 0;
     while i < chars.len() {
+        // Une date, à la place d'un lien qui n'en est pas un.
+        let stamp = || {
+            let (time, len) = Timestamp::parse(&raw[bytes[i]..])?;
+            Some((time, i + raw[bytes[i]..bytes[i] + len].chars().count()))
+        };
         match chars[i] {
             '\\' if i + 1 < chars.len() && is_escapable(chars[i + 1]) => {
                 text.push(chars[i + 1]);
                 count += 1;
                 i += 2;
             }
-            '[' => match link(&chars, i) {
-                Some((label, target, next)) => {
+            '[' | '<' => {
+                if let Some((label, target, next)) =
+                    (chars[i] == '[').then(|| link(&chars, i)).flatten()
+                {
                     let start = count;
                     count += label.chars().count();
                     text.push_str(&label);
@@ -34,13 +51,23 @@ pub fn parse(raw: &str) -> (String, Vec<Link>) {
                         target,
                     });
                     i = next;
-                }
-                None => {
-                    text.push('[');
+                } else if let Some((time, next)) = stamp() {
+                    let shown = time.display();
+                    let start = count;
+                    count += shown.chars().count();
+                    text.push_str(&shown);
+                    stamps.push(Stamp {
+                        start,
+                        end: count,
+                        time,
+                    });
+                    i = next;
+                } else {
+                    text.push(chars[i]);
                     count += 1;
                     i += 1;
                 }
-            },
+            }
             c => {
                 text.push(c);
                 count += 1;
@@ -48,11 +75,11 @@ pub fn parse(raw: &str) -> (String, Vec<Link>) {
             }
         }
     }
-    (text, links)
+    (text, links, stamps)
 }
 
 fn is_escapable(c: char) -> bool {
-    matches!(c, '\\' | '[' | ']' | '(' | ')' | ':')
+    matches!(c, '\\' | '[' | ']' | '(' | ')' | ':' | '<')
 }
 
 /// `[texte](cible)` à partir de `chars[open]` : texte, cible, position après.
@@ -89,13 +116,31 @@ fn until(chars: &[char], from: usize, stop: char) -> Option<(String, usize)> {
     None
 }
 
-/// Texte et liens → texte du fichier.
-pub fn write(text: &str, links: &[Link]) -> String {
-    let links = normalized(text, links);
+/// Texte, liens et dates → texte du fichier.
+pub fn write(text: &str, links: &[Link], stamps: &[Stamp]) -> String {
+    let stamps = written_stamps(text, stamps);
+    let links: Vec<&Link> = normalized(text, links)
+        .into_iter()
+        .filter(|l| stamps.iter().all(|s| s.end <= l.start || s.start >= l.end))
+        .collect();
+    let chars: Vec<char> = text.chars().collect();
     let mut out = String::with_capacity(text.len());
     let mut next = links.iter().peekable();
+    let mut next_stamp = stamps.iter().peekable();
     let mut current: Option<&Link> = None;
-    for (index, c) in text.chars().enumerate() {
+    // Fin de la date en cours (ses caractères ne s'écrivent pas un à un),
+    // et fin de la dernière date inactive.
+    let mut skip_until = 0;
+    let mut after_inactive = None;
+    for (index, &c) in chars.iter().enumerate() {
+        if let Some(stamp) = next_stamp.next_if(|s| s.start == index) {
+            out.push_str(&stamp.time.write());
+            skip_until = stamp.end;
+            after_inactive = (!stamp.time.active).then_some(stamp.end);
+        }
+        if index < skip_until {
+            continue;
+        }
         if current.is_none()
             && let Some(link) = next.next_if(|l| l.start == index)
         {
@@ -105,6 +150,11 @@ pub fn write(text: &str, links: &[Link]) -> String {
         match c {
             '\\' | '[' => out.push('\\'),
             ']' if current.is_some() => out.push('\\'),
+            // `[2026-12-08 Tue](x)` se lirait comme un lien.
+            '(' if after_inactive == Some(index) => out.push('\\'),
+            '<' if Timestamp::parse(&chars[index..].iter().collect::<String>()).is_some() => {
+                out.push('\\')
+            }
             _ => {}
         }
         out.push(c);
@@ -121,6 +171,41 @@ pub fn write(text: &str, links: &[Link]) -> String {
         }
     }
     out
+}
+
+/// Dates écrivables : leur texte est bien le leur (`keep_stamps`), triées,
+/// sans chevauchement.
+fn written_stamps(text: &str, stamps: &[Stamp]) -> Vec<Stamp> {
+    let mut kept = stamps.to_vec();
+    keep_stamps(text, &mut kept);
+    kept
+}
+
+/// Garde les dates dont le texte est exactement celui qu'elles affichent,
+/// triées, sans chevauchement : écrire dans une date la défait (son texte
+/// reste du texte).
+pub fn keep_stamps(text: &str, stamps: &mut Vec<Stamp>) {
+    if stamps.is_empty() {
+        return;
+    }
+    let chars: Vec<char> = text.chars().collect();
+    stamps.retain(|s| {
+        s.start < s.end
+            && s.end <= chars.len()
+            && chars[s.start..s.end]
+                .iter()
+                .copied()
+                .eq(s.time.display().chars())
+    });
+    stamps.sort_by_key(|s| s.start);
+    let mut last_end = 0;
+    stamps.retain(|s| {
+        let keep = s.start >= last_end;
+        if keep {
+            last_end = s.end;
+        }
+        keep
+    });
 }
 
 /// Liens écrivables : dans le texte, non vides, sans retour à la ligne,
@@ -149,7 +234,7 @@ fn normalized<'a>(text: &str, links: &'a [Link]) -> Vec<&'a Link> {
 /// avant ou juste après ne l'étend pas. Un lien vidé disparaît, de même
 /// qu'un lien coupé par un retour à la ligne est raccourci à sa première
 /// ligne.
-pub fn adjust(old: &str, new: &str, links: &mut Vec<Link>) {
+pub fn adjust<S: Span>(old: &str, new: &str, links: &mut Vec<S>) {
     if old == new || links.is_empty() {
         return;
     }
@@ -168,34 +253,41 @@ pub fn adjust(old: &str, new: &str, links: &mut Vec<Link>) {
     let new_end = new.len() - suffix;
     let shift = |pos: usize| pos + new_end - old_end;
     for link in links.iter_mut() {
-        let start = if link.start < prefix || (link.start == prefix && old_end > prefix) {
-            link.start
-        } else if link.start >= old_end {
-            shift(link.start)
+        let (old_start, old_end_pos) = link.bounds();
+        let start = if old_start < prefix || (old_start == prefix && old_end > prefix) {
+            old_start
+        } else if old_start >= old_end {
+            shift(old_start)
         } else {
             new_end
         };
-        let end = if link.end <= prefix {
-            link.end
-        } else if link.end >= old_end {
-            shift(link.end)
+        let end = if old_end_pos <= prefix {
+            old_end_pos
+        } else if old_end_pos >= old_end {
+            shift(old_end_pos)
         } else {
             prefix
         };
-        link.start = start;
-        link.end = end.max(start);
-        if let Some(cut) = new[link.start..link.end].iter().position(|&c| c == '\n') {
-            link.end = link.start + cut;
+        let mut end = end.max(start);
+        if let Some(cut) = new[start..end].iter().position(|&c| c == '\n') {
+            end = start + cut;
         }
+        link.set_bounds(start, end);
     }
-    links.retain(|l| l.start < l.end);
+    links.retain(|l| l.bounds().0 < l.bounds().1);
 }
 
-/// Pose `link` sur le texte : les liens qu'il recouvre disparaissent.
-pub fn put(links: &mut Vec<Link>, link: Link) {
-    links.retain(|l| l.end <= link.start || l.start >= link.end);
-    let at = links.partition_point(|l| l.start < link.start);
-    links.insert(at, link);
+/// Pose `span` sur le texte : ceux qu'il recouvre disparaissent.
+pub fn put<S: Span>(spans: &mut Vec<S>, span: S) {
+    let (start, end) = span.bounds();
+    spans.retain(|s| s.bounds().1 <= start || s.bounds().0 >= end);
+    let at = spans.partition_point(|s| s.bounds().0 < start);
+    spans.insert(at, span);
+}
+
+/// Retire les passages qui chevauchent `start..end`.
+pub fn clear<S: Span>(spans: &mut Vec<S>, (start, end): (usize, usize)) {
+    spans.retain(|s| s.bounds().1 <= start || s.bounds().0 >= end);
 }
 
 #[cfg(test)]
@@ -212,10 +304,10 @@ mod tests {
 
     #[test]
     fn reads_links_and_escapes() {
-        let (text, links) = parse(r"Voir [la doc](doc://index) et \[pas un lien] ou [x]");
+        let (text, links, _) = parse(r"Voir [la doc](doc://index) et \[pas un lien] ou [x]");
         assert_eq!(text, "Voir la doc et [pas un lien] ou [x]");
         assert_eq!(links, vec![link(5, 11, "doc://index")]);
-        let (text, links) = parse(r"[a \] b](file:///tmp/a\)b) [vide]() [](x)");
+        let (text, links, _) = parse(r"[a \] b](file:///tmp/a\)b) [vide]() [](x)");
         assert_eq!(text, "a ] b [vide]() [](x)");
         assert_eq!(links, vec![link(0, 5, "file:///tmp/a)b")]);
     }
@@ -227,8 +319,54 @@ mod tests {
             link(5, 11, "https://exemple.fr/a_(b)"),
             link(15, 17, "crac://n.crac"),
         ];
-        let raw = write(text, &links);
-        assert_eq!(parse(&raw), (text.to_owned(), links));
+        let raw = write(text, &links, &[]);
+        assert_eq!(parse(&raw), (text.to_owned(), links, Vec::new()));
+    }
+
+    #[test]
+    fn dates_are_read_shown_in_french_and_written_back() {
+        let raw = "Rendez-vous <2026-12-08 Tue 10:00> puis [2026-12-09 Wed]\\(note) et \\<2026-12-10 Thu>";
+        let (text, links, stamps) = parse(raw);
+        assert_eq!(
+            text,
+            "Rendez-vous mar. 8 déc. 2026 10:00 puis mer. 9 déc. 2026(note) et <2026-12-10 Thu>"
+        );
+        assert!(links.is_empty());
+        assert_eq!(
+            stamps.iter().map(|s| (s.start, s.end)).collect::<Vec<_>>(),
+            [(12, 34), (40, 56)]
+        );
+        assert!(stamps[0].time.active && !stamps[1].time.active);
+        assert_eq!(write(&text, &links, &stamps), raw);
+        // Une date au milieu d'un lien : le lien n'est pas écrit.
+        let link = vec![link(0, 20, "doc://index")];
+        let raw = write(&text, &link, &stamps);
+        assert!(raw.starts_with("Rendez-vous <2026"), "{raw}");
+        // Lien et date côte à côte.
+        let (text, links, stamps) = parse("[voir](doc://x) <2026-12-08 Tue>--<2026-12-09 Wed>");
+        assert_eq!(text, "voir mar. 8 déc. 2026 → mer. 9 déc. 2026");
+        assert_eq!((links.len(), stamps.len()), (1, 1));
+        assert_eq!(
+            write(&text, &links, &stamps),
+            "[voir](doc://x) <2026-12-08 Tue>--<2026-12-09 Wed>"
+        );
+    }
+
+    #[test]
+    fn editing_a_date_turns_it_into_plain_text() {
+        let (text, _, mut stamps) = parse("le <2026-12-08 Tue> ici");
+        let typed = text.replace("8 déc.", "9 déc.");
+        adjust(&text, &typed, &mut stamps);
+        keep_stamps(&typed, &mut stamps);
+        assert!(stamps.is_empty());
+        // Écrire avant ou après la date la décale sans la défaire.
+        let (mut text, _, mut stamps) = parse("le <2026-12-08 Tue> ici");
+        for typed in [format!("Alors {text}"), format!("Alors {text} !")] {
+            let old = std::mem::replace(&mut text, typed);
+            adjust(&old, &text, &mut stamps);
+            keep_stamps(&text, &mut stamps);
+        }
+        assert_eq!((stamps[0].start, stamps[0].end), (9, 25));
     }
 
     #[test]

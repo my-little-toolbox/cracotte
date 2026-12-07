@@ -2,8 +2,8 @@
 //! c'est la partie qu'une autre application egui (Wasabi) intègre pour un
 //! aperçu. Seuls les titres (repli) et les liens réagissent : un clic sur
 //! un lien renvoie sa cible, que l'appelant ouvre comme il l'entend. États
-//! (À FAIRE, FAIT), priorités, avancements et étiquettes (badges) s'affichent comme
-//! dans l'éditeur.
+//! (À FAIRE, FAIT), priorités, avancements, étiquettes (badges) et dates
+//! s'affichent comme dans l'éditeur.
 
 use egui::{Label, Sense, Ui, Vec2, vec2};
 
@@ -51,6 +51,19 @@ impl Visible {
             Vec::new()
         };
         style::Badges::new(ui, &inherited, &block.tags, block.kind, theme)
+    }
+
+    /// Dates d'un titre (prévu, échéance), mises en page pour la ligne
+    /// sous lui.
+    pub fn planning_galley(
+        &self,
+        ui: &Ui,
+        doc: &Document,
+        today: crate::date::Date,
+        theme: &DocTheme,
+    ) -> Option<std::sync::Arc<egui::Galley>> {
+        let job = style::planning_job(&doc.blocks[self.index], today, theme)?;
+        Some(ui.ctx().fonts_mut(|f| f.layout_job(job)))
     }
 
     /// État et priorité devant un titre, mis en page.
@@ -116,6 +129,7 @@ pub fn show(
     state: &mut ViewState,
 ) -> Option<String> {
     let mut followed = None;
+    let today = crate::date::Date::today();
     ui.spacing_mut().item_spacing = vec2(6.0, 0.0);
     if !doc.title.is_empty() {
         let job = egui::text::LayoutJob::simple_singleline(
@@ -163,7 +177,7 @@ pub fn show(
                 &block.text,
                 block.kind,
                 block.task,
-                &block.links,
+                (&block.links, &block.stamps),
                 theme,
                 width,
             );
@@ -186,6 +200,16 @@ pub fn show(
                 ui.add(Label::new(galley));
             }
         });
+        // Dates du titre, sur la ligne suivante, alignées sur son texte.
+        if let Some(galley) = line.planning_galley(ui, doc, today, theme) {
+            ui.horizontal_top(|ui| {
+                ui.add_space(style::planning_indent(
+                    block.kind,
+                    ui.spacing().item_spacing.x,
+                ));
+                ui.add(Label::new(galley));
+            });
+        }
     }
     followed
 }

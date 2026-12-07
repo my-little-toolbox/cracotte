@@ -27,6 +27,8 @@ egui = { version = "0.37", default-features = false }
 # Thèmes communs à Wasabi et Cracotte (mini-CSS). Par chemin tant que le dépôt
 # GitHub n'existe pas ; ensuite : tartan = { git = "https://github.com/…/tartan" }.
 tartan = { path = "../tartan" }
+# Fuseau local, pour la date du jour (`date::Date::today`).
+libc = "0.2"
 eframe = { version = "0.37", default-features = false, features = ["clipboard", "default_fonts", "glow", "system_fonts", "wayland", "x11"], optional = true }
 # Icône de la fenêtre (assets/icons/app.svg), même version que Wasabi.
 resvg = { version = "0.50", default-features = false, optional = true }
