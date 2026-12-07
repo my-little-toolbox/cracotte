@@ -28,7 +28,7 @@ Le style du bloc où se trouve le curseur.
 Se comporte comme un bouton : un clic ouvre la liste des documents ouverts (comme Ctrl+F l).
 
 * Le buffer du bas
-Sous le document, comme les fenêtres d'aide d'Emacs : il affiche l'aide, la liste des documents ou celle des fichiers à ouvrir (Ctrl+F o, Ctrl+F a), en lecture seule. Il prend le clavier à l'ouverture ; Ctrl+D o, ou un clic, le rend au document. On règle sa hauteur en saisissant à la souris la ligne de mode du document, juste au-dessus de lui, et en la faisant glisser, comme dans Emacs ; Cracotte retient cette hauteur. Échap le ferme.
+Sous le document, comme les fenêtres d'aide d'Emacs : il affiche l'aide, la liste des documents, celle des fichiers à ouvrir (Ctrl+F o, Ctrl+F a) ou l'agenda (Ctrl+R a), en lecture seule. Il prend le clavier à l'ouverture ; Ctrl+D o, ou un clic, le rend au document. On règle sa hauteur en saisissant à la souris la ligne de mode du document, juste au-dessus de lui, et en la faisant glisser, comme dans Emacs ; Cracotte retient cette hauteur. Échap le ferme.
 
 * La barre d'état
 Tout en bas. À gauche, le buffer de raccourcis montre le préfixe en attente (Ctrl+K -) ; à côté, le dernier message (fichier lu, enregistré…).

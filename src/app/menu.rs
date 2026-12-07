@@ -122,6 +122,7 @@ pub fn show(ui: &mut Ui, app: &CracotteApp, commands: &mut Vec<Command>) {
                 }
             });
         });
+        menu(ui, "Agenda", |ui| entries(ui, Menu::Agenda, commands));
         menu(ui, "Aide", |ui| {
             entries(ui, Menu::Help, commands);
             cde::menu_separator(ui);

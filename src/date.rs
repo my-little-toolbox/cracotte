@@ -84,6 +84,23 @@ const MONTHS_FR: [&str; 12] = [
     "janv.", "févr.", "mars", "avr.", "mai", "juin", "juil.", "août", "sept.", "oct.", "nov.",
     "déc.",
 ];
+const DAY_NAMES_FR: [&str; 7] = [
+    "lundi", "mardi", "mercredi", "jeudi", "vendredi", "samedi", "dimanche",
+];
+const MONTH_NAMES_FR: [&str; 12] = [
+    "janvier",
+    "février",
+    "mars",
+    "avril",
+    "mai",
+    "juin",
+    "juillet",
+    "août",
+    "septembre",
+    "octobre",
+    "novembre",
+    "décembre",
+];
 
 /// Avertissement par défaut avant une échéance, en jours
 /// (`org-deadline-warning-days`).
@@ -156,10 +173,7 @@ impl Date {
 
     /// Aujourd'hui, dans le fuseau de l'utilisateur.
     pub fn today() -> Self {
-        let now = std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .map_or(0, |d| d.as_secs() as i64);
-        Self::from_days((now + local_offset(now)).div_euclid(86_400))
+        now().0
     }
 
     /// `mar. 8 déc. 2026`.
@@ -173,6 +187,34 @@ impl Date {
         )
     }
 
+    /// `mardi 8 décembre 2026` (en-têtes de l'agenda).
+    pub fn long_display(self) -> String {
+        format!(
+            "{} {} {} {}",
+            DAY_NAMES_FR[self.weekday()],
+            self.day,
+            MONTH_NAMES_FR[self.month as usize - 1],
+            self.year
+        )
+    }
+
+    /// Lundi de la semaine de ce jour.
+    pub fn monday(self) -> Self {
+        self.add_days(-(self.weekday() as i64))
+    }
+
+    /// Numéro de la semaine ISO 8601 (la semaine 1 contient le premier
+    /// jeudi de l'année).
+    pub fn iso_week(self) -> u32 {
+        let thursday = self.add_days(3 - self.weekday() as i64);
+        let first = Date {
+            year: thursday.year,
+            month: 1,
+            day: 1,
+        };
+        ((thursday.days() - first.days()) / 7 + 1) as u32
+    }
+
     /// `2026-12-08 Tue`, comme dans le fichier.
     fn write(self, out: &mut String) {
         let _ = write!(
@@ -184,6 +226,23 @@ impl Date {
             DAYS_EN[self.weekday()]
         );
     }
+}
+
+/// Jour et heure (à la minute) de maintenant, dans le fuseau de
+/// l'utilisateur.
+pub fn now() -> (Date, Time) {
+    let now = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |d| d.as_secs() as i64);
+    let local = now + local_offset(now);
+    let minutes = local.rem_euclid(86_400) / 60;
+    (
+        Date::from_days(local.div_euclid(86_400)),
+        Time {
+            hour: (minutes / 60) as u32,
+            minute: (minutes % 60) as u32,
+        },
+    )
 }
 
 /// Décalage du fuseau local, en secondes, à l'instant `now`.
@@ -216,6 +275,11 @@ fn days_in_month(year: i32, month: u32) -> u32 {
 impl Time {
     pub fn new(hour: u32, minute: u32) -> Option<Self> {
         (hour < 24 && minute < 60).then_some(Self { hour, minute })
+    }
+
+    /// Minutes depuis minuit.
+    pub fn minutes(self) -> u32 {
+        self.hour * 60 + self.minute
     }
 }
 
@@ -631,6 +695,92 @@ impl Timestamp {
     /// Jours de `today` à cette date (négatif : passée).
     pub fn days_from(&self, today: Date) -> i64 {
         self.date.days() - today.days()
+    }
+
+    /// Occurrence n° `k` (0 : la date elle-même) d'une date répétée.
+    fn nth(&self, k: i64) -> Date {
+        let Some(r) = self.repeater else {
+            return self.date;
+        };
+        let step = i64::from(r.value);
+        match r.unit {
+            // Plusieurs fois par jour : l'agenda la montre chaque jour.
+            Unit::Hour => self.date.add_days(k),
+            Unit::Day => self.date.add_days(k * step),
+            Unit::Week => self.date.add_days(7 * k * step),
+            Unit::Month => self.date.add_months(k * step),
+            Unit::Year => self.date.add_months(12 * k * step),
+        }
+    }
+
+    /// Rang de la dernière occurrence qui commence au plus tard le jour
+    /// `day`.
+    fn last_rank(&self, day: Date) -> Option<i64> {
+        if day < self.date {
+            return None;
+        }
+        let Some(r) = self.repeater else {
+            return Some(0);
+        };
+        let step = i64::from(r.value);
+        let gap = day.days() - self.date.days();
+        let months = (i64::from(day.year) - i64::from(self.date.year)) * 12 + i64::from(day.month)
+            - i64::from(self.date.month);
+        let mut k = match r.unit {
+            Unit::Hour => gap,
+            Unit::Day => gap / step,
+            Unit::Week => gap / (7 * step),
+            Unit::Month => months / step,
+            Unit::Year => months / (12 * step),
+        };
+        // Le mois donne une estimation (fin de mois raccourcie) : on
+        // recule au besoin.
+        while k > 0 && self.nth(k) > day {
+            k -= 1;
+        }
+        Some(k)
+    }
+
+    /// Dernière occurrence qui commence au plus tard le jour `day` : la
+    /// date elle-même, ou l'une de ses répétitions (`+1w`…, de quelque
+    /// sorte qu'elles soient : l'agenda les projette toutes).
+    pub fn last_start(&self, day: Date) -> Option<Date> {
+        self.last_rank(day).map(|k| self.nth(k))
+    }
+
+    /// Première occurrence qui commence le jour `day` ou après.
+    pub fn next_start(&self, day: Date) -> Option<Date> {
+        let Some(k) = self.last_rank(day) else {
+            return Some(self.date);
+        };
+        match self.nth(k) {
+            start if start == day => Some(start),
+            _ if self.repeater.is_some() => Some(self.nth(k + 1)),
+            _ => None,
+        }
+    }
+
+    /// Le jour `day` tombe-t-il sur cette date (ou une répétition) ?
+    /// `Some((n, total))` : jour `n` (à partir de 1) d'une plage de `total`
+    /// jours (`1, 1` pour une date d'un seul jour).
+    pub fn occurs_on(&self, day: Date) -> Option<(u32, u32)> {
+        let start = self.last_start(day)?;
+        let length = self
+            .end
+            .map_or(0, |(end, _)| end.days() - self.date.days())
+            .max(0);
+        let n = day.days() - start.days();
+        (n <= length).then_some((n as u32 + 1, length as u32 + 1))
+    }
+
+    /// Jours d'avance avec lesquels s'annonce l'échéance qui tombe le jour
+    /// `occurrence` : son alerte (`-3d`), sauf `--3d` pour une répétition
+    /// (pas la date elle-même), et 14 jours sans alerte.
+    pub fn warning_days(&self, occurrence: Date) -> i64 {
+        match self.warning {
+            Some(w) if !w.first_only || occurrence == self.date => w.days(),
+            _ => DEADLINE_WARNING_DAYS,
+        }
     }
 }
 
@@ -1069,6 +1219,54 @@ mod tests {
             let (stamp, _) = Timestamp::parse(text).unwrap();
             assert_eq!(read_input(&stamp.input_text(), TODAY), Ok(stamp), "{text}");
         }
+    }
+
+    #[test]
+    fn repeated_dates_occur_on_their_days() {
+        let stamp = |t: &str| Timestamp::parse(t).unwrap().0;
+        let weekly = stamp("<2026-11-02 Mon +1w>");
+        assert_eq!(weekly.occurs_on(date(2026, 12, 7)), Some((1, 1)));
+        assert_eq!(weekly.occurs_on(date(2026, 12, 8)), None);
+        assert_eq!(weekly.occurs_on(date(2026, 10, 26)), None, "avant");
+        assert_eq!(
+            weekly.next_start(date(2026, 12, 8)),
+            Some(date(2026, 12, 14))
+        );
+        assert_eq!(weekly.next_start(date(2026, 12, 7)), Some(TODAY));
+        assert_eq!(weekly.last_start(date(2026, 12, 13)), Some(TODAY));
+        // Fin de mois : 31 janvier, puis 28 février, 31 mars.
+        let monthly = stamp("<2026-01-31 Sat +1m>");
+        assert!(monthly.occurs_on(date(2026, 2, 28)).is_some());
+        assert!(monthly.occurs_on(date(2026, 3, 31)).is_some());
+        assert!(monthly.occurs_on(date(2026, 3, 28)).is_none());
+        let yearly = stamp("<2020-12-09 Wed +1y>");
+        assert!(yearly.occurs_on(date(2026, 12, 9)).is_some());
+        assert_eq!(yearly.next_start(TODAY), Some(date(2026, 12, 9)));
+        // Plage de jours : jour 2 sur 3.
+        let range = stamp("<2026-12-08 Tue>--<2026-12-10 Thu>");
+        assert_eq!(range.occurs_on(date(2026, 12, 9)), Some((2, 3)));
+        assert_eq!(range.occurs_on(date(2026, 12, 11)), None);
+        // Sans répétition : rien après la date.
+        let once = stamp("<2026-12-01 Tue>");
+        assert_eq!(once.next_start(TODAY), None);
+        assert_eq!(once.next_start(date(2026, 11, 1)), Some(date(2026, 12, 1)));
+        // Alerte : `--` seulement pour la date elle-même.
+        let first = stamp("<2026-12-01 Tue +1w --3d>");
+        assert_eq!(first.warning_days(date(2026, 12, 1)), 3);
+        assert_eq!(first.warning_days(date(2026, 12, 8)), DEADLINE_WARNING_DAYS);
+        assert_eq!(
+            stamp("<2026-12-01 +1w -3d>").warning_days(date(2026, 12, 8)),
+            3
+        );
+    }
+
+    #[test]
+    fn weeks_and_long_names() {
+        assert_eq!(TODAY.long_display(), "lundi 7 décembre 2026");
+        assert_eq!(TODAY.iso_week(), 50);
+        assert_eq!(date(2026, 12, 13).monday(), TODAY);
+        assert_eq!(date(2027, 1, 1).iso_week(), 53, "semaine de 2026");
+        assert_eq!(date(2026, 1, 1).iso_week(), 1);
     }
 
     #[test]

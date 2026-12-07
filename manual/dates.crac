@@ -55,7 +55,7 @@ Recule d'un jour, de la même façon.
 ** Ctrl+J a — Date active / inactive
 La date sous le curseur devient inactive, ou active.
 ** Ctrl+J m — Montrer les échéances proches
-Replie tout ce qui ne mène pas à une échéance proche ou dépassée d'une tâche qui n'est pas faite ; la barre d'état dit combien il y en a. Ctrl+D d déplie tout de nouveau.
+Replie tout ce qui ne mène pas à une échéance proche ou dépassée d'une tâche qui n'est pas faite ; la barre d'état dit combien il y en a. Ctrl+D d déplie tout de nouveau. Pour les dates de plusieurs documents, voir [l'agenda](doc://agenda) (Ctrl+R a).
 ** Ctrl+J h — Aide
 Affiche cette page.
 

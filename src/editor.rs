@@ -165,6 +165,19 @@ pub fn set_folds(doc: &Document, state: &mut EditorState, folds: Folds) {
     reveal_caret(doc, state);
 }
 
+/// Curseur au début du bloc `index`, déplié s'il était caché (aller à une
+/// entrée de l'agenda).
+pub fn go_to(doc: &Document, state: &mut EditorState, index: usize) {
+    let Some(block) = doc.blocks.get(index) else {
+        return;
+    };
+    state.folded.reveal(doc, index);
+    state.focus(Caret {
+        block: block.id,
+        at: 0,
+    });
+}
+
 /// Bloc courant caché par un repli : le curseur remonte au bloc visible
 /// au-dessus (le titre qui le cache).
 fn reveal_caret(doc: &Document, state: &mut EditorState) {

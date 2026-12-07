@@ -1,7 +1,7 @@
 //! Raccourcis composés, à la manière d'Emacs : Ctrl+<préfixe> puis une
 //! touche. Le préfixe est mnémonique (f : fichier, t : titre, k : case,
 //! « checK », e : état d'une tâche, g : étiquette, « taG », j : date,
-//! « Jour », h : aide…). Ctrl+C, Ctrl+V, Ctrl+X restent copier, coller,
+//! « Jour », r : agenda, « Rendez-vous », h : aide…). Ctrl+C, Ctrl+V, Ctrl+X restent copier, coller,
 //! couper. Échap annule un préfixe en attente ; `h` après n'importe quel
 //! préfixe ouvre sa page du manuel (`manual/*.crac`) dans le buffer du bas.
 //!
@@ -18,6 +18,8 @@ use cracotte::document::{Kind, Plan, Priority, TodoState};
 use cracotte::ops::{NewBlock, Op};
 use eframe::egui::{Event, Key, Modifiers};
 
+use super::agenda::Span;
+use super::prompt::AgendaQuery;
 use super::{Command, manual};
 
 /// Menu où apparaît un raccourci.
@@ -34,12 +36,13 @@ pub enum Menu {
     Tag,
     Date,
     View,
+    Agenda,
     Help,
 }
 
 /// Préfixes : lettre après Ctrl, domaine, et page du manuel qui le décrit
 /// (`manual/<page>.crac`).
-pub const PREFIXES: [(char, &str, &str); 11] = [
+pub const PREFIXES: [(char, &str, &str); 12] = [
     ('f', "Fichier", "fichier"),
     ('t', "Titre", "titre"),
     ('k', "Case à cocher", "case"),
@@ -49,6 +52,7 @@ pub const PREFIXES: [(char, &str, &str); 11] = [
     ('n', "Lien", "liens"),
     ('g', "Étiquette", "etiquettes"),
     ('j', "Date", "dates"),
+    ('r', "Agenda", "agenda"),
     ('d', "Document", "document"),
     ('h', "Aide", "aide"),
 ];
@@ -367,6 +371,85 @@ pub const BINDINGS: &[Binding] = &[
         "Montrer les échéances proches",
         Menu::Date,
         Command::ShowDeadlines,
+    ),
+    // Agenda (« Rendez-vous »)
+    bind(
+        ('r', 'a'),
+        "Agenda de la semaine",
+        Menu::Agenda,
+        Command::AgendaDays(Span::Week),
+    ),
+    bind(
+        ('r', 'j'),
+        "Agenda du jour",
+        Menu::Agenda,
+        Command::AgendaDays(Span::Day),
+    ),
+    bind(
+        ('r', 'm'),
+        "Calendrier du mois",
+        Menu::Agenda,
+        Command::AgendaMonth,
+    ),
+    bind(
+        ('r', '→'),
+        "Période suivante",
+        Menu::Agenda,
+        Command::AgendaShift(1),
+    ),
+    bind(
+        ('r', '←'),
+        "Période précédente",
+        Menu::Agenda,
+        Command::AgendaShift(-1),
+    ),
+    bind(
+        ('r', '.'),
+        "Aujourd'hui",
+        Menu::Agenda,
+        Command::AgendaToday,
+    ),
+    bind(
+        ('r', 'p'),
+        "Rappels du jour",
+        Menu::Agenda,
+        Command::AgendaReminders,
+    ),
+    bind(
+        ('r', 't'),
+        "Tâches à faire",
+        Menu::Agenda,
+        Command::AgendaTodo,
+    ),
+    bind(
+        ('r', 'g'),
+        "Titres par étiquettes…",
+        Menu::Agenda,
+        Command::AgendaAsk(AgendaQuery::Tags),
+    ),
+    bind(
+        ('r', 'r'),
+        "Rechercher…",
+        Menu::Agenda,
+        Command::AgendaAsk(AgendaQuery::Search),
+    ),
+    bind(
+        ('r', '+'),
+        "Ajouter le document à l'agenda",
+        Menu::Agenda,
+        Command::AgendaFile(true),
+    ),
+    bind(
+        ('r', '-'),
+        "Retirer le document de l'agenda",
+        Menu::Agenda,
+        Command::AgendaFile(false),
+    ),
+    bind(
+        ('r', 'l'),
+        "Fichiers de l'agenda",
+        Menu::Agenda,
+        Command::AgendaFiles,
     ),
     // Aide
     bind(

@@ -100,7 +100,8 @@ elle, un `.crac` aurait l'icône d'un fichier texte. Wasabi a la même.
   ajoute (saisies dans la barre d'état, séparées par des virgules, espaces
   permises), `Ctrl+G d` en retire une (d'une lettre). Un sous-titre hérite
   des étiquettes des titres qui le contiennent ; elles s'affichent avant
-  les siennes, en badges cerclés. Elles serviront ensuite à filtrer.
+  les siennes, en badges cerclés. L'agenda trie les titres par étiquettes
+  (`Ctrl+R g`).
 - **Dates** (les *timestamps* d'Org, `<2026-12-08 Tue 10:00 +1w>` dans le
   fichier) affichées en français dans la page (`mar. 8 déc. 2026 10:00,
   chaque semaine`) : `Ctrl+J .` en pose une au curseur (`Ctrl+J !` :
@@ -111,6 +112,18 @@ elle, un `.crac` aurait l'icône d'un fichier texte. Wasabi a la même.
   temps qui reste ; une échéance proche ou dépassée se signale, `Ctrl+J m`
   ne montre qu'elles. `Ctrl+J →` / `←` décalent d'un jour ; une tâche
   répétée passée à FAIT revient À FAIRE à sa date suivante.
+- **Agenda** (celui d'Org, `C-c a`), dans le buffer du bas, tiré des
+  documents ouverts et des fichiers de l'agenda (`Ctrl+R +` / `-`) :
+  semaine (`Ctrl+R a`) ou jour (`Ctrl+R j`) avec rendez-vous, dates
+  prévues, échéances, répétitions et plages, plus, aujourd'hui, les
+  échéances qui approchent, les retards et l'heure qu'il est ; tâches à
+  faire (`Ctrl+R t`), titres par étiquettes (`Ctrl+R g`, `projet+urgent-maison|perso`),
+  recherche de mots (`Ctrl+R r`), calendrier du mois (`Ctrl+R m`, nombre
+  d'éléments par jour, Entrée ouvre le jour). ↑ ↓ Entrée mènent à l'entrée, ← → changent
+  de période. **Rappels** : un rendez-vous du jour s'annonce 10 minutes
+  avant (barre d'état et `notify-send`) ; au démarrage, la barre d'état dit
+  les échéances du jour et dépassées, et l'agenda s'ouvre de lui-même sur
+  les rappels du jour s'il y en a (`Ctrl+R p`).
 - Une ligne de mode façon Emacs sous chaque zone, en relief :
   `**  notes.crac   Top L12   (Cracotte Titre 2)` — état (`--` non
   modifié, `**` modifié, `%%` lecture seule), nom, position dans la page
@@ -135,8 +148,9 @@ elle, un `.crac` aurait l'icône d'un fichier texte. Wasabi a la même.
 Selon la norme freedesktop, dans `$XDG_CONFIG_HOME/cracotte/` (par défaut
 `~/.config/cracotte/`), comme Wasabi :
 
-- `preferences.conf` : `clé=valeur` (`theme=`, `pane_height=`), écrit dès qu'un
-  réglage change (écriture atomique) ;
+- `preferences.conf` : `clé=valeur` (`theme=`, `pane_height=`,
+  `reminder_minutes=`, `agenda=` une ligne par fichier de l'agenda), écrit
+  dès qu'un réglage change (écriture atomique) ;
 - les thèmes sont ceux de tartan, partagés avec Wasabi :
   `$XDG_DATA_HOME/tartan/<famille>/<variante>.css` (par défaut
   `~/.local/share/tartan/`), puis `$XDG_DATA_DIRS/tartan/`. Ils décrivent
@@ -163,6 +177,7 @@ touche. Le préfixe en attente s'affiche dans le buffer de raccourcis, en bas
 | Ctrl+N | Lien | `n` créer un lien, `e` le modifier, `d` le supprimer |
 | Ctrl+G | Étiquette (« taG ») | `n` ajouter des étiquettes au titre, `d` en retirer une |
 | Ctrl+J | Date (« Jour ») | `.` date au curseur (ou la modifier), `!` date inactive, `p` prévoir, `e` échéance, `r` retirer la date prévue ou l'échéance, `→` / `←` jour suivant / précédent, `a` active / inactive, `m` montrer les échéances proches |
+| Ctrl+R | Agenda (« Rendez-vous ») | `a` semaine, `j` jour, `m` calendrier du mois, `→` / `←` période suivante / précédente, `.` aujourd'hui, `p` rappels du jour, `t` tâches à faire, `g` titres par étiquettes, `r` rechercher, `+` / `-` ajouter / retirer le document de l'agenda, `l` fichiers de l'agenda |
 | Ctrl+D | Document | `o` autre zone (document ↔ buffer du bas), `r` tout replier, `d` tout déplier, `c` vue d'ensemble → titres → tout (comme Maj+Tab), `t` thème suivant |
 | Ctrl+H | Aide | `h` sommaire de l'aide, `a` à propos (logo, version), `e` écrire dans la page, `z` les zones de la fenêtre, `c` configuration et thèmes, `f` fermer le buffer du bas |
 
@@ -236,6 +251,8 @@ src/editor.rs     éditeur WYSIWYG egui (clavier, curseur d'un bloc à l'autre)
 src/render.rs     rendu en lecture seule (aperçu dans Wasabi)
 src/style.rs      apparence commune à l'éditeur et au rendu
 src/theme.rs      couleurs des documents (composants cracotte-* d'un thème tartan, egui)
+src/date.rs       dates : calendrier, répétitions, saisie en français
+src/agenda.rs     agenda : jours, tâches à faire, étiquettes, recherche
 src/syntax.rs     nature d'une ligne du fichier
 src/parse.rs      fichier ↔ document (lecture et enregistrement)
 src/main.rs       application de bureau (fonctionnalité `app`, par défaut)
@@ -248,6 +265,8 @@ src/app/preferences.rs preferences.conf
 manual/           le manuel, en .crac (sommaire : index.crac)
 src/app/buffer_list.rs liste des documents ouverts (buffer du bas)
 src/app/file_browser.rs choix d'un fichier à ouvrir ou du dossier où enregistrer (buffer du bas)
+src/app/agenda.rs agenda dans le buffer du bas, fichiers de l'agenda
+src/app/reminders.rs rappels des rendez-vous du jour
 src/app/          fenêtre : style CDE, menus, questions, lignes de mode
 ```
 
@@ -262,4 +281,5 @@ src/app/          fenêtre : style CDE, menus, questions, lignes de mode
 
 Données lues par une API dans un document (directive `@…` réservée),
 annulation globale, mise en forme dans le texte, déplacement d'une section
-entière, export HTML, recherche.
+entière, export HTML, recherche dans la page, changer l'état d'une
+tâche depuis l'agenda.
