@@ -9,7 +9,9 @@
 //! abandonne. Pose aussi les questions auxquelles on répond d'une lettre
 //! (`Question` : enregistrer avant de quitter ou de fermer, remplacer un
 //! fichier, étiquette ou date à retirer), lettre en évidence entre
-//! crochets ; Échap y renonce.
+//! crochets ; Échap y renonce. Sert enfin à la recherche dans le document
+//! (Ctrl+D f) : le nombre d'occurrences suit la frappe, ↑ et ↓ passent de
+//! l'une à l'autre, Entrée y laisse le curseur.
 
 use std::path::PathBuf;
 
@@ -200,6 +202,38 @@ impl AgendaPrompt {
             Err(bad) if bad.is_empty() => ("étiquette manquante".to_owned(), false),
             Err(bad) => (format!("« {bad} » : pas une étiquette"), false),
         })
+    }
+}
+
+/// Texte cherché dans le document courant (Ctrl+D f) ; les occurrences
+/// sont comptées et mises en évidence à chaque frappe.
+#[derive(Debug, Clone)]
+pub struct SearchPrompt {
+    pub input: String,
+    pub chord: String,
+    /// Nombre d'occurrences du texte saisi, mis à jour par l'application.
+    pub count: usize,
+    focus: bool,
+}
+
+impl SearchPrompt {
+    pub fn new(chord: String) -> Self {
+        Self {
+            input: String::new(),
+            chord,
+            count: 0,
+            focus: true,
+        }
+    }
+
+    /// `3 occurrences`, montré après le champ ; faux s'il n'y en a aucune.
+    pub fn preview(&self) -> (String, bool) {
+        match self.count {
+            _ if self.input.is_empty() => (String::new(), true),
+            0 => ("aucune occurrence".to_owned(), false),
+            1 => ("1 occurrence".to_owned(), true),
+            n => (format!("{n} occurrences"), true),
+        }
     }
 }
 
@@ -434,6 +468,7 @@ pub enum Prompt {
     Tag(TagPrompt),
     Date(DatePrompt),
     Agenda(AgendaPrompt),
+    Search(SearchPrompt),
     Ask(Question),
 }
 
@@ -457,6 +492,12 @@ impl Prompt {
             ),
             Prompt::Date(p) => (&p.chord, p.label().to_owned(), &mut p.input, &mut p.focus),
             Prompt::Agenda(p) => (&p.chord, p.label().to_owned(), &mut p.input, &mut p.focus),
+            Prompt::Search(p) => (
+                &p.chord,
+                "Rechercher : ".to_owned(),
+                &mut p.input,
+                &mut p.focus,
+            ),
             Prompt::Ask(_) => return None,
         })
     }
@@ -466,6 +507,7 @@ impl Prompt {
         match self {
             Prompt::Date(p) => Some(p.preview()),
             Prompt::Agenda(p) => p.preview(),
+            Prompt::Search(p) => Some(p.preview()),
             _ => None,
         }
     }
@@ -671,6 +713,18 @@ mod tests {
         };
         let shown: String = close.choice_parts().into_iter().map(|(t, _)| t).collect();
         assert_eq!(shown, "([e]nregistrer, [n]e pas enregistrer, [o]ups)");
+    }
+
+    #[test]
+    fn the_number_of_occurrences_follows_the_search() {
+        let mut p = SearchPrompt::new("Ctrl+D f".into());
+        assert_eq!(p.preview(), (String::new(), true));
+        p.input = "été".into();
+        assert_eq!(p.preview(), ("aucune occurrence".into(), false));
+        p.count = 1;
+        assert_eq!(p.preview().0, "1 occurrence");
+        p.count = 4;
+        assert_eq!(p.preview(), ("4 occurrences".into(), true));
     }
 
     #[test]

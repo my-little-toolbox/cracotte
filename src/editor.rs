@@ -31,6 +31,7 @@ use crate::document::{BlockId, Document, Kind};
 use crate::fold::{Cycle, Folds, Global};
 use crate::ops::{self, Caret, Op};
 use crate::render::{self, Visible};
+use crate::search::Search;
 use crate::style;
 use crate::theme::DocTheme;
 
@@ -60,6 +61,12 @@ pub struct EditorState {
     pub read_only: bool,
     /// Un champ de ce document a le clavier (mis à jour à chaque image).
     pub has_focus: bool,
+    /// Recherche en cours (Ctrl+D f) : ses occurrences sont mises en
+    /// évidence.
+    pub search: Option<Search>,
+    /// Faire défiler jusqu'à cet endroit à la prochaine image, sans donner
+    /// le clavier au bloc (occurrence courante d'une recherche).
+    reveal: Option<Caret>,
 }
 
 impl EditorState {
@@ -175,6 +182,60 @@ pub fn go_to(doc: &Document, state: &mut EditorState, index: usize) {
     state.focus(Caret {
         block: block.id,
         at: 0,
+    });
+}
+
+/// Recherche `query` dans le document (Ctrl+D f, à chaque frappe) : la
+/// première occurrence au curseur ou après devient la courante, dépliée et
+/// montrée. Le curseur ne bouge pas tant que la recherche n'est pas finie.
+pub fn search(doc: &Document, state: &mut EditorState, query: &str) {
+    state.search = Some(Search::new(doc, query, state.current));
+    show_found(doc, state);
+}
+
+/// ↑ (`-1`) ou ↓ (`1`) pendant la recherche : occurrence précédente ou
+/// suivante.
+pub fn search_step(doc: &Document, state: &mut EditorState, step: i32) {
+    if let Some(search) = &mut state.search {
+        search.step(step);
+    }
+    show_found(doc, state);
+}
+
+/// Fin de la recherche : `keep` (Entrée), le curseur va sur l'occurrence
+/// courante ; sinon (Échap), il reste où il était. Plus rien n'est mis en
+/// évidence.
+pub fn end_search(doc: &Document, state: &mut EditorState, keep: bool) {
+    let found = state.search.take().and_then(|s| s.current());
+    state.reveal = None;
+    let caret = match found {
+        Some(m) if keep => Caret {
+            block: m.block,
+            at: m.start,
+        },
+        _ => match state.current {
+            Some(caret) => caret,
+            None => return state.focus_first(doc),
+        },
+    };
+    if let Some(index) = doc.index_of(caret.block) {
+        state.folded.reveal(doc, index);
+    }
+    state.current = Some(caret);
+    state.focus(caret);
+}
+
+/// Occurrence courante dépliée et amenée à l'écran.
+fn show_found(doc: &Document, state: &mut EditorState) {
+    let Some(found) = state.search.as_ref().and_then(Search::current) else {
+        return;
+    };
+    if let Some(index) = doc.index_of(found.block) {
+        state.folded.reveal(doc, index);
+    }
+    state.reveal = Some(Caret {
+        block: found.block,
+        at: found.start,
     });
 }
 
@@ -345,6 +406,12 @@ fn block(
     let block_task = block.task;
     let kind = block.kind;
     let request = state.focus_request.filter(|c| c.block == block.id);
+    let reveal = state.reveal.filter(|c| c.block == block.id);
+    let found = state
+        .search
+        .as_ref()
+        .map(|s| s.in_block(block.id))
+        .unwrap_or_default();
     if let Some(caret) = request {
         let mut edit = TextEditState::load(ui.ctx(), id).unwrap_or_default();
         let at = caret.at.min(block.text.chars().count());
@@ -401,7 +468,8 @@ fn block(
             (!block.links.is_empty() || !block.stamps.is_empty()).then(|| block.text.clone());
         let spans = (&block.links[..], &block.stamps[..]);
         let mut layouter = |ui: &Ui, text: &dyn TextBuffer, wrap_width: f32| -> Arc<Galley> {
-            let job = style::job(text.as_str(), kind, block_task, spans, theme, wrap_width);
+            let mut job = style::job(text.as_str(), kind, block_task, spans, theme, wrap_width);
+            style::highlight(&mut job, &found, theme);
             ui.ctx().fonts_mut(|f| f.layout_job(job))
         };
         let newline =
@@ -459,9 +527,13 @@ fn block(
             }
         }
 
-        if let Some(caret) = request {
-            output.response.request_focus();
-            state.focus_request = None;
+        if let Some(caret) = request.or(reveal) {
+            if request.is_some() {
+                output.response.request_focus();
+                state.focus_request = None;
+            } else {
+                state.reveal = None;
+            }
             // La zone qui défile suit le curseur d'un bloc à l'autre.
             let at = CCursor::new(caret.at.min(output.galley.text().chars().count()));
             let rect = output

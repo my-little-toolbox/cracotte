@@ -24,6 +24,7 @@ pub mod fold;
 pub mod inline;
 pub mod ops;
 pub mod render;
+pub mod search;
 pub mod style;
 pub mod syntax;
 pub mod theme;
