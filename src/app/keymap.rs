@@ -280,6 +280,7 @@ pub const BINDINGS: &[Binding] = &[
         op(Op::Move(1)),
     ),
     // Document
+    bind(('d', 'f'), "Rechercher…", Menu::View, Command::Search),
     bind(('d', 'o'), "Autre zone", Menu::View, Command::OtherWindow),
     bind(
         ('d', 'r'),

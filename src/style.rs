@@ -3,7 +3,7 @@
 
 use std::sync::Arc;
 
-use egui::text::{CCursor, LayoutJob, TextFormat};
+use egui::text::{ByteIndex, CCursor, LayoutJob, TextFormat};
 use egui::{
     Color32, CornerRadius, FontId, Frame, Galley, Painter, Rect, Shape, Stroke, StrokeKind, Vec2,
     pos2,
@@ -123,6 +123,61 @@ pub fn job(
     job.append(&text[written..], 0.0, plain);
     job.wrap.max_width = wrap_width;
     job
+}
+
+/// Occurrences d'une recherche (Ctrl+D f), caractères `début..fin` de
+/// `text`, mises en évidence dans `job` : fond de la sélection, et la
+/// courante (vrai) en couleurs inversées, fond de lien et texte du fond.
+pub fn highlight(job: &mut LayoutJob, found: &[(usize, usize, bool)], theme: &DocTheme) {
+    if found.is_empty() {
+        return;
+    }
+    let bytes: Vec<usize> = job
+        .text
+        .char_indices()
+        .map(|(i, _)| i)
+        .chain([job.text.len()])
+        .collect();
+    let byte = |at: usize| bytes[at.min(bytes.len() - 1)];
+    let ranges: Vec<(usize, usize, bool)> = found
+        .iter()
+        .map(|&(a, b, current)| (byte(a), byte(b), current))
+        .filter(|(a, b, _)| a < b)
+        .collect();
+    // Chaque section est coupée aux bornes des occurrences.
+    let mut sections = Vec::with_capacity(job.sections.len() + ranges.len() * 2);
+    for section in std::mem::take(&mut job.sections) {
+        let (start, end) = (section.byte_range.start.0, section.byte_range.end.0);
+        let mut cuts: Vec<usize> = ranges
+            .iter()
+            .flat_map(|&(a, b, _)| [a, b])
+            .filter(|&c| c > start && c < end)
+            .collect();
+        cuts.push(start);
+        cuts.push(end);
+        cuts.sort_unstable();
+        cuts.dedup();
+        for pair in cuts.windows(2) {
+            let mut piece = section.clone();
+            piece.byte_range = ByteIndex(pair[0])..ByteIndex(pair[1]);
+            if pair[0] != start {
+                piece.leading_space = 0.0;
+            }
+            if let Some(&(_, _, current)) = ranges
+                .iter()
+                .find(|(a, b, _)| *a <= pair[0] && pair[1] <= *b)
+            {
+                if current {
+                    piece.format.background = theme.link;
+                    piece.format.color = theme.background;
+                } else {
+                    piece.format.background = theme.selection;
+                }
+            }
+            sections.push(piece);
+        }
+    }
+    job.sections = sections;
 }
 
 /// Caractère sous le point `at` d'une mise en page (relatif à son coin haut

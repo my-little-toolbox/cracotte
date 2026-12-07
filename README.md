@@ -77,6 +77,10 @@ elle, un `.crac` aurait l'icône d'un fichier texte. Wasabi a la même.
   lui redonne ; `Ctrl+D o` passe de l'un à l'autre (comme `C-x o`). La
   ligne de mode de la zone qui n'a pas le clavier est grisée.
 - Titres repliables (triangle, Tab et Maj+Tab comme dans Org), avancement `[2/5]` des sections.
+- **Recherche** dans le document (`Ctrl+D f`) : le texte se tape dans la
+  barre d'état, qui compte les occurrences ; elles sont mises en évidence
+  dans la page (sections repliées dépliées), ↑ ↓ passent de l'une à
+  l'autre, Entrée y place le curseur, Échap le laisse où il était.
 - **Tâches**, à la manière d'Org : un titre porte un état, À FAIRE ou FAIT
   (`* TODO …` dans le fichier ; un clic sur l'état le fait passer au
   suivant), et une priorité `[#A]` à `[#C]`. L'avancement d'une section
@@ -178,7 +182,7 @@ touche. Le préfixe en attente s'affiche dans le buffer de raccourcis, en bas
 | Ctrl+G | Étiquette (« taG ») | `n` ajouter des étiquettes au titre, `d` en retirer une |
 | Ctrl+J | Date (« Jour ») | `.` date au curseur (ou la modifier), `!` date inactive, `p` prévoir, `e` échéance, `r` retirer la date prévue ou l'échéance, `→` / `←` jour suivant / précédent, `a` active / inactive, `m` montrer les échéances proches |
 | Ctrl+R | Agenda (« Rendez-vous ») | `a` semaine, `j` jour, `m` calendrier du mois, `→` / `←` période suivante / précédente, `.` aujourd'hui, `p` rappels du jour, `t` tâches à faire, `g` titres par étiquettes, `r` rechercher, `+` / `-` ajouter / retirer le document de l'agenda, `l` fichiers de l'agenda |
-| Ctrl+D | Document | `o` autre zone (document ↔ buffer du bas), `r` tout replier, `d` tout déplier, `c` vue d'ensemble → titres → tout (comme Maj+Tab), `t` thème suivant |
+| Ctrl+D | Document | `f` rechercher (↑ ↓ d'une occurrence à l'autre, Entrée y va), `o` autre zone (document ↔ buffer du bas), `r` tout replier, `d` tout déplier, `c` vue d'ensemble → titres → tout (comme Maj+Tab), `t` thème suivant |
 | Ctrl+H | Aide | `h` sommaire de l'aide, `a` à propos (logo, version), `e` écrire dans la page, `z` les zones de la fenêtre, `c` configuration et thèmes, `f` fermer le buffer du bas |
 
 Après **n'importe quel** préfixe, `h` affiche ses commandes dans le buffer

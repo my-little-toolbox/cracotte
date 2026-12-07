@@ -41,7 +41,7 @@ use file_browser::{Choice, FileBrowser, Purpose};
 use help::HelpPane;
 use prompt::{
     AgendaPrompt, AgendaQuery, Answer, DatePrompt, DateTarget, FileNamePrompt, LinkPrompt, Prompt,
-    Question, TagPrompt,
+    Question, SearchPrompt, TagPrompt,
 };
 
 /// Ce que l'utilisateur demande ; exécuté par `CracotteApp::run`.
@@ -71,6 +71,10 @@ pub enum Command {
     FoldAll(bool),
     /// Replier tout ce qui ne mène pas à un titre À FAIRE.
     ShowOpenTasks,
+    /// Rechercher dans le document courant (saisie dans la barre d'état).
+    Search,
+    /// Pendant la recherche : occurrence suivante (`1`) ou précédente (`-1`).
+    SearchMove(i32),
     /// Thème choisi, par son identifiant (enregistré dans les préférences).
     SetTheme(String),
     CycleTheme,
@@ -495,7 +499,23 @@ impl CracotteApp {
             Command::DateUnplan => self.ask_unplan(),
             Command::FollowLink { target, from_pane } => self.follow(&target, from_pane),
             Command::PromptSubmit => self.submit_prompt(),
+            Command::Search => {
+                self.prompt = Some(Prompt::Search(SearchPrompt::new(format!(
+                    "{} f",
+                    keymap::prefix_text('d')
+                ))));
+                self.pane_focus = false;
+                self.message.clear();
+            }
+            Command::SearchMove(step) => {
+                let buffer = &mut self.buffers[self.active];
+                editor::search_step(&buffer.doc, &mut buffer.editor, step);
+            }
             Command::PromptCancel => {
+                if matches!(self.prompt, Some(Prompt::Search(_))) {
+                    let buffer = &mut self.buffers[self.active];
+                    editor::end_search(&buffer.doc, &mut buffer.editor, false);
+                }
                 let naming = matches!(self.prompt, Some(Prompt::FileName(_)));
                 self.prompt = None;
                 self.give_up();
@@ -1173,6 +1193,7 @@ impl CracotteApp {
             Some(Prompt::Tag(_)) => return self.submit_tags(),
             Some(Prompt::Date(_)) => return self.submit_date(),
             Some(Prompt::Agenda(_)) => return self.submit_agenda(),
+            Some(Prompt::Search(_)) => return self.submit_search(),
             Some(Prompt::Ask(_)) | None => return,
         };
         if !prompt.submit() {
@@ -1208,6 +1229,40 @@ impl CracotteApp {
 
     /// Entrée sur le nom du fichier : enregistrement dans le dossier choisi
     /// (« Remplacer ? » si le fichier existe).
+    /// Entrée pendant la recherche : le curseur va sur l'occurrence
+    /// courante.
+    fn submit_search(&mut self) {
+        self.prompt = None;
+        self.pane_focus = false;
+        let buffer = &mut self.buffers[self.active];
+        let found = buffer.editor.search.as_ref().map(|s| s.matches.len());
+        editor::end_search(&buffer.doc, &mut buffer.editor, true);
+        self.message = match found {
+            Some(0) | None => "Aucune occurrence.".to_owned(),
+            _ => String::new(),
+        };
+    }
+
+    /// Le texte cherché a changé : nouvelles occurrences, comptées dans la
+    /// barre d'état.
+    fn update_search(&mut self, ctx: &egui::Context) {
+        let Some(Prompt::Search(prompt)) = &mut self.prompt else {
+            return;
+        };
+        let buffer = &mut self.buffers[self.active];
+        let editor = &mut buffer.editor;
+        if editor
+            .search
+            .as_ref()
+            .is_some_and(|s| s.query == prompt.input)
+        {
+            return;
+        }
+        editor::search(&buffer.doc, editor, &prompt.input);
+        prompt.count = editor.search.as_ref().map_or(0, |s| s.matches.len());
+        ctx.request_repaint();
+    }
+
     fn submit_file_name(&mut self) {
         let Some(Prompt::FileName(prompt)) = &self.prompt else {
             return;
@@ -1833,8 +1888,17 @@ impl eframe::App for CracotteApp {
             return;
         }
         if self.prompt.is_some() {
+            let searching = matches!(self.prompt, Some(Prompt::Search(_)));
             raw_input.events.retain(|event| {
                 let command = match event {
+                    egui::Event::Key {
+                        key: key @ (egui::Key::ArrowUp | egui::Key::ArrowDown),
+                        pressed: true,
+                        modifiers,
+                        ..
+                    } if searching && modifiers.is_none() => {
+                        Command::SearchMove(if *key == egui::Key::ArrowUp { -1 } else { 1 })
+                    }
                     egui::Event::Key {
                         key: egui::Key::Enter,
                         pressed: true,
@@ -1989,6 +2053,7 @@ impl eframe::App for CracotteApp {
                 Some(prompt) => prompt::show(ui, prompt, &theme, mode_line::SHORTCUT_ZONE),
                 None => mode_line::status(ui, self.chords.pending(), &self.message, &theme),
             });
+        self.update_search(&ctx);
         if self.pane_focus
             && matches!(
                 self.pane,
