@@ -7,9 +7,11 @@ Tapez Ctrl+D puis l'une de ces touches. Échap annule.
 ** Ctrl+D o — Autre zone
 Passe le clavier du document au buffer du bas, ou l'inverse, comme C-x o dans Emacs. La ligne de mode de la zone qui n'a pas le clavier est grisée.
 ** Ctrl+D r — Tout replier
-Replie toutes les sections du document.
+Replie toutes les sections du document : il ne reste que les titres de premier niveau.
 ** Ctrl+D d — Tout déplier
 Déplie toutes les sections du document.
+** Ctrl+D c — Vue d'ensemble, titres, tout (Maj+Tab)
+Comme Maj+Tab : le document passe de la vue d'ensemble (titres de premier niveau) à tous les titres (sans le texte), puis tout déplié, et recommence. La barre d'état nomme l'état atteint.
 ** Ctrl+D t — Thème suivant
 Passe au thème suivant dans la liste d'Affichage › Thème : egui clair, egui sombre, puis les thèmes tartan installés.
 ** Ctrl+D h — Aide

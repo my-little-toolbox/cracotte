@@ -76,7 +76,7 @@ elle, un `.crac` aurait l'icône d'un fichier texte. Wasabi a la même.
   Un clic dans le document lui rend le clavier, un clic dans le buffer le
   lui redonne ; `Ctrl+D o` passe de l'un à l'autre (comme `C-x o`). La
   ligne de mode de la zone qui n'a pas le clavier est grisée.
-- Titres repliables (triangle), avancement `[2/5]` des sections.
+- Titres repliables (triangle, Tab et Maj+Tab comme dans Org), avancement `[2/5]` des sections.
 - **Tâches**, à la manière d'Org : un titre porte un état, À FAIRE ou FAIT
   (`* TODO …` dans le fichier ; un clic sur l'état le fait passer au
   suivant), et une priorité `[#A]` à `[#C]`. L'avancement d'une section
@@ -139,13 +139,13 @@ touche. Le préfixe en attente s'affiche dans le buffer de raccourcis, en bas
 | Préfixe | | Suite |
 |---|---|---|
 | Ctrl+F | Fichier | `n` nouveau, `o` ouvrir, `s` enregistrer, `a` enregistrer sous, `f` fermer le document, `→` / `←` document suivant / précédent (en boucle), `l` liste des documents, `q` quitter |
-| Ctrl+T | Titre | `d` titre du document, `n` nouveau titre, `1` `2` `3` titre 1/2/3, `+` monter d'un cran (Titre 2 → Titre 1), `-` descendre, `r` replier / déplier la section |
+| Ctrl+T | Titre | `d` titre du document, `n` nouveau titre, `1` `2` `3` titre 1/2/3, `+` monter d'un cran (Titre 2 → Titre 1), `-` descendre, `r` replier / déplier la section (comme Tab) |
 | Ctrl+K | Case à cocher (« checK ») | `k` cocher / décocher, `n` nouvelle case, `t` transformer en case, `+` imbriquer, `-` désimbriquer |
 | Ctrl+E | Tâche (« État ») | `e` changer d'état, `t` à faire, `f` fait, `s` sans état, `a` `b` `c` priorité A/B/C, `+` `-` monter / baisser la priorité, `p` sans priorité, `%` avancement en pourcentage / fraction, `m` montrer les tâches à faire |
 | Ctrl+P | Paragraphe | `n` nouveau paragraphe, `t` transformer en texte |
 | Ctrl+B | Bloc | `↑` monter le bloc, `↓` descendre |
 | Ctrl+N | Lien | `n` créer un lien, `e` le modifier, `d` le supprimer |
-| Ctrl+D | Document | `o` autre zone (document ↔ buffer du bas), `r` tout replier, `d` tout déplier, `t` thème suivant |
+| Ctrl+D | Document | `o` autre zone (document ↔ buffer du bas), `r` tout replier, `d` tout déplier, `c` vue d'ensemble → titres → tout (comme Maj+Tab), `t` thème suivant |
 | Ctrl+H | Aide | `h` sommaire de l'aide, `a` à propos (logo, version), `e` écrire dans la page, `z` les zones de la fenêtre, `c` configuration et thèmes, `f` fermer le buffer du bas |
 
 Après **n'importe quel** préfixe, `h` affiche ses commandes dans le buffer
@@ -167,6 +167,8 @@ Touches de frappe (dans le texte) :
 | Retour arrière en début de bloc | titre ou case → texte ; texte → rejoint le bloc précédent |
 | Suppr en fin de bloc | rattache le bloc suivant |
 | ↑ / ↓ en haut / en bas d'un bloc | bloc précédent / suivant |
+| Tab | section repliée → sous-titres → dépliée (comme Org) |
+| Maj+Tab | document : vue d'ensemble → tous les titres → tout déplié |
 
 ## Manuel
 

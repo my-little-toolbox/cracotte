@@ -173,9 +173,9 @@ pub const BINDINGS: &[Binding] = &[
     ),
     bind(
         ('t', 'r'),
-        "Replier / déplier la section",
+        "Replier / déplier la section (Tab)",
         Menu::Title,
-        Command::FoldSection,
+        Command::CycleSection,
     ),
     // Case à cocher
     bind(
@@ -283,6 +283,12 @@ pub const BINDINGS: &[Binding] = &[
         "Tout déplier",
         Menu::View,
         Command::FoldAll(false),
+    ),
+    bind(
+        ('d', 'c'),
+        "Vue d'ensemble, titres, tout (Maj+Tab)",
+        Menu::View,
+        Command::CycleAll,
     ),
     bind(('d', 't'), "Thème suivant", Menu::View, Command::CycleTheme),
     // Lien

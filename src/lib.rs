@@ -18,6 +18,7 @@
 
 pub mod document;
 pub mod editor;
+pub mod fold;
 pub mod inline;
 pub mod ops;
 pub mod render;

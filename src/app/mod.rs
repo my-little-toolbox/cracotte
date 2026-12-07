@@ -26,7 +26,8 @@ mod welcome;
 use std::path::PathBuf;
 
 use cracotte::document::Kind;
-use cracotte::editor;
+use cracotte::editor::{self, EditorState};
+use cracotte::fold::Folds;
 use cracotte::ops::Op;
 use cracotte::theme::DocTheme;
 use cracotte::{Document, style};
@@ -55,8 +56,12 @@ pub enum Command {
     Block(Op),
     /// Ajouter le titre du document, ou y aller.
     DocumentTitle,
-    /// Replier ou déplier la section du curseur.
-    FoldSection,
+    /// Tab : section du curseur à l'état suivant (repliée, sous-titres,
+    /// dépliée), dans la zone qui a le clavier.
+    CycleSection,
+    /// Maj+Tab : tout le document à l'état suivant (vue d'ensemble, tous
+    /// les titres, tout déplié), dans la zone qui a le clavier.
+    CycleAll,
     FoldAll(bool),
     /// Replier tout ce qui ne mène pas à un titre À FAIRE.
     ShowOpenTasks,
@@ -278,26 +283,29 @@ impl CracotteApp {
                 }
             }
             Command::DocumentTitle => self.buffer_mut().editor.focus_title(),
-            Command::FoldSection => {
-                let buffer = self.buffer_mut();
-                editor::toggle_section(&buffer.doc, &mut buffer.editor);
+            Command::CycleSection => {
+                let (doc, editor) = self.focused_editor();
+                if let Some(cycle) = editor::cycle_section(doc, editor) {
+                    self.message = cycle.label().to_owned();
+                }
+            }
+            Command::CycleAll => {
+                let (doc, editor) = self.focused_editor();
+                self.message = editor::cycle_all(doc, editor).label().to_owned();
             }
             Command::FoldAll(fold) => {
                 let buffer = self.buffer_mut();
-                buffer.editor.folded.clear();
-                if fold {
-                    let headings = buffer
-                        .doc
-                        .blocks
-                        .iter()
-                        .filter(|b| matches!(b.kind, Kind::Heading(_)))
-                        .map(|b| b.id);
-                    buffer.editor.folded.extend(headings);
-                }
+                let folds = if fold {
+                    Folds::overview(&buffer.doc)
+                } else {
+                    Folds::default()
+                };
+                editor::set_folds(&buffer.doc, &mut buffer.editor, folds);
             }
             Command::ShowOpenTasks => {
                 let buffer = self.buffer_mut();
-                buffer.editor.folded = buffer.doc.folds_for_open_tasks().into_iter().collect();
+                let folds = Folds::only(buffer.doc.folds_for_open_tasks());
+                editor::set_folds(&buffer.doc, &mut buffer.editor, folds);
             }
             Command::SetTheme(id) => self.set_theme(id),
             Command::CycleTheme => {
@@ -726,6 +734,18 @@ impl CracotteApp {
             }
             self.focus_document();
         }
+    }
+
+    /// Document et éditeur de la zone qui a le clavier : l'aide du buffer
+    /// du bas, ou le document courant.
+    fn focused_editor(&mut self) -> (&Document, &mut EditorState) {
+        if self.pane_focus
+            && let Some(Pane::Help(help)) = &mut self.pane
+        {
+            return (&help.doc, &mut help.editor);
+        }
+        let buffer = &mut self.buffers[self.active];
+        (&buffer.doc, &mut buffer.editor)
     }
 
     /// Le buffer du bas prend le clavier : les flèches le font défiler.
@@ -1273,6 +1293,25 @@ impl eframe::App for CracotteApp {
         if self.welcome && !self.pane_focus {
             self.welcome_keys(raw_input);
         }
+        // Tab et Maj+Tab replient et déplient (comme dans Org), dans le
+        // document comme dans l'aide ; egui ne s'en sert jamais pour passer
+        // d'un champ à l'autre.
+        raw_input.events.retain(|event| match event {
+            egui::Event::Key {
+                key: egui::Key::Tab,
+                pressed,
+                modifiers,
+                ..
+            } => {
+                if *pressed && modifiers.is_none() {
+                    self.queued.push(Command::CycleSection);
+                } else if *pressed && modifiers.matches_exact(egui::Modifiers::SHIFT) {
+                    self.queued.push(Command::CycleAll);
+                }
+                false
+            }
+            _ => true,
+        });
         if self.pane.is_none() {
             return;
         }
