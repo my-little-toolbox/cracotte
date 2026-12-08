@@ -60,6 +60,11 @@ pub struct DocTheme {
     pub mode_line_inactive_text: Color32,
     /// Marges autour du document.
     pub padding: Margin,
+    /// Taille du texte courant (`style::TEXT_SIZE` par défaut) ; titres,
+    /// retraits, espacements, flèches, cases et badges en sont
+    /// proportionnels. Une application qui intègre le rendu la réduit pour
+    /// un aperçu dans une zone étroite (Wasabi, zone d'informations).
+    pub text_size: f32,
 }
 
 const fn pill(background: Color32, text: Color32) -> Pill {
@@ -123,6 +128,7 @@ impl DocTheme {
             mode_line_inactive: v.panel_fill,
             mode_line_inactive_text: v.weak_text_color(),
             padding: Margin::symmetric(22, 16),
+            text_size: crate::style::TEXT_SIZE,
         }
     }
 
@@ -194,6 +200,7 @@ impl DocTheme {
                 .style("cracotte-document")
                 .padding
                 .map_or(f.padding, tartan::Sides::margin),
+            text_size: f.text_size,
         }
     }
 

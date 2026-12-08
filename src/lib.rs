@@ -12,6 +12,8 @@
 //!     Some(t) => cracotte::theme::DocTheme::from_theme(&t, &cracotte::theme::DocTheme::egui_dark()),
 //!     None => cracotte::theme::DocTheme::egui_dark(),
 //! };
+//! // Texte plus petit (15 points par défaut) pour une zone étroite.
+//! let theme = cracotte::theme::DocTheme { text_size: 11.0, ..theme };
 //! cracotte::style::frame(&theme).show(ui, |ui| {
 //!     cracotte::render::show(ui, &doc, &theme, &mut etat);
 //! });

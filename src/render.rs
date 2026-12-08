@@ -153,20 +153,20 @@ pub fn show(
     if !doc.title.is_empty() {
         let job = egui::text::LayoutJob::simple_singleline(
             doc.title.clone(),
-            style::title_font(),
+            style::title_font(theme),
             theme.title,
         );
         ui.add(Label::new(job).wrap());
-        ui.add_space(style::TEXT_SIZE);
+        ui.add_space(theme.text_size);
     }
     let mut previous = None;
     for line in visible(doc, &state.folded, false) {
         let block = &doc.blocks[line.index];
-        ui.add_space(style::space_before(block.kind, previous));
+        ui.add_space(style::space_before(block.kind, previous, theme));
         previous = Some(block.kind);
         ui.horizontal_top(|ui| {
-            ui.add_space(style::indent(block.kind));
-            let size = style::marker_size(block.kind);
+            ui.add_space(style::indent(block.kind, theme));
+            let size = style::marker_size(block.kind, theme);
             match block.kind {
                 Kind::Heading(_) => {
                     let (rect, response) =
@@ -225,6 +225,7 @@ pub fn show(
                 ui.add_space(style::planning_indent(
                     block.kind,
                     ui.spacing().item_spacing.x,
+                    theme,
                 ));
                 ui.add(Label::new(galley));
             });
