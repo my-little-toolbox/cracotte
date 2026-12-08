@@ -230,16 +230,30 @@ pub fn link_at<'a>(galley: &Galley, links: &'a [Link], at: Vec2) -> Option<&'a L
     links.iter().find(|l| l.start <= index && index < l.end)
 }
 
-/// Retrait à gauche du bloc.
-pub fn indent(kind: Kind, theme: &DocTheme) -> f32 {
+/// Retrait à gauche du bloc. `section` : niveau du titre sous lequel il
+/// se trouve. Tout bloc d'une section s'aligne sur le texte de son titre
+/// (après la flèche), et un sous-titre aussi : on voit d'un coup d'œil à
+/// quelle section appartient un paragraphe. `spacing` : écart d'egui entre
+/// deux éléments d'une rangée (entre la flèche et le texte du titre).
+pub fn indent(kind: Kind, section: Option<usize>, spacing: f32, theme: &DocTheme) -> f32 {
     let size = theme.text_size;
-    match kind {
-        Kind::Heading(level) => (level.saturating_sub(1)) as f32 * size * 0.9,
+    let own = match kind {
+        Kind::Heading(level) => {
+            return heading_text_start(level.saturating_sub(1), spacing, theme);
+        }
         Kind::Item { depth, .. } => depth as f32 * size * 1.6 + size * 0.2,
         // Une instruction locale, en retrait sous le bloc qu'elle concerne.
         Kind::Directive { local: true } => size * 1.2,
         _ => 0.0,
-    }
+    };
+    section.map_or(0.0, |level| heading_text_start(level, spacing, theme)) + own
+}
+
+/// Début du texte d'un titre de niveau `level` (0 : aucun titre, le bord).
+fn heading_text_start(level: usize, spacing: f32, theme: &DocTheme) -> f32 {
+    (1..=level).fold(0.0, |start, l| {
+        start + marker_size(Kind::Heading(l), theme) + spacing
+    })
 }
 
 /// Espace avant le bloc, selon ce qui le précède.
@@ -247,18 +261,21 @@ pub fn space_before(kind: Kind, previous: Option<Kind>, theme: &DocTheme) -> f32
     let size = theme.text_size;
     match (previous, kind) {
         (None, _) => 0.0,
+        // Une instruction et ses dates restent collées à leur bloc.
         (_, Kind::Directive { local: true }) => 1.0,
-        (_, Kind::Heading(1)) => size * 1.1,
-        (_, Kind::Heading(_)) => size * 0.7,
-        (Some(Kind::Item { .. }), Kind::Item { .. }) => 1.0,
-        _ => size * 0.45,
+        // De l'air autour des titres : avant, plus qu'après.
+        (_, Kind::Heading(1)) => size * 1.7,
+        (_, Kind::Heading(_)) => size * 1.2,
+        (Some(Kind::Heading(_)), _) => size * 0.6,
+        (Some(Kind::Item { .. }), Kind::Item { .. }) => size * 0.3,
+        _ => size * 0.75,
     }
 }
 
 /// Retrait de la ligne des dates d'un titre : sous son texte, après la
 /// flèche (`spacing` : écart d'egui entre deux éléments d'une rangée).
 pub fn planning_indent(kind: Kind, spacing: f32, theme: &DocTheme) -> f32 {
-    indent(kind, theme) + marker_size(kind, theme) + spacing
+    indent(kind, None, spacing, theme) + marker_size(kind, theme) + spacing
 }
 
 /// Carré de la marge gauche d'un titre (flèche) ou d'une case.
@@ -690,6 +707,26 @@ mod tests {
     use super::*;
 
     #[test]
+    fn a_block_lines_up_with_the_text_of_its_heading() {
+        let theme = DocTheme::egui_light();
+        let gap = ITEM_SPACING.x;
+        let text_of = |level| planning_indent(Kind::Heading(level), gap, &theme);
+        // Un sous-titre commence sous le texte de son titre…
+        assert_eq!(indent(Kind::Heading(1), None, gap, &theme), 0.0);
+        assert_eq!(indent(Kind::Heading(2), None, gap, &theme), text_of(1));
+        assert_eq!(indent(Kind::Heading(3), None, gap, &theme), text_of(2));
+        // … et tout bloc d'une section aussi, avant comme sous un titre.
+        assert_eq!(indent(Kind::Paragraph, None, gap, &theme), 0.0);
+        assert_eq!(indent(Kind::Paragraph, Some(3), gap, &theme), text_of(3));
+        let item = Kind::Item {
+            checked: false,
+            depth: 0,
+        };
+        assert!(indent(item, Some(2), gap, &theme) > text_of(2));
+        assert!(indent(item, Some(2), gap, &theme) < text_of(3));
+    }
+
+    #[test]
     fn everything_follows_the_text_size() {
         let normal = DocTheme::egui_light();
         let small = DocTheme {
@@ -705,7 +742,12 @@ mod tests {
             checked: false,
             depth: 2,
         };
-        assert_eq!(indent(item, &small) * 2.0, indent(item, &normal));
+        for section in [None, Some(1), Some(3)] {
+            assert_eq!(
+                indent(item, section, 3.0, &small) * 2.0,
+                indent(item, section, 6.0, &normal)
+            );
+        }
         assert_eq!(title_font(&small).size * 2.0, title_font(&normal).size);
         assert_eq!(
             space_before(Kind::Heading(1), Some(Kind::Paragraph), &small) * 2.0,

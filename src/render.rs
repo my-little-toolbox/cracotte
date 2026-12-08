@@ -27,6 +27,8 @@ pub(crate) struct Visible {
     pub progress: Option<Progress>,
     pub folded: bool,
     pub partial: bool,
+    /// Niveau du titre dont la section contient le bloc (retrait).
+    pub section: Option<usize>,
 }
 
 impl Visible {
@@ -85,7 +87,13 @@ pub(crate) fn visible(doc: &Document, folded: &Folds, directives: bool) -> Vec<V
     let mut out = Vec::new();
     // Blocs cachés par un repli : `début..fin`.
     let mut hidden = 0..0;
+    // Niveau du dernier titre rencontré, caché ou non.
+    let mut level = None;
     for (index, block) in doc.blocks.iter().enumerate() {
+        let section_level = level;
+        if let Kind::Heading(l) = block.kind {
+            level = Some(l);
+        }
         if hidden.contains(&index) {
             continue;
         }
@@ -96,6 +104,7 @@ pub(crate) fn visible(doc: &Document, folded: &Folds, directives: bool) -> Vec<V
                     progress: None,
                     folded: false,
                     partial: false,
+                    section: section_level,
                 });
             }
             continue;
@@ -133,6 +142,7 @@ pub(crate) fn visible(doc: &Document, folded: &Folds, directives: bool) -> Vec<V
             progress,
             folded: is_folded,
             partial,
+            section: section_level,
         });
     }
     out
@@ -165,7 +175,12 @@ pub fn show(
         ui.add_space(style::space_before(block.kind, previous, theme));
         previous = Some(block.kind);
         ui.horizontal_top(|ui| {
-            ui.add_space(style::indent(block.kind, theme));
+            ui.add_space(style::indent(
+                block.kind,
+                line.section,
+                ui.spacing().item_spacing.x,
+                theme,
+            ));
             let size = style::marker_size(block.kind, theme);
             match block.kind {
                 Kind::Heading(_) => {
