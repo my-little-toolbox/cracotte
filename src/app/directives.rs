@@ -4,16 +4,18 @@
 use super::*;
 
 impl CracotteApp {
-    /// Ctrl+D i : formulaire de l'instruction où se trouve le curseur.
+    /// Ctrl+D i : formulaire de l'instruction où se trouve le curseur, ou
+    /// de l'image sélectionnée (ses clefs `@image.…`).
     pub(super) fn edit_directive(&mut self) {
         let buffer = &self.buffers[self.active];
+        let shown = buffer.editor.show_directives;
         let block = buffer
             .editor
             .current
-            .filter(|_| buffer.editor.show_directives && !buffer.editor.in_title)
+            .filter(|_| !buffer.editor.in_title)
             .and_then(|c| buffer.doc.index_of(c.block))
             .map(|i| &buffer.doc.blocks[i])
-            .filter(|b| !b.kind.is_text());
+            .filter(|b| b.kind == Kind::Image || shown && !b.kind.is_text());
         let Some(block) = block else {
             self.message = format!(
                 "Pas d'instruction au curseur ({} affiche les instructions).",

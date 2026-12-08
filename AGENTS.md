@@ -14,8 +14,9 @@ le clavier, `docs/format.md` le format d'enregistrement `.crac`.
 - Code bien découpé ; `cargo run` doit fonctionner du premier coup.
 - Linux seulement. `Cargo.lock` versionné.
 - Le **rendu** doit rester intégrable à Wasabi (`../wasabi`) : la
-  bibliothèque (`src/lib.rs` et ses modules) ne dépend que d'`egui`, jamais
-  d'`eframe` ni de `src/app/`. Wasabi l'utilise pour l'aperçu des `.crac`
+  bibliothèque (`src/lib.rs` et ses modules) ne dépend que d'`egui` (plus
+  `image` pour les images des documents), jamais d'`eframe` ni de
+  `src/app/`. Wasabi l'utilise pour l'aperçu des `.crac`
   (zone d'informations en texte réduit : `DocTheme::text_size`). Toute
   taille dans `style.rs` se déduit de `theme.text_size`, jamais de
   `TEXT_SIZE` directement (valeur par défaut seulement ; test

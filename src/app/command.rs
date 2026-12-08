@@ -126,6 +126,16 @@ pub enum Command {
     EditDirective,
     /// Dans le formulaire : appliquer au document.
     FormSubmit,
+    /// Choisir une image à insérer (buffer du bas), puis la lier ou
+    /// l'intégrer (question à une lettre).
+    AskImage,
+    /// Image collée (Ctrl+V) : l'intégrer au curseur.
+    PasteImage,
+    /// Intégrer au document l'image liée sous le curseur.
+    EmbedImage,
+    /// Image sous le curseur : plus grande (`1`), plus petite (`-1`), ou à
+    /// sa taille d'origine (`0`).
+    ResizeImage(i32),
 }
 
 /// Défilement du buffer du bas au clavier.
@@ -488,6 +498,10 @@ impl CracotteApp {
                 self.start_prompt(Prompt::Agenda(AgendaPrompt::new(query, input, chord)));
             }
             Command::AgendaFile(add) => self.agenda_file(add),
+            Command::AskImage => self.ask_image(),
+            Command::PasteImage => self.paste_image(),
+            Command::EmbedImage => self.embed_image(),
+            Command::ResizeImage(step) => self.resize_image(step),
         }
     }
 }

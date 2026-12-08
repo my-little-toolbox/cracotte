@@ -9,6 +9,7 @@ use egui::{Label, Sense, Ui, Vec2};
 
 use crate::document::{Document, Kind, Progress};
 use crate::fold::{self, Folds};
+use crate::picture::{self, Picture};
 use crate::style;
 use crate::theme::DocTheme;
 
@@ -17,6 +18,9 @@ use crate::theme::DocTheme;
 pub struct ViewState {
     /// Ce qui est replié.
     pub folded: Folds,
+    /// Dossier du document : une image liée par un chemin relatif part de
+    /// là.
+    pub base_dir: Option<std::path::PathBuf>,
 }
 
 /// Une ligne affichée : bloc, avancement (de sa section s'il est un titre,
@@ -97,7 +101,7 @@ pub(crate) fn visible(doc: &Document, folded: &Folds, directives: bool) -> Vec<V
         if hidden.contains(&index) {
             continue;
         }
-        if !block.kind.is_text() {
+        if !block.kind.is_selectable() {
             if directives {
                 out.push(Visible {
                     index,
@@ -148,6 +152,33 @@ pub(crate) fn visible(doc: &Document, folded: &Folds, directives: bool) -> Vec<V
     out
 }
 
+/// Une image, à sa taille (réduite à la largeur de la page).
+fn image(ui: &mut Ui, doc: &Document, line: &Visible, theme: &DocTheme, state: &ViewState) {
+    let picture = Picture::read(&doc.blocks[line.index].text);
+    let loaded = picture::load(ui.ctx(), doc, &picture, state.base_dir.as_deref());
+    ui.horizontal_top(|ui| {
+        ui.add_space(style::indent(
+            Kind::Image,
+            line.section,
+            ui.spacing().item_spacing.x,
+            theme,
+        ));
+        let max_width = ui.available_width();
+        match loaded {
+            Ok(loaded) => {
+                let size = picture.size.unwrap_or(loaded.size);
+                let shown = style::image_size(size, theme, max_width);
+                ui.add(egui::Image::new(&loaded.texture).fit_to_exact_size(shown));
+            }
+            Err(message) => {
+                let shown = style::missing_image_size(theme, max_width);
+                let (rect, _) = ui.allocate_exact_size(shown, Sense::hover());
+                style::missing_image(ui.painter(), rect, &message, theme);
+            }
+        }
+    });
+}
+
 /// Dessine le document dans `ui` (sans défilement : à l'appelant de le
 /// placer dans une zone qui défile, et dans `style::frame`). Renvoie la
 /// cible du lien cliqué, s'il y en a un.
@@ -174,6 +205,10 @@ pub fn show(
         let block = &doc.blocks[line.index];
         ui.add_space(style::space_before(block.kind, previous, theme));
         previous = Some(block.kind);
+        if block.kind == Kind::Image {
+            image(ui, doc, &line, theme, state);
+            continue;
+        }
         ui.horizontal_top(|ui| {
             ui.add_space(style::indent(
                 block.kind,

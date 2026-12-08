@@ -39,6 +39,7 @@ impl CracotteApp {
                 let prompt = FileNamePrompt::new(self.buffer().id, dir, name, chord);
                 self.start_prompt(Prompt::FileName(prompt));
             }
+            Choice::Image(path) => self.ask_link_or_embed(path),
             Choice::Error(message) => self.message = message,
         }
     }
@@ -166,6 +167,7 @@ impl CracotteApp {
                 Question::Overwrite { .. } => "Rien n'a été enregistré.",
                 Question::Untag { .. } => "Aucune étiquette retirée.",
                 Question::Unplan { .. } => "Aucune date retirée.",
+                Question::Image { .. } => "Aucune image insérée.",
             }
             .to_owned();
             return self.give_up();
@@ -189,11 +191,21 @@ impl CracotteApp {
             }
             return;
         }
+        if let Question::Image {
+            buffer,
+            block,
+            path,
+        } = question
+        {
+            let embed = answer == Answer::EmbedImage;
+            return self.insert_image_file(buffer, block, &path, embed);
+        }
         let (Question::Quit { buffer, .. }
         | Question::Close { buffer, .. }
         | Question::Overwrite { buffer, .. }
         | Question::Untag { buffer, .. }
-        | Question::Unplan { buffer, .. }) = question;
+        | Question::Unplan { buffer, .. }
+        | Question::Image { buffer, .. }) = question;
         let Some(index) = self.buffers.iter().position(|b| b.id == buffer) else {
             return self.continue_quit();
         };

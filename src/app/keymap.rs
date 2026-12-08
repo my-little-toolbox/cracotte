@@ -1,7 +1,7 @@
 //! Raccourcis composés, à la manière d'Emacs : Ctrl+<préfixe> puis une
 //! touche. Le préfixe est mnémonique (f : fichier, t : titre, k : case,
 //! « checK », e : état d'une tâche, g : étiquette, « taG », j : date,
-//! « Jour », r : agenda, « Rendez-vous », h : aide…). Ctrl+C, Ctrl+V, Ctrl+X restent copier, coller,
+//! « Jour », r : agenda, « Rendez-vous », o : objet (image), h : aide…). Ctrl+C, Ctrl+V, Ctrl+X restent copier, coller,
 //! couper. Échap annule un préfixe en attente ; `h` après n'importe quel
 //! préfixe ouvre sa page du manuel (`manual/*.crac`) dans le buffer du bas.
 //!
@@ -35,6 +35,7 @@ pub enum Menu {
     Paragraph,
     Block,
     Link,
+    Object,
     Tag,
     Date,
     View,
@@ -56,7 +57,7 @@ const fn prefix(key: char, name: &'static str, page: &'static str) -> Prefix {
 }
 
 /// Les préfixes, dans l'ordre des menus et de l'aide.
-pub const PREFIXES: [Prefix; 12] = [
+pub const PREFIXES: [Prefix; 13] = [
     prefix('f', "Fichier", "fichier"),
     prefix('t', "Titre", "titre"),
     prefix('k', "Case à cocher", "case"),
@@ -64,6 +65,7 @@ pub const PREFIXES: [Prefix; 12] = [
     prefix('p', "Paragraphe", "paragraphe"),
     prefix('b', "Bloc", "bloc"),
     prefix('n', "Lien", "liens"),
+    prefix('o', "Objet", "objets"),
     prefix('g', "Étiquette", "etiquettes"),
     prefix('j', "Date", "dates"),
     prefix('r', "Agenda", "agenda"),
@@ -477,6 +479,32 @@ pub const BINDINGS: &[Binding] = &[
         "Fichiers de l'agenda",
         Menu::Agenda,
         Command::AgendaFiles,
+    ),
+    // Objets (images)
+    bind(('o', 'i'), "Image…", Menu::Insert, Command::AskImage),
+    bind(
+        ('o', 'e'),
+        "Intégrer l'image",
+        Menu::Object,
+        Command::EmbedImage,
+    ),
+    bind(
+        ('o', '+'),
+        "Agrandir l'image",
+        Menu::Object,
+        Command::ResizeImage(1),
+    ),
+    bind(
+        ('o', '-'),
+        "Réduire l'image",
+        Menu::Object,
+        Command::ResizeImage(-1),
+    ),
+    bind(
+        ('o', 'o'),
+        "Taille d'origine",
+        Menu::Object,
+        Command::ResizeImage(0),
     ),
     // Aide
     bind(

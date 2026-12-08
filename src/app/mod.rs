@@ -12,7 +12,8 @@
 //! `layout` (mise en page), `focus` (zone qui a le clavier), `session`
 //! (ouvrir, enregistrer, fermer, quitter), `prompts` (saisies sur le
 //! document), `directives` (formulaire d'une instruction),
-//! `agenda_actions` (agenda) et `themes` (préférences et thème).
+//! `agenda_actions` (agenda), `images` (images du document) et `themes`
+//! (préférences et thème).
 
 mod agenda;
 mod agenda_actions;
@@ -27,6 +28,7 @@ mod files;
 mod focus;
 mod form;
 mod help;
+mod images;
 mod input;
 mod keymap;
 mod layout;
@@ -131,6 +133,8 @@ pub struct CracotteApp {
     /// Le titre du document avait le clavier à l'image précédente.
     title_had_focus: bool,
     title: String,
+    /// Image collée (Ctrl+V), en attente d'être intégrée au document.
+    pasted: Option<std::sync::Arc<egui::ColorImage>>,
 }
 
 impl CracotteApp {
@@ -166,6 +170,7 @@ impl CracotteApp {
             closing: None,
             reminders: reminders::Reminders::default(),
             title: String::new(),
+            pasted: None,
         };
         app.load_settings();
         app.apply_theme(&cc.egui_ctx);

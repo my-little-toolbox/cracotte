@@ -2,9 +2,9 @@
 //! ligne non reconnue est du texte. L'écriture relue redonne le même
 //! document (tests).
 
-use crate::document::{Block, Document, Kind};
-use crate::inline;
+use crate::document::{Blob, Block, Document, Kind};
 use crate::syntax::{self, Line};
+use crate::{inline, picture};
 
 pub fn parse(source: &str) -> Document {
     let mut doc = Document::empty();
@@ -19,7 +19,17 @@ pub fn parse(source: &str) -> Document {
     // La ligne précédente était une instruction : une clef de la même s'y
     // ajoute (`@api.url …` puis `@api.method …`).
     let mut after_directive = false;
+    // Données d'une image intégrée en cours de lecture (`@data nom type`
+    // puis ses lignes de base64, jusqu'à une ligne vide).
+    let mut data: Option<(String, String, String)> = None;
     for line in source.lines() {
+        if let Some((_, _, text)) = &mut data {
+            if !line.trim().is_empty() {
+                text.push_str(line.trim());
+                continue;
+            }
+            end_data(&mut doc, data.take());
+        }
         let mut continues = false;
         let mut heading = false;
         let mut directive = false;
@@ -73,6 +83,36 @@ pub fn parse(source: &str) -> Document {
                 name: "title",
                 value,
             } => doc.title = value.to_owned(),
+            Line::Directive {
+                name: picture::DATA,
+                value,
+            } => {
+                let (name, mime) = value.split_once(' ').unwrap_or((value, ""));
+                data = Some((name.to_owned(), mime.trim().to_owned(), String::new()));
+            }
+            Line::Directive { name, value } if is_image(name) => {
+                directive = true;
+                glued = true;
+                let text = if value.is_empty() {
+                    name.to_owned()
+                } else {
+                    format!("{name} {value}")
+                };
+                match doc.blocks.last_mut() {
+                    // Une clef de plus de l'image juste au-dessus, à moins
+                    // qu'elle ne l'ait déjà (une autre image commence).
+                    Some(last)
+                        if after_directive
+                            && last.kind == Kind::Image
+                            && name.contains('.')
+                            && !last.text.lines().any(|l| l.split(' ').next() == Some(name)) =>
+                    {
+                        last.text.push('\n');
+                        last.text.push_str(&text);
+                    }
+                    _ => doc.push(Kind::Image, text),
+                }
+            }
             Line::Directive { name, value } => {
                 directive = true;
                 let text = if value.is_empty() {
@@ -83,6 +123,7 @@ pub fn parse(source: &str) -> Document {
                 match doc.blocks.last_mut() {
                     Some(last)
                         if after_directive
+                            && last.kind != Kind::Image
                             && name.contains('.')
                             && crate::instruction::same_instruction(&last.text, name) =>
                     {
@@ -108,12 +149,28 @@ pub fn parse(source: &str) -> Document {
         after_heading = heading;
         after_directive = directive;
     }
+    end_data(&mut doc, data);
     // Liens `[texte](cible)` et dates `<…>` : lus une fois les lignes réunies.
     for block in doc.blocks.iter_mut().filter(|b| b.kind.is_text()) {
         (block.text, block.links, block.stamps) = inline::parse(&block.text);
     }
     doc.ensure_editable();
     doc
+}
+
+/// `@image`, `@image.size`… : un bloc image.
+fn is_image(name: &str) -> bool {
+    name.split('.').next() == Some(picture::IMAGE)
+}
+
+/// Fin des données d'une image intégrée : gardées si elles se lisent.
+fn end_data(doc: &mut Document, data: Option<(String, String, String)>) {
+    let Some((name, mime, text)) = data else {
+        return;
+    };
+    if let Some(bytes) = picture::decode_base64(&text).filter(|b| !b.is_empty()) {
+        doc.blobs.insert(name, Blob::new(&mime, bytes));
+    }
 }
 
 /// Le document tel qu'il s'enregistre, état d'affichage compris (repli,
@@ -189,7 +246,7 @@ fn write(doc: &Document, without_view: bool) -> String {
                 out.push_str(&single_line(block));
                 out.push('\n');
             }
-            Kind::Directive { .. } => {
+            Kind::Directive { .. } | Kind::Image => {
                 for line in block.text.lines() {
                     out.push('@');
                     out.push_str(line.trim());
@@ -197,10 +254,27 @@ fn write(doc: &Document, without_view: bool) -> String {
                 }
             }
         }
-        if block.kind.is_text() {
+        if block.kind.is_selectable() {
             previous_text = Some(block.kind);
         }
         previous = Some(block.kind);
+    }
+    // Données des images intégrées, en fin de fichier : seulement celles
+    // qu'une image affiche encore. Pour savoir si le document a changé,
+    // leur empreinte suffit (elles ne changent jamais sous un même nom).
+    for name in picture::embedded_names(doc) {
+        let Some(blob) = doc.blobs.get(&name) else {
+            continue;
+        };
+        out.push_str(&format!("\n@{} {name} {}\n", picture::DATA, blob.mime));
+        if without_view {
+            out.push_str(&format!("{:016x}\n", blob.hash));
+            continue;
+        }
+        for line in picture::encode_base64(&blob.data) {
+            out.push_str(&line);
+            out.push('\n');
+        }
     }
     out
 }
@@ -436,7 +510,30 @@ mod tests {
             time: stamp("<2026-12-08 Tue>"),
         }];
         doc.blocks.push(with_stamp);
+        // Images : liée sous un titre, intégrée (deux fois la même, données
+        // écrites une fois), une autre clef gardée, et un texte qui
+        // ressemble à des données.
+        doc.push(Kind::Heading(1), "Images".to_owned());
+        doc.push(
+            Kind::Image,
+            "image.file photos/chat.png\nimage.size 320x200".to_owned(),
+        );
+        let blob = doc.add_blob(crate::document::Blob::new("image/png", vec![1, 2, 3, 250]));
+        let embedded = format!("image.embed {blob}\nimage.size 16x16\nimage.alt Un point");
+        doc.push(Kind::Image, embedded.clone());
+        doc.push(Kind::Image, embedded);
+        doc.push(Kind::Paragraph, "@data pas des données".to_owned());
         let text = serialize(&doc);
+        assert!(
+            text.ends_with("\n\\@data pas des données\n\n@data img1 image/png\nAQID+g==\n"),
+            "{text}"
+        );
+        assert!(
+            text.contains(
+                "* Images\n@image.file photos/chat.png\n@image.size 320x200\n\n@image.embed"
+            ),
+            "{text}"
+        );
         assert!(
             text.contains(
                 "** Daté\nCLOSED: [2026-12-07 Mon 18:00] DEADLINE: <2026-12-11 Fri -3d> SCHEDULED: <2026-12-08 Tue 10:00 +1w>\n"
@@ -476,7 +573,34 @@ mod tests {
                 .collect::<Vec<_>>()
         };
         assert_eq!(dates(&back), dates(&doc), "{text}");
+        assert_eq!(back.blobs, doc.blobs);
         assert_eq!(serialize(&back), text);
+    }
+
+    #[test]
+    fn embedded_data_does_not_weigh_on_the_modified_check() {
+        let mut doc = parse("* A\n");
+        let blob = doc.add_blob(Blob::new("image/png", vec![7; 3000]));
+        doc.push(Kind::Image, format!("image.embed {blob}"));
+        // Le contenu ne porte que l'empreinte des données.
+        let content = serialize_content(&doc);
+        assert!(content.len() < 200, "{content}");
+        assert!(serialize(&doc).len() > 4000);
+        // Données qu'aucune image n'affiche plus : pas écrites.
+        doc.blocks.pop();
+        assert!(!serialize(&doc).contains("@data"));
+        // Deux images qui se suivent sans ligne vide restent deux images.
+        let doc = parse("@image.file a.png\n@image.size 1x1\n@image.file b.png\n");
+        let images: Vec<&str> = doc
+            .blocks
+            .iter()
+            .filter(|b| b.kind == Kind::Image)
+            .map(|b| b.text.as_str())
+            .collect();
+        assert_eq!(
+            images,
+            ["image.file a.png\nimage.size 1x1", "image.file b.png"]
+        );
     }
 
     #[test]
@@ -531,8 +655,12 @@ mod tests {
         let doc = parse(include_str!("../exemples/demo.crac"));
         let dated = doc.blocks.iter().filter(|b| !b.planning.is_empty()).count();
         let stamps: usize = doc.blocks.iter().map(|b| b.stamps.len()).sum();
-        assert_eq!((dated, stamps), (3, 3));
+        assert_eq!((dated, stamps), (4, 3));
+        let images = doc.blocks.iter().filter(|b| b.kind == Kind::Image).count();
+        assert_eq!((images, doc.blobs.len()), (2, 1));
+        assert!(crate::picture::probe(&doc.blobs["img1"].data).is_ok());
         let back = parse(&serialize(&doc));
+        assert_eq!(back.blobs, doc.blobs);
         let view = |d: &Document| {
             d.blocks
                 .iter()

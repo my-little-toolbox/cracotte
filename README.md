@@ -112,6 +112,15 @@ elle, un `.crac` aurait l'icône d'un fichier texte. Wasabi a la même.
   l'ouvre. `Ctrl+N n` en crée un : son texte puis sa cible se tapent dans
   la barre d'état, comme dans le minibuffer d'Emacs (une sélection fournit
   le texte) ; `Ctrl+N e` le modifie, `Ctrl+N d` le retire.
+- **Images** (PNG, JPEG, WebP, GIF), blocs à part dans la page :
+  `Ctrl+O i` en choisit une dans le buffer du bas, puis la barre d'état
+  demande `[l]ier, [i]ntégrer, [o]ups` ; `Ctrl+V` colle une image copiée
+  (capture d'écran), intégrée. Un clic sélectionne l'image ; ses poignées
+  (bord droit, bord bas, coin bas droit) la redimensionnent, `Ctrl+O +` /
+  `-` / `o` aussi au clavier ; sa taille s'enregistre (`@image.size`).
+  Une image intégrée garde son fichier tel quel (une image collée est
+  compressée sans perte, WebP ou PNG) ; ses données, en base64, sont
+  rangées une seule fois en fin de fichier (`@data`), hors du texte.
 - **Étiquettes** (les *tags* d'Org) sur les titres, affichées en badges
   (`:projet:bon à savoir:` en fin de ligne dans le fichier) : `Ctrl+G n` en
   ajoute (saisies dans la barre d'état, séparées par des virgules, espaces
@@ -193,6 +202,7 @@ touche. Le préfixe en attente s'affiche dans le buffer de raccourcis, en bas
 | Ctrl+P | Paragraphe | `n` nouveau paragraphe, `t` transformer en texte |
 | Ctrl+B | Bloc | `↑` monter le bloc, `↓` descendre |
 | Ctrl+N | Lien | `n` créer un lien, `e` le modifier, `d` le supprimer |
+| Ctrl+O | Objet | `i` insérer une image (liée ou intégrée), `e` intégrer l'image liée, `+` / `-` agrandir / réduire l'image, `o` taille d'origine |
 | Ctrl+G | Étiquette (« taG ») | `n` ajouter des étiquettes au titre, `d` en retirer une |
 | Ctrl+J | Date (« Jour ») | `.` date au curseur (ou la modifier), `!` date inactive, `p` prévoir, `e` échéance, `r` retirer la date prévue ou l'échéance, `→` / `←` jour suivant / précédent, `a` active / inactive, `m` montrer les échéances proches |
 | Ctrl+R | Agenda (« Rendez-vous ») | `a` semaine, `j` jour, `m` calendrier du mois, `→` / `←` période suivante / précédente, `.` aujourd'hui, `p` rappels du jour, `t` tâches à faire, `g` titres par étiquettes, `r` rechercher, `+` / `-` ajouter / retirer le document de l'agenda, `l` fichiers de l'agenda |
@@ -268,6 +278,7 @@ src/syntax.rs           nature d'une ligne du fichier
 src/parse.rs            fichier ↔ document (lecture et enregistrement)
 src/inline.rs           liens et dates dans le texte : [texte](cible) ↔ Link, suivi pendant la frappe
 src/instruction.rs      instructions @… ; état d'affichage (@fold, @cursor)
+src/picture.rs          images (@image, données @data en base64), compression, textures
 src/fold.rs             repli des sections
 src/search.rs           recherche dans le document
 src/date.rs             dates : calendrier, répétitions, saisie en français
@@ -286,6 +297,7 @@ src/app/focus.rs        zone qui a le clavier (document ou buffer du bas)
 src/app/session.rs      ouvrir, enregistrer, fermer, quitter, suivre un lien
 src/app/prompts.rs      saisies sur le document : lien, étiquettes, dates, recherche
 src/app/directives.rs   formulaire d'une instruction : ouverture et application
+src/app/images.rs       images : insérer, lier ou intégrer, coller, taille au clavier
 src/app/agenda_actions.rs agenda : vues, entrées, fichiers de l'agenda
 src/app/themes.rs       préférences et thème
 src/app/list.rs         ce que partagent les listes du buffer du bas
@@ -324,7 +336,7 @@ packaging/linux/        installation : lanceur, type MIME, AppStream
 
 ## Pistes
 
-Images dans les documents, données lues par une API (instruction `@api`,
+Autres objets que les images, données lues par une API (instruction `@api`,
 sur la base des instructions `@…`), annulation globale, mise en forme dans
 le texte, déplacement d'une section entière, rechercher et remplacer,
 export HTML, changer l'état d'une tâche depuis l'agenda. La liste suivie
