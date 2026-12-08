@@ -8,6 +8,8 @@ use cracotte::editor::EditorState;
 use cracotte::instruction;
 use cracotte::ops::Caret;
 
+use super::crypt;
+
 /// Identifiant stable d'un document ouvert (l'indice change à la fermeture).
 pub type BufferId = u64;
 
@@ -26,6 +28,11 @@ pub struct Buffer {
     /// depuis, l'état d'affichage n'y est pas réécrit.
     disk: Option<String>,
     dirty: bool,
+    /// Clef du document chiffré (Ctrl+F c) : il est chiffré à chaque
+    /// écriture.
+    key: Option<crypt::Key>,
+    /// Chiffré ou déchiffré depuis la dernière écriture : à enregistrer.
+    key_changed: bool,
     pub editor: EditorState,
     /// Défilement de la page à la dernière image : décalage, hauteur
     /// visible, hauteur du contenu (position `Top`/`Bot`/`NN%`).
@@ -71,6 +78,8 @@ impl Buffer {
             disk,
             doc,
             dirty: false,
+            key: None,
+            key_changed: false,
             editor,
             scroll: (0.0, 0.0, 0.0),
         }
@@ -87,11 +96,36 @@ impl Buffer {
         instruction::sync_view(&mut self.doc, &self.editor.folded, caret);
     }
 
+    /// Document chiffré ouvert avec sa clef : il le reste.
+    pub fn keep_key(&mut self, key: crypt::Key) {
+        self.key = Some(key);
+    }
+
+    pub fn is_encrypted(&self) -> bool {
+        self.key.is_some()
+    }
+
+    /// Chiffre le document (nouvelle clef, ou nouveau mot de passe), ou le
+    /// déchiffre (`None`) : il sera écrit ainsi au prochain enregistrement.
+    pub fn set_key(&mut self, key: Option<crypt::Key>) {
+        self.key = key;
+        self.key_changed = true;
+    }
+
+    /// Texte du fichier pour le contenu `text` : chiffré si le document
+    /// l'est.
+    pub fn encode(&self, text: &str) -> String {
+        match &self.key {
+            Some(key) => key.seal(text),
+            None => text.to_owned(),
+        }
+    }
+
     /// Texte à écrire à la fermeture pour garder l'état d'affichage : le
     /// document n'est pas modifié, a un fichier, son état a changé, et le
     /// fichier est encore tel qu'on l'a lu ou écrit.
     pub fn view_to_write(&mut self) -> Option<(PathBuf, String)> {
-        if self.dirty {
+        if self.is_dirty() {
             return None;
         }
         let path = self.path.clone()?;
@@ -105,7 +139,7 @@ impl Buffer {
     }
 
     pub fn is_dirty(&self) -> bool {
-        self.dirty
+        self.dirty || self.key_changed
     }
 
     /// À appeler après toute modification du document.
@@ -115,7 +149,7 @@ impl Buffer {
 
     /// Document vide et jamais enregistré : un fichier ouvert le remplace.
     pub fn is_blank(&self) -> bool {
-        self.path.is_none() && !self.dirty && self.saved.is_empty()
+        self.path.is_none() && !self.is_dirty() && self.saved.is_empty()
     }
 
     /// Ligne du curseur, comme `L12` dans Emacs.
@@ -137,11 +171,14 @@ impl Buffer {
         cracotte::serialize(&self.doc)
     }
 
-    pub fn mark_saved(&mut self, path: PathBuf, text: String) {
+    /// `text` : contenu écrit ; `written` : texte du fichier (chiffré si le
+    /// document l'est, `encode`).
+    pub fn mark_saved(&mut self, path: PathBuf, text: String, written: String) {
         self.path = Some(path);
         self.saved = cracotte::serialize_content(&self.doc);
-        self.saved_view = text.clone();
-        self.disk = Some(text);
+        self.saved_view = text;
+        self.disk = Some(written);
         self.dirty = false;
+        self.key_changed = false;
     }
 }

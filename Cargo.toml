@@ -20,7 +20,7 @@ required-features = ["app"]
 [features]
 default = ["app"]
 # L'application de bureau (fenêtre, menus, édition).
-app = ["dep:eframe", "dep:resvg"]
+app = ["dep:eframe", "dep:resvg", "dep:argon2", "dep:chacha20poly1305", "dep:zeroize", "dep:base64"]
 
 [dependencies]
 egui = { version = "0.37", default-features = false }
@@ -35,3 +35,16 @@ image = { version = "0.25", default-features = false, features = ["gif", "jpeg",
 eframe = { version = "0.37", default-features = false, features = ["clipboard", "default_fonts", "glow", "system_fonts", "wayland", "x11"], optional = true }
 # Icône de la fenêtre (assets/icons/app.svg), même version que Wasabi.
 resvg = { version = "0.50", default-features = false, optional = true }
+# Documents chiffrés (`app/crypt.rs`) : mot de passe dérivé par Argon2id,
+# chiffrement authentifié XChaCha20-Poly1305, texte du fichier en base64.
+argon2 = { version = "0.5", default-features = false, features = ["alloc", "zeroize"], optional = true }
+chacha20poly1305 = { version = "0.10", default-features = false, features = ["alloc", "getrandom"], optional = true }
+zeroize = { version = "1", optional = true }
+base64 = { version = "0.22", default-features = false, features = ["alloc"], optional = true }
+
+# Argon2 est lent sans optimisation : l'ouverture d'un document chiffré
+# prendrait plusieurs secondes avec `cargo run`.
+[profile.dev.package.argon2]
+opt-level = 3
+[profile.dev.package.blake2]
+opt-level = 3

@@ -41,3 +41,16 @@ pub use parse::{parse, serialize, serialize_content};
 
 /// Extension des fichiers Cracotte.
 pub const EXTENSION: &str = "crac";
+
+/// Mot-clé de la première ligne d'un document chiffré (`docs/format.md`).
+/// Son contenu ne se lit qu'avec le mot de passe, dans l'application ;
+/// une autre application (Wasabi) le reconnaît par `is_encrypted` plutôt
+/// que de l'afficher.
+pub const ENCRYPTED: &str = "@encrypted";
+
+/// Le texte est celui d'un document chiffré.
+pub fn is_encrypted(text: &str) -> bool {
+    text.lines()
+        .next()
+        .is_some_and(|line| line.split_whitespace().next() == Some(ENCRYPTED))
+}

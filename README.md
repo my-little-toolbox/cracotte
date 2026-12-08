@@ -56,6 +56,10 @@ elle, un `.crac` aurait l'icône d'un fichier texte. Wasabi a la même.
   occupe la fenêtre d'un bord à l'autre. On passe de l'un à l'autre en
   anneau (`Ctrl+F →` / `Ctrl+F ←`) ou par la liste des documents
   (`Ctrl+F l`) dans le buffer du bas : un clic, ou ↑ ↓ puis Entrée.
+- **Documents chiffrés** par un simple mot de passe (`Ctrl+F c`, retiré
+  par `Ctrl+F d`) : Argon2id puis XChaCha20-Poly1305, fichier resté texte
+  (`docs/format.md`). Le mot de passe se tape à l'ouverture, masqué, dans
+  la barre d'état ; il n'est jamais enregistré.
 - **Buffer du bas**, sous le document, comme les fenêtres `*Help*` et
   `*Buffer List*` d'Emacs : texte riche en lecture seule, redimensionnable
   en faisant glisser la ligne de mode du document (comme dans Emacs ; hauteur retenue), fermé par Échap, `Ctrl+H f` ou le menu
@@ -195,7 +199,7 @@ touche. Le préfixe en attente s'affiche dans le buffer de raccourcis, en bas
 
 | Préfixe | | Suite |
 |---|---|---|
-| Ctrl+F | Fichier | `n` nouveau, `o` ouvrir, `s` enregistrer, `a` enregistrer sous, `f` fermer le document, `→` / `←` document suivant / précédent (en boucle), `l` liste des documents, `q` quitter |
+| Ctrl+F | Fichier | `n` nouveau, `o` ouvrir, `s` enregistrer, `a` enregistrer sous, `c` chiffrer par un mot de passe, `d` retirer le chiffrement, `f` fermer le document, `→` / `←` document suivant / précédent (en boucle), `l` liste des documents, `q` quitter |
 | Ctrl+T | Titre | `d` titre du document, `n` nouveau titre, `1` `2` `3` titre 1/2/3, `+` monter d'un cran (Titre 2 → Titre 1), `-` descendre, `r` replier / déplier la section (comme Tab) |
 | Ctrl+K | Case à cocher (« checK ») | `k` cocher / décocher, `n` nouvelle case, `t` transformer en case, `+` imbriquer, `-` désimbriquer |
 | Ctrl+E | Tâche (« État ») | `e` changer d'état, `t` à faire, `f` fait, `s` sans état, `a` `b` `c` priorité A/B/C, `+` `-` monter / baisser la priorité, `p` sans priorité, `%` avancement en pourcentage / fraction, `m` montrer les tâches à faire |
@@ -320,6 +324,7 @@ src/app/reminders.rs    rappels des rendez-vous du jour
 src/app/welcome.rs      page d'accueil
 src/app/recent.rs       fichiers récents ($XDG_STATE_HOME)
 src/app/conf.rs         dossiers XDG, écriture atomique
+src/app/crypt.rs        documents chiffrés (Argon2id, XChaCha20-Poly1305)
 src/app/preferences.rs  preferences.conf
 manual/                 le manuel, en .crac (sommaire : index.crac)
 packaging/linux/        installation : lanceur, type MIME, AppStream

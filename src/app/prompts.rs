@@ -301,6 +301,7 @@ impl CracotteApp {
             Some(Prompt::Date(_)) => return self.submit_date(),
             Some(Prompt::Agenda(_)) => return self.submit_agenda(),
             Some(Prompt::Search(_)) => return self.submit_search(),
+            Some(Prompt::Password(_)) => return self.submit_password(),
             Some(Prompt::Ask(_)) | None => return,
         };
         if !prompt.submit() {

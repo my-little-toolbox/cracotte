@@ -168,6 +168,7 @@ impl CracotteApp {
                 Question::Untag { .. } => "Aucune étiquette retirée.",
                 Question::Unplan { .. } => "Aucune date retirée.",
                 Question::Image { .. } => "Aucune image insérée.",
+                Question::Decrypt { .. } => "Le document reste chiffré.",
             }
             .to_owned();
             return self.give_up();
@@ -205,7 +206,8 @@ impl CracotteApp {
         | Question::Overwrite { buffer, .. }
         | Question::Untag { buffer, .. }
         | Question::Unplan { buffer, .. }
-        | Question::Image { buffer, .. }) = question;
+        | Question::Image { buffer, .. }
+        | Question::Decrypt { buffer, .. }) = question;
         let Some(index) = self.buffers.iter().position(|b| b.id == buffer) else {
             return self.continue_quit();
         };
@@ -236,6 +238,11 @@ impl CracotteApp {
                 self.message = "Document fermé sans être enregistré.".to_owned();
             }
             (Question::Overwrite { path, .. }, Answer::Replace) => self.save_to(index, path),
+            (Question::Decrypt { .. }, Answer::Decrypt) => {
+                self.buffers[index].set_key(None);
+                self.switch_to(index);
+                self.run(Command::Save);
+            }
             _ => {}
         }
     }
@@ -255,6 +262,7 @@ impl CracotteApp {
             return;
         }
         let (doc, disk) = match files::read(&path) {
+            Ok(text) if cracotte::is_encrypted(&text) => return self.ask_password(path, text),
             Ok(text) => {
                 self.message = format!("Lu {}", path.display());
                 self.remember(&path);
@@ -269,10 +277,128 @@ impl CracotteApp {
                 return;
             }
         };
+        self.install(path, doc, disk);
+    }
+
+    /// Document lu : il remplace le document vide de départ s'il n'a pas
+    /// servi.
+    fn install(&mut self, path: PathBuf, doc: Document, disk: Option<String>) {
         if self.buffer().is_blank() {
             self.buffers.remove(self.active);
         }
         self.add_buffer(Some(path), doc, disk);
+    }
+
+    /// Document chiffré à ouvrir : son mot de passe se saisit dans la barre
+    /// d'état. S'il y en a déjà un à saisir (plusieurs fichiers donnés au
+    /// lancement), il attend son tour.
+    fn ask_password(&mut self, path: PathBuf, sealed: String) {
+        let busy = match &self.prompt {
+            Some(Prompt::Password(p)) => match &p.secret {
+                Secret::Unlock { path: asked, .. } if *asked == path => return,
+                Secret::Unlock { .. } => true,
+                Secret::Lock { .. } => false,
+            },
+            _ => false,
+        };
+        if busy {
+            if !self.locked.iter().any(|(p, _)| *p == path) {
+                self.locked.push((path, sealed));
+            }
+            return;
+        }
+        // Pas de raccourci rappelé : on ouvre aussi par un lien, un fichier
+        // récent ou au lancement.
+        self.start_prompt(Prompt::Password(PasswordPrompt::new(
+            Secret::Unlock { path, sealed },
+            String::new(),
+        )));
+    }
+
+    /// Mot de passe du document chiffré suivant à ouvrir, s'il y en a.
+    pub(super) fn next_locked(&mut self) {
+        if !self.locked.is_empty() {
+            let (path, sealed) = self.locked.remove(0);
+            self.ask_password(path, sealed);
+        }
+    }
+
+    /// Ctrl+F c : nouveau mot de passe du document courant, saisi deux fois.
+    pub(super) fn ask_new_password(&mut self) {
+        let buffer = self.buffer();
+        let secret = Secret::Lock {
+            buffer: buffer.id,
+            name: buffer.file_name(),
+            first: None,
+        };
+        let chord = keymap::chord_of(&Command::Encrypt);
+        self.start_prompt(Prompt::Password(PasswordPrompt::new(secret, chord)));
+    }
+
+    /// Ctrl+F d : enregistrer le document courant sans chiffrement, après
+    /// confirmation.
+    pub(super) fn ask_decrypt(&mut self) {
+        let buffer = self.buffer();
+        if !buffer.is_encrypted() {
+            self.message = format!("« {} » n'est pas chiffré.", buffer.file_name());
+            return;
+        }
+        self.prompt = Some(Prompt::Ask(Question::Decrypt {
+            buffer: buffer.id,
+            name: buffer.file_name(),
+        }));
+        self.message.clear();
+    }
+
+    /// Entrée sur le mot de passe.
+    pub(super) fn submit_password(&mut self) {
+        let Some(Prompt::Password(prompt)) = &mut self.prompt else {
+            return;
+        };
+        if prompt.input.is_empty() {
+            return prompt.restart(Some("Mot de passe vide."));
+        }
+        match &mut prompt.secret {
+            Secret::Unlock { path, sealed } => match crypt::open(&prompt.input, sealed) {
+                Ok((plain, key)) => {
+                    let (path, sealed) = (path.clone(), std::mem::take(sealed));
+                    self.prompt = None;
+                    self.remember(&path);
+                    self.message = format!("Lu {} (chiffré)", path.display());
+                    self.install(path, cracotte::parse(&plain), Some(sealed));
+                    self.buffer_mut().keep_key(key);
+                    self.focus_document();
+                    self.next_locked();
+                }
+                Err(crypt::Error::WrongPassword) => {
+                    prompt.restart(Some("Mot de passe incorrect."));
+                }
+                Err(e) => {
+                    let path = path.display().to_string();
+                    self.prompt = None;
+                    self.message = format!("Erreur : {path} : {e}");
+                    self.next_locked();
+                }
+            },
+            Secret::Lock { buffer, first, .. } => {
+                let Some(first) = first.take() else {
+                    *first = Some(std::mem::take(&mut prompt.input));
+                    return prompt.restart(None);
+                };
+                if *first != *prompt.input {
+                    return prompt.restart(Some("Les deux saisies diffèrent : recommencez."));
+                }
+                let buffer = *buffer;
+                let key = crypt::Key::new(&prompt.input);
+                self.prompt = None;
+                let Some(index) = self.buffers.iter().position(|b| b.id == buffer) else {
+                    return;
+                };
+                self.buffers[index].set_key(Some(key));
+                self.switch_to(index);
+                self.run(Command::Save);
+            }
+        }
     }
 
     /// Réécrit sans rien demander le fichier du document `index` si seul
@@ -281,8 +407,9 @@ impl CracotteApp {
         let Some((path, text)) = self.buffers[index].view_to_write() else {
             return;
         };
-        match files::write(&path, &text) {
-            Ok(()) => self.buffers[index].mark_saved(path, text),
+        let written = self.buffers[index].encode(&text);
+        match files::write(&path, &written) {
+            Ok(()) => self.buffers[index].mark_saved(path, text, written),
             Err(e) => self.message = format!("Erreur : {} : {e}", path.display()),
         }
     }
@@ -303,11 +430,17 @@ impl CracotteApp {
 
     pub(super) fn save_to(&mut self, index: usize, path: PathBuf) {
         let text = self.buffers[index].text();
-        match files::write(&path, &text) {
+        let written = self.buffers[index].encode(&text);
+        match files::write(&path, &written) {
             Ok(()) => {
-                self.message = format!("Écrit {}", path.display());
+                let how = if self.buffers[index].is_encrypted() {
+                    " (chiffré)"
+                } else {
+                    ""
+                };
+                self.message = format!("Écrit {}{how}", path.display());
                 self.remember(&path);
-                self.buffers[index].mark_saved(path, text);
+                self.buffers[index].mark_saved(path, text, written);
                 // Enregistré (directement ou par Enregistrer sous) avant de
                 // le fermer ou de quitter.
                 let id = self.buffers[index].id;

@@ -133,6 +133,12 @@ pub enum Command {
     PasteImage,
     /// Intégrer au document l'image liée sous le curseur.
     EmbedImage,
+    /// Chiffrer le document courant par un mot de passe (ou en changer),
+    /// puis l'enregistrer.
+    Encrypt,
+    /// Enregistrer le document courant sans chiffrement (après
+    /// confirmation).
+    Decrypt,
     /// Image sous le curseur : plus grande (`1`), plus petite (`-1`), ou à
     /// sa taille d'origine (`0`).
     ResizeImage(i32),
@@ -159,6 +165,8 @@ impl CracotteApp {
                 None => self.browse(Purpose::SaveAs),
             },
             Command::AskSaveAs => self.browse(Purpose::SaveAs),
+            Command::Encrypt => self.ask_new_password(),
+            Command::Decrypt => self.ask_decrypt(),
             Command::SaveAs(path) => {
                 let path = absolute(path);
                 if path.exists() && self.buffer().path.as_ref() != Some(&path) {
@@ -388,9 +396,21 @@ impl CracotteApp {
                     editor::end_search(&buffer.doc, &mut buffer.editor, false);
                 }
                 let naming = matches!(self.prompt, Some(Prompt::FileName(_)));
+                let unlocking = matches!(
+                    &self.prompt,
+                    Some(Prompt::Password(p)) if matches!(p.secret, Secret::Unlock { .. })
+                );
                 self.prompt = None;
                 self.give_up();
-                self.message = "Annulé.".to_owned();
+                self.message = if unlocking {
+                    "Document chiffré non ouvert."
+                } else {
+                    "Annulé."
+                }
+                .to_owned();
+                if unlocking {
+                    self.next_locked();
+                }
                 // Le nom abandonné, on peut choisir un autre dossier.
                 if naming && matches!(self.pane, Some(Pane::Files(_)))
                     || matches!(self.pane, Some(Pane::Agenda(_)))

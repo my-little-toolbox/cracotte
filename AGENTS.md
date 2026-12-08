@@ -110,7 +110,10 @@ cargo build --lib --no-default-features   # la bibliothèque seule, sans eframe
    l'utilisateur.
 6. Aucune perte de données : écriture par `app/files.rs` (temporaire puis
    renommage), confirmation avant d'abandonner des modifications ou de
-   remplacer un fichier.
+   remplacer un fichier. Un document chiffré (`app/crypt.rs`, clef dans
+   `Buffer`) : tout texte écrit passe par `Buffer::encode`, toute lecture
+   teste `cracotte::is_encrypted` (mot de passe dans la barre d'état,
+   masqué) ; la bibliothèque ne déchiffre jamais.
 7. Couleurs : celles du document dans `theme.rs` (`DocTheme`), celles de
    l'habillage dans `app/cde.rs` (`Chrome`, tiré du thème tartan ou d'egui),
    jamais de constante de couleur. Vérifier `cde/classic`, `cde/emacs` et

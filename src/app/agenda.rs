@@ -151,8 +151,14 @@ impl AgendaFiles {
         for path in files {
             if !is_open(buffers, path) && !self.disk.iter().any(|(p, _)| p == path) {
                 let doc = files::read(path)
-                    .map(|text| cracotte::parse(&text))
-                    .map_err(|e| e.to_string());
+                    .map_err(|e| e.to_string())
+                    .and_then(|text| {
+                        if cracotte::is_encrypted(&text) {
+                            Err("chiffré : ouvrez-le pour le voir dans l'agenda".to_owned())
+                        } else {
+                            Ok(cracotte::parse(&text))
+                        }
+                    });
                 self.disk.push((path.clone(), doc));
             }
         }
