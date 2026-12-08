@@ -77,6 +77,8 @@ elle, un `.crac` aurait l'icône d'un fichier texte. Wasabi a la même.
   lui redonne ; `Ctrl+D o` passe de l'un à l'autre (comme `C-x o`). La
   ligne de mode de la zone qui n'a pas le clavier est grisée.
 - Titres repliables (triangle, Tab et Maj+Tab comme dans Org), avancement `[2/5]` des sections.
+  Le contenu d'une section (paragraphes, cases, sous-titres) s'aligne sur
+  le texte de son titre, comme l'`org-indent-mode` d'Emacs.
 - **Le document se rouvre comme on l'a laissé** : repli des sections et
   place du curseur sont enregistrés dans le fichier, en instructions
   cachées (`@fold closed` sous un titre, `@cursor 4:12` en tête). Cela ne

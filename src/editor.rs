@@ -450,7 +450,12 @@ fn block(
     }
 
     ui.horizontal_top(|ui| {
-        ui.add_space(style::indent(kind, theme));
+        ui.add_space(style::indent(
+            kind,
+            line.section,
+            ui.spacing().item_spacing.x,
+            theme,
+        ));
         let size = style::marker_size(kind, theme);
         match kind {
             Kind::Heading(_) => {
