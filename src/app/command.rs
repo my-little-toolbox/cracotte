@@ -47,6 +47,9 @@ pub enum Command {
     CycleTheme,
     /// Page du manuel (`manual/<page>.crac`) dans le buffer du bas.
     Help(&'static str),
+    /// Recherche d'actions (Ctrl+Espace) : saisie dans la barre d'état, les
+    /// actions qui correspondent dans le buffer du bas.
+    FindAction,
     /// Liste des documents ouverts dans le buffer du bas.
     ListBuffers,
     /// Dans la liste qui a le clavier : ligne suivante (`1`), précédente (`-1`).
@@ -262,6 +265,14 @@ impl CracotteApp {
                 self.focus_pane();
                 self.pane_scroll = Some(Scroll::Top);
             }
+            Command::FindAction => {
+                if self.prompt.is_some() {
+                    return;
+                }
+                self.pane = Some(Pane::Actions(Box::new(ActionPane::new())));
+                self.pane_scroll = Some(Scroll::Top);
+                self.start_prompt(Prompt::Action(ActionPrompt::new()));
+            }
             Command::ListBuffers => {
                 self.pane = Some(Pane::Buffers {
                     selected: self.active,
@@ -282,6 +293,10 @@ impl CracotteApp {
                     agenda.move_by(delta);
                     self.list_follow = true;
                 }
+                Some(Pane::Actions(actions)) => {
+                    actions.move_by(delta);
+                    self.list_follow = true;
+                }
                 _ => {}
             },
             Command::ListPick(index) => {
@@ -296,6 +311,7 @@ impl CracotteApp {
                         agenda.pick(index);
                         self.run(Command::ListActivate);
                     }
+                    Some(Pane::Actions(_)) => self.launch_action(index),
                     _ => {}
                 }
             }
@@ -396,6 +412,13 @@ impl CracotteApp {
                     editor::end_search(&buffer.doc, &mut buffer.editor, false);
                 }
                 let naming = matches!(self.prompt, Some(Prompt::FileName(_)));
+                // Recherche d'actions abandonnée : ses propositions partent
+                // avec elle.
+                if matches!(self.prompt, Some(Prompt::Action(_)))
+                    && matches!(self.pane, Some(Pane::Actions(_)))
+                {
+                    self.pane = None;
+                }
                 let unlocking = matches!(
                     &self.prompt,
                     Some(Prompt::Password(p)) if matches!(p.secret, Secret::Unlock { .. })

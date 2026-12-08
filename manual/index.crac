@@ -13,6 +13,8 @@ Le préfixe en attente s'affiche en bas à gauche, dans le buffer de raccourcis.
 
 La seconde touche se tape avec ou sans Ctrl : Ctrl+K k et Ctrl+K Ctrl+K cochent tous deux une case.
 
+Un raccourci oublié ? Ctrl+Espace cherche parmi toutes les actions, par leur nom, des mots clefs ou quelques lettres, et rappelle leur raccourci ([Ctrl+H r](doc://aide)).
+
 * Sommaire
 Un clic sur une entrée ouvre sa page.
 ** [Ctrl+F h — Fichier](doc://fichier)

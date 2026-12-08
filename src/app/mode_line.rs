@@ -163,6 +163,20 @@ pub fn buffer_list(ui: &mut Ui, scroll: (f32, f32, f32), theme: &DocTheme, activ
     );
 }
 
+/// Ligne de mode de la recherche d'actions (`%%` : lecture seule).
+pub fn actions(ui: &mut Ui, scroll: (f32, f32, f32), theme: &DocTheme, active: bool) {
+    line(
+        ui,
+        format!(
+            "%%  {:<20} {:<4}        (Actions)--↑ ↓ Entrée : lancer · Échap : annuler",
+            "*Actions*",
+            position(scroll)
+        ),
+        theme,
+        active,
+    );
+}
+
 /// Ligne de mode du choix d'un fichier (`%%` : lecture seule).
 pub fn file_browser(
     ui: &mut Ui,

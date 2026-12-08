@@ -82,6 +82,7 @@ impl CracotteApp {
                     mode_line::agenda(ui, agenda, self.pane_metrics, &theme, active);
                 }
                 Pane::Form(form) => mode_line::form(ui, &form.name, &theme, active),
+                Pane::Actions(_) => mode_line::actions(ui, self.pane_metrics, &theme, active),
             });
         let (offset, visible, content) = self.pane_metrics;
         let target = self.pane_scroll.take().map(|scroll| {
@@ -146,6 +147,11 @@ impl CracotteApp {
                                     }
                                 }
                                 Pane::Form(form) => form::show(ui, form, &theme),
+                                Pane::Actions(pane) => {
+                                    if let Some(index) = actions::show(ui, pane, follow, &theme) {
+                                        commands.push(Command::ListPick(index));
+                                    }
+                                }
                                 Pane::Agenda(agenda) => {
                                     let clicked = agenda::show(
                                         ui,

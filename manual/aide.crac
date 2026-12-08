@@ -18,5 +18,15 @@ Document, buffer du bas, lignes de mode, barre d'état.
 Où Cracotte range ses préférences, et comment écrire un thème.
 ** Ctrl+H f — Fermer le buffer du bas
 Ferme le buffer du bas, aide ou liste des documents. Échap aussi.
+** Ctrl+H r — Rechercher une action… (Ctrl+Espace)
+Pour retrouver une commande dont on a oublié le raccourci. Ctrl+Espace (ou ce menu) ouvre une saisie dans la barre d'état, « Action : », et la liste des actions dans le buffer du bas : chacune avec son raccourci en face, à retenir pour la prochaine fois, et son domaine.
+
+À mesure de la frappe, la liste ne garde que les actions qui correspondent, les meilleures en premier. Majuscules et accents n'importent pas, et chaque mot tapé doit se retrouver dans l'action :
+- au début d'un mot de son libellé (« enreg » donne Enregistrer), ou ailleurs dans le libellé ;
+- parmi ses mots clefs, des synonymes (« sauver » donne Enregistrer, « crypter » Chiffrer, « deadline » Échéance) ;
+- ou en flou : ses lettres dans l'ordre, des trous permis (« enrsous » donne Enregistrer sous…).
+Les lettres trouvées sont en évidence dans le libellé. Plusieurs mots s'ajoutent : « date ech », « aide fichier ».
+
+↑ et ↓ choisissent une action (Pg.préc et Pg.suiv de dix en dix), Entrée ou un clic la lance : la liste se ferme et l'action s'applique au document, là où était le curseur, comme par son raccourci. Échap renonce, ferme la liste et rend le clavier au document.
 
 [← Sommaire de l'aide](doc://index)

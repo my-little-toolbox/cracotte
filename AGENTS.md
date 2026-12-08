@@ -62,7 +62,11 @@ le clavier, `docs/format.md` le format d'enregistrement `.crac`.
   préfixe peut prendre une touche d'édition d'egui (Ctrl+K efface jusqu'à
   la fin de ligne) : l'interception passe avant.
   Pas de raccourci direct (Ctrl+S, Alt+flèches…) en dehors des touches de
-  frappe de l'éditeur (Entrée, Retour arrière, Suppr, ↑/↓). Le préfixe en
+  frappe de l'éditeur (Entrée, Retour arrière, Suppr, ↑/↓) et de
+  **Ctrl+Espace**, la recherche d'actions (demandée ; `app/actions.rs`,
+  entrée de menu `Ctrl+H r`) : la frappe dans la barre d'état filtre
+  toutes les actions (début de mot, mots clefs `keymap::KEYWORDS`, flou),
+  proposées dans le buffer du bas avec leur raccourci. Le préfixe en
   attente s'affiche dans le buffer de raccourcis (première zone de la barre
   d'état) ; Échap l'annule. Tout raccourci est dans un menu, texte complet
   en face. `h` après tout préfixe ouvre son aide (descriptions de la

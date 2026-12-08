@@ -66,6 +66,12 @@ elle, un `.crac` aurait l'icône d'un fichier texte. Wasabi a la même.
   *Aide*. Il affiche l'aide (`h` après n'importe quel préfixe : ses
   commandes et ce qu'elles font), la liste des documents ouverts ou le
   choix d'un fichier.
+- **Recherche d'actions** (`Ctrl+Espace`, ou `Ctrl+H r`), pour un
+  raccourci oublié : la frappe, dans la barre d'état, filtre toutes les
+  commandes (début de mot, mots clefs comme « sauver » pour Enregistrer,
+  ou lettres dans l'ordre comme « enrsous »), sans égard aux accents ; le
+  buffer du bas les propose avec leur raccourci. ↑ ↓ choisissent, Entrée
+  ou un clic lance, Échap renonce.
 - **Ouvrir et enregistrer sous passent par le buffer du bas**, pas par une
   boîte de dialogue : `..`, les dossiers, puis les seuls documents `.crac`.
   Un clic, ou ↑ ↓ puis Entrée, entre dans un dossier ou ouvre un document ;
@@ -211,7 +217,7 @@ touche. Le préfixe en attente s'affiche dans le buffer de raccourcis, en bas
 | Ctrl+J | Date (« Jour ») | `.` date au curseur (ou la modifier), `!` date inactive, `p` prévoir, `e` échéance, `r` retirer la date prévue ou l'échéance, `→` / `←` jour suivant / précédent, `a` active / inactive, `m` montrer les échéances proches |
 | Ctrl+R | Agenda (« Rendez-vous ») | `a` semaine, `j` jour, `m` calendrier du mois, `→` / `←` période suivante / précédente, `.` aujourd'hui, `p` rappels du jour, `t` tâches à faire, `g` titres par étiquettes, `r` rechercher, `+` / `-` ajouter / retirer le document de l'agenda, `l` fichiers de l'agenda |
 | Ctrl+D | Document | `f` rechercher (↑ ↓ d'une occurrence à l'autre, Entrée y va), `o` autre zone (document ↔ buffer du bas), `r` tout replier, `d` tout déplier, `c` vue d'ensemble → titres → tout (comme Maj+Tab), `t` thème suivant, `@` afficher ou cacher les instructions, `i` modifier l'instruction du curseur |
-| Ctrl+H | Aide | `h` sommaire de l'aide, `a` à propos (logo, version), `e` écrire dans la page, `z` les zones de la fenêtre, `c` configuration et thèmes, `f` fermer le buffer du bas |
+| Ctrl+H | Aide | `h` sommaire de l'aide, `a` à propos (logo, version), `e` écrire dans la page, `z` les zones de la fenêtre, `c` configuration et thèmes, `f` fermer le buffer du bas, `r` rechercher une action (comme Ctrl+Espace) |
 
 Après **n'importe quel** préfixe, `h` affiche ses commandes dans le buffer
 d'aide (`Ctrl+K h`). Les menus portent chaque raccourci en face de son
@@ -234,6 +240,7 @@ Touches de frappe (dans le texte) :
 | ↑ / ↓ en haut / en bas d'un bloc | bloc précédent / suivant |
 | Tab | section repliée → sous-titres → dépliée (comme Org) |
 | Maj+Tab | document : vue d'ensemble → tous les titres → tout déplié |
+| Ctrl+Espace | rechercher une action (seul raccourci direct) |
 
 ## Manuel
 

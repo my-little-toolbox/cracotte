@@ -12,7 +12,8 @@
 //! crochets ; Échap y renonce. Sert enfin à la recherche dans le document
 //! (Ctrl+D f) : le nombre d'occurrences suit la frappe, ↑ et ↓ passent de
 //! l'une à l'autre, Entrée y laisse le curseur ; et aux recherches de
-//! l'agenda, par étiquettes (Ctrl+R g) ou par mots (Ctrl+R r). Et au mot
+//! l'agenda, par étiquettes (Ctrl+R g) ou par mots (Ctrl+R r) ; à la
+//! recherche d'actions (Ctrl+Espace, `ActionPrompt`). Et au mot
 //! de passe d'un document chiffré (`PasswordPrompt`), à son ouverture ou
 //! pour le chiffrer (Ctrl+F c) : la frappe est masquée.
 
@@ -238,6 +239,25 @@ impl SearchPrompt {
             0 => ("aucune occurrence".to_owned(), false),
             1 => ("1 occurrence".to_owned(), true),
             n => (format!("{n} occurrences"), true),
+        }
+    }
+}
+
+/// Recherche d'actions (Ctrl+Espace) : la frappe filtre les actions,
+/// montrées dans le buffer du bas.
+#[derive(Debug, Clone)]
+pub struct ActionPrompt {
+    pub input: String,
+    pub chord: String,
+    focus: bool,
+}
+
+impl ActionPrompt {
+    pub fn new() -> Self {
+        Self {
+            input: String::new(),
+            chord: "Ctrl+Esp".to_owned(),
+            focus: true,
         }
     }
 }
@@ -577,6 +597,7 @@ pub enum Prompt {
     Agenda(AgendaPrompt),
     Search(SearchPrompt),
     Password(PasswordPrompt),
+    Action(ActionPrompt),
     Ask(Question),
 }
 
@@ -607,6 +628,7 @@ impl Prompt {
                 &mut p.focus,
             ),
             Prompt::Password(p) => (&p.chord, p.label(), &mut *p.input, &mut p.focus),
+            Prompt::Action(p) => (&p.chord, "Action : ".to_owned(), &mut p.input, &mut p.focus),
             Prompt::Ask(_) => return None,
         })
     }

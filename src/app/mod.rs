@@ -1,7 +1,8 @@
 //! Application de bureau. De haut en bas : menus, document courant édité
 //! en WYSIWYG et sa ligne de mode, buffer du bas (`Pane` : aide, liste des
 //! documents ouverts, choix d'un fichier à ouvrir ou enregistrer, agenda ou
-//! formulaire d'une instruction ; redimensionnable, fermable) et sa ligne
+//! formulaire d'une instruction, ou actions trouvées par Ctrl+Espace ;
+//! redimensionnable, fermable) et sa ligne
 //! de mode, barre d'état (buffer de raccourcis, messages, saisies). Pas
 //! d'onglets : on change de document par Ctrl+F → / ← (en anneau) ou par
 //! la liste (Ctrl+F l).
@@ -15,6 +16,7 @@
 //! `agenda_actions` (agenda), `images` (images du document) et `themes`
 //! (préférences et thème).
 
+mod actions;
 mod agenda;
 mod agenda_actions;
 mod buffer_list;
@@ -60,14 +62,15 @@ use cracotte::theme::DocTheme;
 use cracotte::{Document, style};
 use eframe::egui::{self, CentralPanel, Frame, Panel, ScrollArea, ViewportCommand};
 
+use actions::ActionPane;
 use agenda::{AgendaPane, Span, View};
 use buffers::{Buffer, BufferId};
 use file_browser::{Choice, FileBrowser, Purpose};
 use form::FormPane;
 use help::HelpPane;
 use prompt::{
-    AgendaPrompt, AgendaQuery, Answer, DatePrompt, DateTarget, FileNamePrompt, LinkPrompt,
-    PasswordPrompt, Prompt, Question, SearchPrompt, Secret, TagPrompt,
+    ActionPrompt, AgendaPrompt, AgendaQuery, Answer, DatePrompt, DateTarget, FileNamePrompt,
+    LinkPrompt, PasswordPrompt, Prompt, Question, SearchPrompt, Secret, TagPrompt,
 };
 
 pub struct CracotteApp {
@@ -264,6 +267,8 @@ enum Pane {
     Agenda(Box<AgendaPane>),
     /// Formulaire d'une instruction `@…` (Ctrl+D i).
     Form(Box<FormPane>),
+    /// Actions qui correspondent à la recherche (Ctrl+Espace).
+    Actions(Box<ActionPane>),
 }
 
 impl eframe::App for CracotteApp {
@@ -309,6 +314,7 @@ impl eframe::App for CracotteApp {
                 None => mode_line::status(ui, self.chords.pending(), &self.message, &theme),
             });
         self.update_search(&ctx);
+        self.update_actions();
         if self.pane_focus
             && matches!(
                 self.pane,
