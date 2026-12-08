@@ -329,7 +329,7 @@ pub fn show(ui: &mut Ui, doc: &mut Document, theme: &DocTheme, state: &mut Edito
                 .map(|a| (position, a));
         }
         let kind = doc.blocks[line.index].kind;
-        ui.add_space(style::space_before(kind, previous));
+        ui.add_space(style::space_before(kind, previous, theme));
         previous = Some(kind);
         changed |= block(ui, doc, line, id, theme, state, &mut clicked);
     }
@@ -371,7 +371,7 @@ fn title(
             // Retour arrière dans un titre vide : le titre disparaît.
             || (doc.title.is_empty() && take_key(ui, Key::Backspace, Modifiers::NONE));
     }
-    let font = style::title_font();
+    let font = style::title_font(theme);
     let cursor = style::BlockCursor::before(ui);
     // En lecture seule, le champ porte sur un `&str` : curseur sans frappe.
     let copy = doc.title.clone();
@@ -411,7 +411,7 @@ fn title(
             at: 0,
         });
     }
-    ui.add_space(style::TEXT_SIZE);
+    ui.add_space(theme.text_size);
     response.changed()
 }
 
@@ -450,8 +450,8 @@ fn block(
     }
 
     ui.horizontal_top(|ui| {
-        ui.add_space(style::indent(kind));
-        let size = style::marker_size(kind);
+        ui.add_space(style::indent(kind, theme));
+        let size = style::marker_size(kind, theme);
         match kind {
             Kind::Heading(_) => {
                 let (rect, response) = ui.allocate_exact_size(Vec2::splat(size), Sense::click());
@@ -574,7 +574,7 @@ fn block(
                 .galley
                 .pos_from_cursor(at)
                 .translate(output.galley_pos.to_vec2());
-            ui.scroll_to_rect(rect.expand(style::TEXT_SIZE), None);
+            ui.scroll_to_rect(rect.expand(theme.text_size), None);
         }
         state.has_focus |= output.response.has_focus();
         if output.response.has_focus()
@@ -594,7 +594,11 @@ fn block(
     // sur son texte ; elles ne se modifient que par les raccourcis.
     if let Some(galley) = planning {
         ui.horizontal_top(|ui| {
-            ui.add_space(style::planning_indent(kind, ui.spacing().item_spacing.x));
+            ui.add_space(style::planning_indent(
+                kind,
+                ui.spacing().item_spacing.x,
+                theme,
+            ));
             let (rect, _) = ui.allocate_exact_size(galley.size(), Sense::hover());
             ui.painter().galley(rect.min, galley, theme.text);
         });
@@ -609,7 +613,7 @@ fn hint(kind: Kind, theme: &DocTheme) -> RichText {
         _ => "",
     };
     RichText::new(text)
-        .font(style::font(kind))
+        .font(style::font(kind, theme))
         .color(theme.done_text)
 }
 

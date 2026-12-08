@@ -41,10 +41,10 @@ L'idée de départ : aller chercher des données et les afficher dans le documen
 - [x] Agenda : les échéances de plusieurs documents dans le buffer du bas
 
 ** Liens
-- [ ] Lien vers un titre d'un autre document, ou du même (crac://notes.crac#titre)
+- [x] Lien vers un titre d'un autre document, ou du même (crac://notes.crac#titre)
 - [ ] Complétion des chemins et des pages dans la barre d'état pendant la saisie d'un lien
 - [ ] Déposer un fichier dans la page : un lien file:// vers lui
-- [ ] Entrée juste après un lien : le suivre aussi
+- [x] Entrée juste après un lien : le suivre aussi
 
 * Fichiers et fenêtre
 - [x] Ouvrir et Enregistrer sous sans boîte de dialogue (buffer du bas, nom dans la barre d'état)
@@ -58,8 +58,8 @@ L'idée de départ : aller chercher des données et les afficher dans le documen
 - [ ] Échap sur une saisie lancée depuis le document alors que l'agenda est ouvert : rendre le clavier au document, pas à l'agenda
 
 * Apparence et configuration
-- [ ] Palettes de l'habillage CDE réglables dans les thèmes, comme les palettes de CDE
-- [ ] Recharger les thèmes sans relancer
+- [x] Palettes de l'habillage CDE réglables dans les thèmes, comme les palettes de CDE
+- [x] Recharger les thèmes sans relancer
 - [ ] Taille du texte réglable (Ctrl+D + et Ctrl+D -)
 - [ ] Choix du curseur : plein ou barre, clignotant ou non
 

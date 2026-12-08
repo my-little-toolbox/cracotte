@@ -41,11 +41,12 @@ pub fn frame(theme: &DocTheme) -> Frame {
         .inner_margin(theme.padding)
 }
 
-pub fn font(kind: Kind) -> FontId {
+pub fn font(kind: Kind, theme: &DocTheme) -> FontId {
+    let size = theme.text_size;
     // Instructions affichées (Ctrl+D @) : petites, en chasse fixe, comme
     // dans le fichier.
     if let Kind::Directive { .. } = kind {
-        return FontId::monospace(TEXT_SIZE * 0.85);
+        return FontId::monospace(size * 0.85);
     }
     let scale = match kind {
         Kind::Heading(1) => 1.5,
@@ -53,11 +54,11 @@ pub fn font(kind: Kind) -> FontId {
         Kind::Heading(_) => 1.12,
         _ => 1.0,
     };
-    FontId::proportional(TEXT_SIZE * scale)
+    FontId::proportional(size * scale)
 }
 
-pub fn title_font() -> FontId {
-    FontId::proportional(TEXT_SIZE * 1.9)
+pub fn title_font(theme: &DocTheme) -> FontId {
+    FontId::proportional(theme.text_size * 1.9)
 }
 
 pub fn color(kind: Kind, theme: &DocTheme) -> Color32 {
@@ -70,7 +71,7 @@ pub fn color(kind: Kind, theme: &DocTheme) -> Color32 {
 }
 
 pub(crate) fn format(kind: Kind, theme: &DocTheme) -> TextFormat {
-    let mut format = TextFormat::simple(font(kind), color(kind, theme));
+    let mut format = TextFormat::simple(font(kind, theme), color(kind, theme));
     if let Kind::Item { checked: true, .. } = kind {
         format.strikethrough = Stroke::new(1.0, theme.done_text);
     }
@@ -230,37 +231,39 @@ pub fn link_at<'a>(galley: &Galley, links: &'a [Link], at: Vec2) -> Option<&'a L
 }
 
 /// Retrait à gauche du bloc.
-pub fn indent(kind: Kind) -> f32 {
+pub fn indent(kind: Kind, theme: &DocTheme) -> f32 {
+    let size = theme.text_size;
     match kind {
-        Kind::Heading(level) => (level.saturating_sub(1)) as f32 * TEXT_SIZE * 0.9,
-        Kind::Item { depth, .. } => depth as f32 * TEXT_SIZE * 1.6 + TEXT_SIZE * 0.2,
+        Kind::Heading(level) => (level.saturating_sub(1)) as f32 * size * 0.9,
+        Kind::Item { depth, .. } => depth as f32 * size * 1.6 + size * 0.2,
         // Une instruction locale, en retrait sous le bloc qu'elle concerne.
-        Kind::Directive { local: true } => TEXT_SIZE * 1.2,
+        Kind::Directive { local: true } => size * 1.2,
         _ => 0.0,
     }
 }
 
 /// Espace avant le bloc, selon ce qui le précède.
-pub fn space_before(kind: Kind, previous: Option<Kind>) -> f32 {
+pub fn space_before(kind: Kind, previous: Option<Kind>, theme: &DocTheme) -> f32 {
+    let size = theme.text_size;
     match (previous, kind) {
         (None, _) => 0.0,
         (_, Kind::Directive { local: true }) => 1.0,
-        (_, Kind::Heading(1)) => TEXT_SIZE * 1.1,
-        (_, Kind::Heading(_)) => TEXT_SIZE * 0.7,
+        (_, Kind::Heading(1)) => size * 1.1,
+        (_, Kind::Heading(_)) => size * 0.7,
         (Some(Kind::Item { .. }), Kind::Item { .. }) => 1.0,
-        _ => TEXT_SIZE * 0.45,
+        _ => size * 0.45,
     }
 }
 
 /// Retrait de la ligne des dates d'un titre : sous son texte, après la
 /// flèche (`spacing` : écart d'egui entre deux éléments d'une rangée).
-pub fn planning_indent(kind: Kind, spacing: f32) -> f32 {
-    indent(kind) + marker_size(kind) + spacing
+pub fn planning_indent(kind: Kind, spacing: f32, theme: &DocTheme) -> f32 {
+    indent(kind, theme) + marker_size(kind, theme) + spacing
 }
 
 /// Carré de la marge gauche d'un titre (flèche) ou d'une case.
-pub fn marker_size(kind: Kind) -> f32 {
-    font(kind).size * 0.95
+pub fn marker_size(kind: Kind, theme: &DocTheme) -> f32 {
+    font(kind, theme).size * 0.95
 }
 
 /// Triangle ▸ (replié) ou ▾ (déplié).
@@ -314,6 +317,8 @@ pub struct TaskLabel {
     pill: Option<(Arc<Galley>, Color32)>,
     /// Hauteur de la première ligne du titre, où la pastille se centre.
     line: f32,
+    /// Écart entre l'état et la pastille.
+    gap: f32,
 }
 
 /// Marge intérieure d'une pastille de priorité.
@@ -333,18 +338,25 @@ impl TaskLabel {
                 TodoState::Todo => theme.todo_keyword,
                 TodoState::Done => theme.done_keyword,
             };
-            layout(state.label().to_owned(), font(kind), color)
+            layout(state.label().to_owned(), font(kind, theme), color)
         });
         let pill = task.priority.map(|priority| {
             let pill = theme.pill(priority);
-            let font = FontId::proportional(font(kind).size * 0.7);
+            let font = FontId::proportional(font(kind, theme).size * 0.7);
             (
                 layout(priority.letter().to_string(), font, pill.text),
                 pill.background,
             )
         });
-        let line = ui.ctx().fonts_mut(|f| f.row_height(&self::font(kind)));
-        Some(Self { state, pill, line })
+        let line = ui
+            .ctx()
+            .fonts_mut(|f| f.row_height(&self::font(kind, theme)));
+        Some(Self {
+            state,
+            pill,
+            line,
+            gap: theme.text_size * 0.4,
+        })
     }
 
     /// Fond de la pastille : largeur au moins égale à sa hauteur (un
@@ -358,7 +370,7 @@ impl TaskLabel {
 
     fn gap(&self) -> f32 {
         if self.state.is_some() && self.pill.is_some() {
-            TEXT_SIZE * 0.4
+            self.gap
         } else {
             0.0
         }
@@ -407,7 +419,7 @@ pub fn planning_job(block: &Block, today: Date, theme: &DocTheme) -> Option<Layo
         return None;
     }
     let done = block.task.state == Some(TodoState::Done);
-    let size = TEXT_SIZE * 0.85;
+    let size = theme.text_size * 0.85;
     let format = |color: Color32| TextFormat::simple(FontId::proportional(size), color);
     let dim = |color: Color32| if done { theme.done_text } else { color };
     let mut job = LayoutJob::default();
@@ -458,7 +470,7 @@ pub fn progress_job(
     } else {
         theme.todo
     };
-    let size = font(kind).size * 0.75;
+    let size = font(kind, theme).size * 0.75;
     Some(LayoutJob::simple_singleline(
         if percent {
             format!("[{}%]", progress.percent())
@@ -493,7 +505,7 @@ impl Badges {
         kind: Kind,
         theme: &DocTheme,
     ) -> Self {
-        let font = FontId::proportional(font(kind).size * 0.7);
+        let font = FontId::proportional(font(kind, theme).size * 0.7);
         let tags = inherited
             .iter()
             .map(|t| (t, true))
@@ -510,7 +522,9 @@ impl Badges {
                 (galley, inherited)
             })
             .collect();
-        let line = ui.ctx().fonts_mut(|f| f.row_height(&self::font(kind)));
+        let line = ui
+            .ctx()
+            .fonts_mut(|f| f.row_height(&self::font(kind, theme)));
         Self { tags, line }
     }
 
@@ -668,5 +682,34 @@ impl BlockCursor {
                 ui.painter().galley(rect.min, glyph, under);
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn everything_follows_the_text_size() {
+        let normal = DocTheme::egui_light();
+        let small = DocTheme {
+            text_size: normal.text_size / 2.0,
+            ..normal.clone()
+        };
+        assert_eq!(normal.text_size, TEXT_SIZE);
+        for kind in [Kind::Heading(1), Kind::Heading(3), Kind::Paragraph] {
+            assert_eq!(font(kind, &small).size * 2.0, font(kind, &normal).size);
+            assert_eq!(marker_size(kind, &small) * 2.0, marker_size(kind, &normal));
+        }
+        let item = Kind::Item {
+            checked: false,
+            depth: 2,
+        };
+        assert_eq!(indent(item, &small) * 2.0, indent(item, &normal));
+        assert_eq!(title_font(&small).size * 2.0, title_font(&normal).size);
+        assert_eq!(
+            space_before(Kind::Heading(1), Some(Kind::Paragraph), &small) * 2.0,
+            space_before(Kind::Heading(1), Some(Kind::Paragraph), &normal)
+        );
     }
 }

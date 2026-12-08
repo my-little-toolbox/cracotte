@@ -50,7 +50,7 @@ pub fn show(
     ));
     let heading = layout(LayoutJob::simple_singleline(
         "Fichiers récents".to_owned(),
-        style::font(cracotte::document::Kind::Heading(3)),
+        style::font(cracotte::document::Kind::Heading(3), theme),
         theme.level(1),
     ));
     let rows: Vec<Arc<Galley>> = recent

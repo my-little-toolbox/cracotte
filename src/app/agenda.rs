@@ -621,7 +621,7 @@ pub fn show(
             Line::Title(text) => {
                 ui.add(Label::new(LayoutJob::simple_singleline(
                     text.clone(),
-                    style::font(Kind::Heading(2)),
+                    style::font(Kind::Heading(2), theme),
                     theme.title,
                 )));
                 ui.add_space(style::TEXT_SIZE * 0.3);
@@ -645,7 +645,7 @@ pub fn show(
                 job.append(
                     &date.long_display(),
                     0.0,
-                    TextFormat::simple(style::font(Kind::Heading(3)), color),
+                    TextFormat::simple(style::font(Kind::Heading(3), theme), color),
                 );
                 if *is_today {
                     job.append(
@@ -740,7 +740,7 @@ fn month(
     }
     ui.add(Label::new(LayoutJob::simple_singleline(
         title,
-        style::font(Kind::Heading(2)),
+        style::font(Kind::Heading(2), theme),
         theme.title,
     )));
     ui.add_space(style::TEXT_SIZE * 0.4);
@@ -813,7 +813,7 @@ fn month(
                 let count = painter_text(
                     ui,
                     &counts[index].to_string(),
-                    style::font(Kind::Heading(2)),
+                    style::font(Kind::Heading(2), theme),
                     color,
                 );
                 let pos = rect.center() - count.size() / 2.0 + vec2(0.0, style::TEXT_SIZE * 0.3);

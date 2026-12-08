@@ -20,7 +20,7 @@ pub fn small_font() -> FontId {
 pub fn heading(ui: &mut Ui, title: &str, subtitle: Option<&str>, theme: &DocTheme) {
     ui.add(Label::new(LayoutJob::simple_singleline(
         title.to_owned(),
-        style::title_font(),
+        style::title_font(theme),
         theme.title,
     )));
     if let Some(subtitle) = subtitle {
