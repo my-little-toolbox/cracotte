@@ -54,6 +54,8 @@ Celle-ci est intégrée au document :
 @image.embed img1
 @image.size 48x48
 
+** DONE Documents chiffrés :fichier:
+Ctrl+F c protège un document par un mot de passe, demandé masqué dans la barre d'état à chaque ouverture ; Ctrl+F d le remet en clair.
 ** Plus tard
 - [ ] Données lues par une API
 - [ ] Mise en forme dans le texte

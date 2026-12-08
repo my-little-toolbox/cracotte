@@ -120,6 +120,18 @@ pub const BINDINGS: &[Binding] = &[
         Menu::File,
         Command::AskSaveAs,
     ),
+    bind(
+        ('f', 'c'),
+        "Chiffrer (mot de passe)…",
+        Menu::File,
+        Command::Encrypt,
+    ),
+    bind(
+        ('f', 'd'),
+        "Retirer le chiffrement",
+        Menu::File,
+        Command::Decrypt,
+    ),
     bind(('f', 'f'), "Fermer le document", Menu::File, Command::Close),
     bind(
         ('f', '→'),

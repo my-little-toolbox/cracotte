@@ -12,7 +12,9 @@
 //! crochets ; Échap y renonce. Sert enfin à la recherche dans le document
 //! (Ctrl+D f) : le nombre d'occurrences suit la frappe, ↑ et ↓ passent de
 //! l'une à l'autre, Entrée y laisse le curseur ; et aux recherches de
-//! l'agenda, par étiquettes (Ctrl+R g) ou par mots (Ctrl+R r).
+//! l'agenda, par étiquettes (Ctrl+R g) ou par mots (Ctrl+R r). Et au mot
+//! de passe d'un document chiffré (`PasswordPrompt`), à son ouverture ou
+//! pour le chiffrer (Ctrl+F c) : la frappe est masquée.
 
 use std::path::PathBuf;
 
@@ -21,6 +23,7 @@ use cracotte::document::{BlockId, Plan};
 use cracotte::theme::DocTheme;
 use eframe::egui::text::{LayoutJob, TextFormat};
 use eframe::egui::{Frame, Id, Label, Margin, RichText, TextEdit, Ui};
+use zeroize::Zeroizing;
 
 use super::buffers::BufferId;
 use super::mode_line;
@@ -311,6 +314,75 @@ impl DatePrompt {
     }
 }
 
+/// À quoi sert le mot de passe saisi.
+#[derive(Debug, Clone)]
+pub enum Secret {
+    /// Ouvrir le document chiffré `path`, dont le fichier contient `sealed`.
+    Unlock { path: PathBuf, sealed: String },
+    /// Chiffrer le document `buffer` (ou changer son mot de passe) :
+    /// saisi deux fois, `first` une fois la première saisie faite.
+    Lock {
+        buffer: BufferId,
+        name: String,
+        first: Option<Zeroizing<String>>,
+    },
+}
+
+/// Mot de passe saisi dans la barre d'état, frappe masquée. La saisie est
+/// effacée de la mémoire quand on la lâche.
+#[derive(Debug, Clone)]
+pub struct PasswordPrompt {
+    pub secret: Secret,
+    pub input: Zeroizing<String>,
+    pub chord: String,
+    /// Pourquoi l'on redemande (mot de passe incorrect…), rappelé devant
+    /// l'invite : la barre d'état ne montre pas de message pendant la
+    /// saisie.
+    retry: Option<&'static str>,
+    focus: bool,
+}
+
+impl PasswordPrompt {
+    pub fn new(secret: Secret, chord: String) -> Self {
+        Self {
+            secret,
+            input: Zeroizing::new(String::new()),
+            chord,
+            retry: None,
+            focus: true,
+        }
+    }
+
+    /// Nouvelle saisie : seconde saisie (`None`), ou saisie refusée, et
+    /// pourquoi.
+    pub fn restart(&mut self, retry: Option<&'static str>) {
+        self.input = Zeroizing::new(String::new());
+        self.retry = retry;
+        self.focus = true;
+    }
+
+    fn label(&self) -> String {
+        let label = self.ask();
+        match self.retry {
+            Some(why) => format!("{why} {label}"),
+            None => label,
+        }
+    }
+
+    fn ask(&self) -> String {
+        match &self.secret {
+            Secret::Unlock { path, .. } => {
+                let name = path.file_name().unwrap_or_default().to_string_lossy();
+                format!("Mot de passe de « {name} » : ")
+            }
+            Secret::Lock {
+                name, first: None, ..
+            } => format!("Nouveau mot de passe de « {name} » : "),
+            Secret::Lock { first: Some(_), .. } => "Confirmez le mot de passe : ".to_owned(),
+        }
+    }
+}
+
 /// Lettres des étiquettes à retirer, dans l'ordre (`o` reste à « oups »).
 const TAG_LETTERS: &str = "123456789abcdefghijklmnpqrstuvwxyz";
 
@@ -328,6 +400,8 @@ pub enum Answer {
     LinkImage,
     /// Image choisie : l'intégrer au document.
     EmbedImage,
+    /// Enregistrer le document en clair (déchiffré).
+    Decrypt,
     /// « Oups » (ou Échap) : on renonce à ce qui a posé la question.
     Cancel,
 }
@@ -361,6 +435,8 @@ pub enum Question {
         block: BlockId,
         path: PathBuf,
     },
+    /// Retirer le chiffrement du document (Ctrl+F d) ?
+    Decrypt { buffer: BufferId, name: String },
 }
 
 /// Lettre, libellé qui commence par elle, réponse.
@@ -374,6 +450,10 @@ const SAVE_OR_NOT: &[(char, &str, Answer)] = &[
 const LINK_OR_EMBED: &[(char, &str, Answer)] = &[
     ('l', "lier", Answer::LinkImage),
     ('i', "intégrer", Answer::EmbedImage),
+    ('o', "oups", Answer::Cancel),
+];
+const DECRYPT: &[(char, &str, Answer)] = &[
+    ('e', "enregistrer en clair", Answer::Decrypt),
     ('o', "oups", Answer::Cancel),
 ];
 const REPLACE: &[(char, &str, Answer)] = &[
@@ -393,6 +473,7 @@ impl Question {
             Question::Quit { .. } | Question::Close { .. } => fixed(SAVE_OR_NOT),
             Question::Overwrite { .. } => fixed(REPLACE),
             Question::Image { .. } => fixed(LINK_OR_EMBED),
+            Question::Decrypt { .. } => fixed(DECRYPT),
             // `[1] projet, [2] urgent, [o]ups`.
             Question::Untag { tags, .. } => {
                 let mut choices: Vec<Choice> = tags
@@ -455,6 +536,9 @@ impl Question {
                 let name = path.file_name().unwrap_or_default().to_string_lossy();
                 format!("Image « {name} » : la lier (fichier à côté) ou l'intégrer au document ? ")
             }
+            Question::Decrypt { name, .. } => {
+                format!("Enregistrer « {name} » sans chiffrement, lisible par tous ? ")
+            }
         }
     }
 
@@ -492,6 +576,7 @@ pub enum Prompt {
     Date(DatePrompt),
     Agenda(AgendaPrompt),
     Search(SearchPrompt),
+    Password(PasswordPrompt),
     Ask(Question),
 }
 
@@ -521,6 +606,7 @@ impl Prompt {
                 &mut p.input,
                 &mut p.focus,
             ),
+            Prompt::Password(p) => (&p.chord, p.label(), &mut *p.input, &mut p.focus),
             Prompt::Ask(_) => return None,
         })
     }
@@ -559,6 +645,7 @@ pub fn show(ui: &mut Ui, prompt: &mut Prompt, theme: &DocTheme) {
         return;
     }
     let preview = prompt.preview();
+    let hidden = matches!(prompt, Prompt::Password(_));
     let Some((chord, label, input, focus)) = prompt.parts() else {
         return;
     };
@@ -576,8 +663,14 @@ pub fn show(ui: &mut Ui, prompt: &mut Prompt, theme: &DocTheme) {
         } else {
             f32::INFINITY
         };
+        let id = Id::unique(if hidden {
+            "cracotte-minibuffer-secret"
+        } else {
+            "cracotte-minibuffer"
+        });
         let output = TextEdit::singleline(input)
-            .id(Id::unique("cracotte-minibuffer"))
+            .id(id)
+            .password(hidden)
             .frame(Frame::new())
             .margin(Margin::ZERO)
             .font(font.clone())
@@ -585,6 +678,12 @@ pub fn show(ui: &mut Ui, prompt: &mut Prompt, theme: &DocTheme) {
             .desired_width(width)
             .show(ui);
         cursor.paint(ui, &output, theme.cursor, theme.background);
+        if hidden {
+            // L'historique d'annulation d'egui garderait le mot de passe.
+            let mut state = output.state.clone();
+            state.clear_undoer();
+            state.store(ui.ctx(), id);
+        }
         if let Some((text, understood)) = preview {
             let color = if understood {
                 theme.link
@@ -710,6 +809,10 @@ mod tests {
             Question::Overwrite {
                 buffer: 1,
                 path: "/tmp/a.crac".into(),
+            },
+            Question::Decrypt {
+                buffer: 1,
+                name: "a.crac".into(),
             },
         ] {
             for (letter, label, _) in question.choices() {

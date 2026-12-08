@@ -64,6 +64,11 @@ pub fn document(
     };
     let line_number = buffer.line().map_or_else(String::new, |l| format!("L{l}"));
     let name = buffer.file_name();
+    let sealed = if buffer.is_encrypted() {
+        " [chiffré]"
+    } else {
+        ""
+    };
     let clicked = ui
         .horizontal(|ui| {
             ui.spacing_mut().item_spacing.x = 0.0;
@@ -81,7 +86,7 @@ pub fn document(
             text(
                 ui,
                 format!(
-                    "{}{:<4} {line_number:<6} (Cracotte {kind}){}",
+                    "{}{:<4} {line_number:<6} (Cracotte {kind}){sealed}{}",
                     " ".repeat(pad),
                     position(buffer.scroll),
                     "-".repeat(300)

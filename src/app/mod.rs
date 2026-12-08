@@ -22,6 +22,7 @@ mod buffers;
 mod cde;
 mod command;
 mod conf;
+mod crypt;
 mod directives;
 mod file_browser;
 mod files;
@@ -65,8 +66,8 @@ use file_browser::{Choice, FileBrowser, Purpose};
 use form::FormPane;
 use help::HelpPane;
 use prompt::{
-    AgendaPrompt, AgendaQuery, Answer, DatePrompt, DateTarget, FileNamePrompt, LinkPrompt, Prompt,
-    Question, SearchPrompt, TagPrompt,
+    AgendaPrompt, AgendaQuery, Answer, DatePrompt, DateTarget, FileNamePrompt, LinkPrompt,
+    PasswordPrompt, Prompt, Question, SearchPrompt, Secret, TagPrompt,
 };
 
 pub struct CracotteApp {
@@ -135,6 +136,9 @@ pub struct CracotteApp {
     title: String,
     /// Image collée (Ctrl+V), en attente d'être intégrée au document.
     pasted: Option<std::sync::Arc<egui::ColorImage>>,
+    /// Documents chiffrés à ouvrir, dont le mot de passe attend son tour :
+    /// chemin, texte du fichier.
+    locked: Vec<(PathBuf, String)>,
 }
 
 impl CracotteApp {
@@ -171,6 +175,7 @@ impl CracotteApp {
             reminders: reminders::Reminders::default(),
             title: String::new(),
             pasted: None,
+            locked: Vec::new(),
         };
         app.load_settings();
         app.apply_theme(&cc.egui_ctx);
