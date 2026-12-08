@@ -41,6 +41,7 @@ impl CracotteApp {
         // raccourci composé ne s'ouvre ; le reste va au champ.
         if self.prompt.is_some() {
             let searching = matches!(self.prompt, Some(Prompt::Search(_)));
+            let acting = matches!(self.prompt, Some(Prompt::Action(_)));
             raw_input.events.retain(|event| {
                 let command = match event {
                     egui::Event::Key {
@@ -51,6 +52,23 @@ impl CracotteApp {
                     } if searching && modifiers.is_none() => {
                         Command::SearchMove(if *key == egui::Key::ArrowUp { -1 } else { 1 })
                     }
+                    // Recherche d'actions : ↑ ↓ choisissent la proposition,
+                    // les pages en sautent dix.
+                    egui::Event::Key {
+                        key:
+                            key @ (egui::Key::ArrowUp
+                            | egui::Key::ArrowDown
+                            | egui::Key::PageUp
+                            | egui::Key::PageDown),
+                        pressed: true,
+                        modifiers,
+                        ..
+                    } if acting && modifiers.is_none() => Command::ListMove(match key {
+                        egui::Key::ArrowUp => -1,
+                        egui::Key::ArrowDown => 1,
+                        egui::Key::PageUp => -10,
+                        _ => 10,
+                    }),
                     egui::Event::Key {
                         key: egui::Key::Enter,
                         pressed: true,
@@ -95,6 +113,25 @@ impl CracotteApp {
             }
         }
         if had_prefix || self.chords.pending().is_some() {
+            return;
+        }
+        // Ctrl+Espace : recherche d'actions (seul raccourci direct, demandé).
+        let mut action = false;
+        raw_input.events.retain(|event| match event {
+            egui::Event::Key {
+                key: egui::Key::Space,
+                pressed,
+                modifiers,
+                ..
+            } if modifiers.matches_exact(egui::Modifiers::COMMAND) => {
+                action |= *pressed;
+                false
+            }
+            egui::Event::Text(text) if action && text == " " => false,
+            _ => true,
+        });
+        if action {
+            self.queued.push(Command::FindAction);
             return;
         }
         // Ctrl+V avec une image dans le presse-papiers (pas de texte) : elle

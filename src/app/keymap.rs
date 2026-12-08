@@ -7,8 +7,9 @@
 //!
 //! La table `BINDINGS` est la seule source des menus : tout raccourci y
 //! figure, avec son texte exact. Seules exceptions, les touches de frappe
-//! de l'éditeur et Tab / Maj+Tab (repli, comme dans Org), lus dans
-//! `raw_input_hook` ; `Ctrl+T r` et `Ctrl+D c` en sont les entrées de menu. Le manuel décrit chaque raccourci ; un
+//! de l'éditeur, Tab / Maj+Tab (repli, comme dans Org) et Ctrl+Espace
+//! (recherche d'actions, demandée), lus dans `raw_input_hook` ; `Ctrl+T r`,
+//! `Ctrl+D c` et `Ctrl+H r` en sont les entrées de menu. Le manuel décrit chaque raccourci ; un
 //! test vérifie qu'aucun n'y manque.
 //!
 //! L'automate (`Chords::filter`) agit sur les évènements bruts, avant
@@ -555,7 +556,105 @@ pub const BINDINGS: &[Binding] = &[
         Menu::Help,
         Command::ClosePane,
     ),
+    bind(
+        ('h', 'r'),
+        "Rechercher une action… (Ctrl+Espace)",
+        Menu::Help,
+        Command::FindAction,
+    ),
 ];
+
+/// Mots clefs de la recherche d'actions (Ctrl+Espace), en plus du libellé
+/// et du domaine : synonymes, mots qu'on chercherait sans connaître le
+/// libellé. Par accord ; un test vérifie que chacun existe.
+const KEYWORDS: &[((char, char), &str)] = &[
+    (('f', 'n'), "créer vide fichier"),
+    (('f', 'o'), "charger lire fichier"),
+    (('f', 's'), "sauver sauvegarder écrire disque"),
+    (('f', 'a'), "sauver sauvegarder copie renommer"),
+    (
+        ('f', 'c'),
+        "mot de passe crypter secret verrouiller sécurité",
+    ),
+    (('f', 'd'), "déchiffrer décrypter clair mot de passe"),
+    (('f', 'f'), "buffer"),
+    (('f', '→'), "changer basculer buffer anneau"),
+    (('f', '←'), "changer basculer buffer anneau"),
+    (('f', 'l'), "buffers changer basculer ouverts"),
+    (('f', 'q'), "sortir fermer application"),
+    (('t', 'n'), "section chapitre insérer"),
+    (('t', 'd'), "nom entête"),
+    (('p', 'n'), "texte insérer"),
+    (('k', 'n'), "liste checkbox insérer"),
+    (('t', '1'), "niveau section"),
+    (('t', '2'), "niveau section"),
+    (('t', '3'), "niveau section"),
+    (('t', '+'), "niveau promouvoir"),
+    (('t', '-'), "niveau rétrograder"),
+    (('t', 'r'), "plier déplier cacher montrer"),
+    (('k', 'k'), "fait coché checkbox"),
+    (('k', 't'), "liste checkbox"),
+    (('k', '+'), "indenter retrait niveau"),
+    (('k', '-'), "désindenter retrait niveau"),
+    (('e', 'e'), "todo fait"),
+    (('e', 't'), "todo"),
+    (('e', 'f'), "done terminé"),
+    (('e', 's'), "todo aucun"),
+    (('e', 'a'), "importance urgent"),
+    (('e', 'b'), "importance"),
+    (('e', 'c'), "importance"),
+    (('e', '+'), "importance urgent"),
+    (('e', '-'), "importance"),
+    (('e', 'p'), "importance aucune"),
+    (('e', '%'), "progression compteur statistiques"),
+    (('e', 'm'), "todo filtrer ouvertes"),
+    (('p', 't'), "normal"),
+    (('b', '↑'), "déplacer bouger"),
+    (('b', '↓'), "déplacer bouger"),
+    (('d', 'f'), "chercher trouver"),
+    (('d', 'o'), "fenêtre basculer focus"),
+    (('d', 'r'), "plier cacher sections"),
+    (('d', 'd'), "montrer sections"),
+    (('d', 'c'), "plier déplier sections"),
+    (('d', 't'), "couleurs apparence sombre clair"),
+    (('d', '@'), "directives"),
+    (('d', 'i'), "directive formulaire"),
+    (('n', 'n'), "url adresse web hyperlien insérer"),
+    (('n', 'e'), "url adresse web hyperlien"),
+    (('n', 'd'), "url adresse web hyperlien retirer"),
+    (('g', 'n'), "tag mot-clé"),
+    (('g', 'd'), "tag mot-clé retirer"),
+    (('j', '.'), "horodatage jour heure aujourd'hui insérer"),
+    (('j', '!'), "horodatage jour heure insérer"),
+    (('j', 'p'), "planifier programmer scheduled jour"),
+    (('j', 'e'), "deadline limite jour"),
+    (('j', 'r'), "supprimer"),
+    (('j', '→'), "demain décaler"),
+    (('j', '←'), "hier décaler"),
+    (('r', 'a'), "calendrier planning"),
+    (('r', 'j'), "calendrier planning aujourd'hui"),
+    (('r', 'm'), "agenda"),
+    (('r', 't'), "todo"),
+    (('r', 'g'), "tags"),
+    (('r', 'r'), "chercher trouver"),
+    (('o', 'i'), "photo picture insérer"),
+    (('o', 'e'), "photo picture embarquer"),
+    (('o', '+'), "photo taille grossir"),
+    (('o', '-'), "photo taille"),
+    (('h', 'h'), "manuel documentation sommaire"),
+    (('h', 'a'), "version"),
+    (('h', 'e'), "manuel touches clavier"),
+    (('h', 'c'), "préférences réglages couleurs"),
+    (('h', 'r'), "commande palette"),
+];
+
+/// Mots clefs de recherche d'un raccourci (voir `KEYWORDS`).
+pub fn keywords(binding: &Binding) -> &'static str {
+    KEYWORDS
+        .iter()
+        .find(|(chord, _)| *chord == (binding.prefix, binding.key))
+        .map_or("", |(_, words)| words)
+}
 
 /// `Ctrl+K`.
 pub fn prefix_text(prefix: char) -> String {
@@ -773,6 +872,18 @@ mod tests {
 
     fn text(t: &str) -> Event {
         Event::Text(t.to_owned())
+    }
+
+    #[test]
+    fn every_keyword_entry_names_a_shortcut() {
+        let mut seen = HashSet::new();
+        for (chord, _) in KEYWORDS {
+            assert!(seen.insert(*chord), "{chord:?} en double dans KEYWORDS");
+            assert!(
+                BINDINGS.iter().any(|b| (b.prefix, b.key) == *chord),
+                "{chord:?} : aucun raccourci"
+            );
+        }
     }
 
     #[test]

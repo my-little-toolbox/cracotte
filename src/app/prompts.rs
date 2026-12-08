@@ -302,6 +302,13 @@ impl CracotteApp {
             Some(Prompt::Agenda(_)) => return self.submit_agenda(),
             Some(Prompt::Search(_)) => return self.submit_search(),
             Some(Prompt::Password(_)) => return self.submit_password(),
+            Some(Prompt::Action(_)) => {
+                let selected = match &self.pane {
+                    Some(Pane::Actions(actions)) => actions.selected,
+                    _ => 0,
+                };
+                return self.launch_action(selected);
+            }
             Some(Prompt::Ask(_)) | None => return,
         };
         if !prompt.submit() {
@@ -367,5 +374,37 @@ impl CracotteApp {
         editor::search(&buffer.doc, editor, &prompt.input);
         prompt.count = editor.search.as_ref().map_or(0, |s| s.matches.len());
         ctx.request_repaint();
+    }
+
+    /// La frappe de la recherche d'actions a changé : nouvelles
+    /// propositions.
+    pub(super) fn update_actions(&mut self) {
+        let (Some(Prompt::Action(prompt)), Some(Pane::Actions(actions))) =
+            (&self.prompt, &mut self.pane)
+        else {
+            return;
+        };
+        if actions.update(&prompt.input) {
+            self.list_follow = true;
+        }
+    }
+
+    /// Lance la proposition `index` de la recherche d'actions : la saisie
+    /// et le buffer du bas se ferment, le clavier revient au document,
+    /// puis la commande s'exécute comme depuis son raccourci.
+    pub(super) fn launch_action(&mut self, index: usize) {
+        // Les propositions suivent déjà la frappe de cette image
+        // (`update_actions`, avant les commandes).
+        let Some(Pane::Actions(actions)) = &self.pane else {
+            return;
+        };
+        let Some(command) = actions.command(index) else {
+            return; // Aucune action ne correspond : la saisie reste ouverte.
+        };
+        self.prompt = None;
+        self.pane = None;
+        self.focus_document();
+        self.message.clear();
+        self.run(command);
     }
 }
