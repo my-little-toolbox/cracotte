@@ -69,6 +69,22 @@ impl CracotteApp {
             });
             return;
         }
+        // Menu ouvert : Échap le ferme (egui), sans rien faire d'autre ; le
+        // clavier revient ensuite au document (`settle_menu_focus`).
+        if egui::Popup::is_any_open(ctx)
+            && raw_input.events.iter().any(|event| {
+                matches!(
+                    event,
+                    egui::Event::Key {
+                        key: egui::Key::Escape,
+                        pressed: true,
+                        ..
+                    }
+                )
+            })
+        {
+            return;
+        }
         let had_prefix = self.chords.pending().is_some();
         for outcome in self.chords.filter(&mut raw_input.events) {
             match outcome {

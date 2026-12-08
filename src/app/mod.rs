@@ -125,6 +125,11 @@ pub struct CracotteApp {
     closing: Option<BufferId>,
     /// Rappels des rendez-vous et bilan des échéances.
     reminders: reminders::Reminders,
+    /// Un menu (ou un autre menu surgissant) est ouvert ; le titre du
+    /// document avait le clavier juste avant (`None` : aucun menu ouvert).
+    menu_open: Option<bool>,
+    /// Le titre du document avait le clavier à l'image précédente.
+    title_had_focus: bool,
     title: String,
 }
 
@@ -136,6 +141,8 @@ impl CracotteApp {
             next_buffer_id: 1,
             pane: None,
             pane_focus: false,
+            menu_open: None,
+            title_had_focus: false,
             pane_scroll: None,
             list_follow: false,
             pane_metrics: (0.0, 0.0, 0.0),
@@ -369,6 +376,7 @@ impl eframe::App for CracotteApp {
         for command in commands {
             self.run(command);
         }
+        self.settle_menu_focus(&ctx);
         self.handle_close(&ctx);
         self.update_title(&ctx);
     }

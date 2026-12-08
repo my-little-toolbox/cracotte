@@ -4,6 +4,8 @@
 
 De haut en bas : la barre de menus, le document courant et sa ligne de mode, le buffer du bas s'il est ouvert et sa ligne de mode, puis la barre d'état.
 
+Un menu se ferme par Échap ou par un clic à côté ; le curseur revient alors dans le document, là où il était, sauf si la commande choisie l'envoie ailleurs.
+
 * La page d'accueil
 Lancé sans fichier, Cracotte affiche d'abord, au centre de la zone de texte, comme l'accueil de Vim : son logo, son nom aux couleurs de l'arc-en-ciel, sa version, puis les cinq derniers fichiers ouverts ou enregistrés, numérotés.
 ** Ouvrir un fichier récent
