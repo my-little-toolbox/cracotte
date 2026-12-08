@@ -237,7 +237,7 @@ fn heading(level: usize, block: &Block) -> String {
     parts.join(" ")
 }
 
-/// `DEADLINE: <…> SCHEDULED: <…>`, ou rien sans date.
+/// `CLOSED: […] DEADLINE: <…> SCHEDULED: <…>`, ou rien sans date.
 fn planning(planning: &crate::document::Planning) -> Option<String> {
     let parts: Vec<String> = [
         (syntax::CLOSED, planning.closed),
@@ -257,7 +257,7 @@ fn single_line(block: &Block) -> String {
         .to_owned()
 }
 
-/// Titres et cases tiennent sur une ligne.
+/// Le titre du document (`@title`) tient sur une ligne.
 fn one_line(text: &str) -> String {
     text.replace('\n', " ").trim().to_owned()
 }
@@ -315,6 +315,13 @@ mod tests {
             ]
         );
         assert_eq!(doc.directive("api"), Some("https://exemple.fr"));
+    }
+
+    #[test]
+    fn a_directive_value_stops_before_its_keys() {
+        let doc = parse("@api https://exemple.fr\n@api.method GET\n");
+        assert_eq!(doc.directive("api"), Some("https://exemple.fr"));
+        assert_eq!(doc.directive("api.method"), None);
     }
 
     #[test]
@@ -524,7 +531,7 @@ mod tests {
         let doc = parse(include_str!("../exemples/demo.crac"));
         let dated = doc.blocks.iter().filter(|b| !b.planning.is_empty()).count();
         let stamps: usize = doc.blocks.iter().map(|b| b.stamps.len()).sum();
-        assert_eq!((dated, stamps), (2, 2));
+        assert_eq!((dated, stamps), (3, 3));
         let back = parse(&serialize(&doc));
         let view = |d: &Document| {
             d.blocks

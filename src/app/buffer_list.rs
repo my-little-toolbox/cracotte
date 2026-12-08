@@ -5,9 +5,10 @@
 use cracotte::style;
 use cracotte::theme::DocTheme;
 use eframe::egui::text::LayoutJob;
-use eframe::egui::{FontId, Label, Sense, TextFormat, Ui, vec2};
+use eframe::egui::{FontId, TextFormat, Ui};
 
 use super::buffers::Buffer;
+use super::list;
 
 /// Dessine la liste ; renvoie l'indice du document cliqué. `follow` : faire
 /// défiler jusqu'à la ligne choisie (elle vient de changer au clavier).
@@ -19,12 +20,7 @@ pub fn show(
     follow: bool,
     theme: &DocTheme,
 ) -> Option<usize> {
-    ui.add(Label::new(LayoutJob::simple_singleline(
-        "Documents ouverts".to_owned(),
-        style::title_font(),
-        theme.title,
-    )));
-    ui.add_space(style::TEXT_SIZE * 0.6);
+    list::heading(ui, "Documents ouverts", None, theme);
 
     let mut clicked = None;
     let font = FontId::proportional(style::TEXT_SIZE);
@@ -51,26 +47,13 @@ pub fn show(
         job.append(
             &place,
             style::TEXT_SIZE * 1.5,
-            TextFormat::simple(
-                FontId::proportional(style::TEXT_SIZE * 0.85),
-                theme.done_text,
-            ),
+            TextFormat::simple(list::small_font(), theme.done_text),
         );
         let galley = ui.ctx().fonts_mut(|f| f.layout_job(job));
-        let height = galley.size().y + 6.0;
-        let (rect, response) =
-            ui.allocate_exact_size(vec2(ui.available_width(), height), Sense::click());
-        if index == selected {
-            ui.painter().rect_filled(rect, 0.0, theme.selection);
-            if follow {
-                ui.scroll_to_rect(rect, None);
-            }
-        } else if response.hovered() {
-            ui.painter()
-                .rect_filled(rect, 0.0, theme.selection.gamma_multiply(0.35));
-        }
+        let height = galley.size().y + 2.0 * list::ROW_PADDING.y;
+        let (rect, response) = list::row(ui, height, index == selected, follow, theme);
         ui.painter()
-            .galley(rect.left_top() + vec2(4.0, 3.0), galley, theme.text);
+            .galley(rect.left_top() + list::ROW_PADDING, galley, theme.text);
         if response.clicked() {
             clicked = Some(index);
         }

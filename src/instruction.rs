@@ -21,10 +21,10 @@ use crate::ops::Caret;
 
 /// Repli d'un titre, sous lui : `@fold closed` (section repliée) ou
 /// `@fold children` (sous-titres seulement). Rien pour une section dépliée.
-pub const FOLD: &str = "fold";
+pub(crate) const FOLD: &str = "fold";
 /// Position du curseur, en tête du document : `@cursor 3:12`, douze
 /// caractères dans le troisième bloc de texte.
-pub const CURSOR: &str = "cursor";
+pub(crate) const CURSOR: &str = "cursor";
 
 const CLOSED: &str = "closed";
 const CHILDREN: &str = "children";
@@ -91,7 +91,7 @@ impl Instruction {
 
     /// Instruction d'affichage, tenue par l'éditeur (pas de formulaire).
     pub fn is_view(&self) -> bool {
-        self.name == FOLD || self.name == CURSOR
+        is_view_name(&self.name)
     }
 }
 
@@ -106,13 +106,13 @@ pub fn display(text: &str) -> String {
 
 /// L'instruction du texte `text` (première ligne) porte le nom de `name`
 /// (clef comprise ou non) : une clef qui suit s'y ajoute.
-pub fn same_instruction(text: &str, name: &str) -> bool {
+pub(crate) fn same_instruction(text: &str, name: &str) -> bool {
     let first = text.lines().next().unwrap_or("");
     base(split(first).0) == base(name)
 }
 
 /// Nom (sans clef) de l'instruction du bloc ; `None` pour un autre bloc.
-pub fn name_of(block: &Block) -> Option<&str> {
+pub(crate) fn name_of(block: &Block) -> Option<&str> {
     if block.kind.is_text() {
         return None;
     }
@@ -123,7 +123,12 @@ pub fn name_of(block: &Block) -> Option<&str> {
 /// Instruction d'affichage (`fold`, `cursor`), qui ne rend pas le document
 /// modifié.
 pub fn is_view(block: &Block) -> bool {
-    matches!(name_of(block), Some(FOLD | CURSOR))
+    name_of(block).is_some_and(is_view_name)
+}
+
+/// `fold` et `cursor` : l'état d'affichage.
+fn is_view_name(name: &str) -> bool {
+    matches!(name, FOLD | CURSOR)
 }
 
 fn value_of(block: &Block) -> &str {

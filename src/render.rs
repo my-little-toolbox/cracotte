@@ -5,7 +5,7 @@
 //! (À FAIRE, FAIT), priorités, avancements, étiquettes (badges) et dates
 //! s'affichent comme dans l'éditeur.
 
-use egui::{Label, Sense, Ui, Vec2, vec2};
+use egui::{Label, Sense, Ui, Vec2};
 
 use crate::document::{Document, Kind, Progress};
 use crate::fold::{self, Folds};
@@ -149,7 +149,7 @@ pub fn show(
 ) -> Option<String> {
     let mut followed = None;
     let today = crate::date::Date::today();
-    ui.spacing_mut().item_spacing = vec2(6.0, 0.0);
+    ui.spacing_mut().item_spacing = style::ITEM_SPACING;
     if !doc.title.is_empty() {
         let job = egui::text::LayoutJob::simple_singleline(
             doc.title.clone(),
@@ -191,8 +191,7 @@ pub fn show(
             // horizontale, un `Label` ne revient pas à la ligne de lui-même.
             let progress = line.progress_galley(ui, doc, theme);
             let badges = line.badges(ui, doc, theme);
-            let reserved = progress.as_ref().map_or(0.0, |g| g.size().x + 8.0) + badges.width(ui);
-            let width = (ui.available_width() - reserved).max(40.0);
+            let width = style::text_width(ui, progress.as_ref(), &badges);
             let job = style::job(
                 &block.text,
                 block.kind,

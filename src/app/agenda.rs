@@ -23,6 +23,7 @@ use eframe::egui::{Color32, FontId, Galley, Label, Sense, Stroke, TextFormat, Ui
 
 use super::buffers::{Buffer, BufferId};
 use super::files;
+use super::list;
 
 /// Période de l'agenda.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -189,8 +190,7 @@ impl AgendaPane {
             *cursor = cursor.add_days(7 * i64::from(delta));
             return;
         }
-        let last = self.targets.len().saturating_sub(1) as i64;
-        self.selected = (self.selected as i64 + i64::from(delta)).clamp(0, last) as usize;
+        self.selected = list::step(self.selected, delta, self.targets.len());
     }
 
     /// ← → dans le calendrier : jour précédent ou suivant.
@@ -571,7 +571,7 @@ pub fn show(
     pane.selected = pane.selected.min(pane.targets.len().saturating_sub(1));
 
     let font = FontId::proportional(style::TEXT_SIZE);
-    let small = FontId::proportional(style::TEXT_SIZE * 0.85);
+    let small = list::small_font();
     let layout = |ui: &Ui, text: &str, font: &FontId, color: Color32| -> std::sync::Arc<Galley> {
         ui.ctx()
             .fonts_mut(|f| f.layout_no_wrap(text.to_owned(), font.clone(), color))
@@ -685,19 +685,10 @@ pub fn show(
                 let label = layout(ui, &row.label.0, &font, tone(row.label.1));
                 let rest = rest_job(row, &font, &small, theme);
                 let rest = ui.ctx().fonts_mut(|f| f.layout_job(rest));
-                let height = rest.size().y.max(time.size().y) + 6.0;
+                let height = rest.size().y.max(time.size().y) + 2.0 * list::ROW_PADDING.y;
                 let (rect, response) =
-                    ui.allocate_exact_size(vec2(ui.available_width(), height), Sense::click());
-                if row_index == pane.selected {
-                    ui.painter().rect_filled(rect, 0.0, theme.selection);
-                    if follow {
-                        ui.scroll_to_rect(rect, None);
-                    }
-                } else if response.hovered() {
-                    ui.painter()
-                        .rect_filled(rect, 0.0, theme.selection.gamma_multiply(0.35));
-                }
-                let top = rect.top() + 3.0;
+                    list::row(ui, height, row_index == pane.selected, follow, theme);
+                let top = rect.top() + list::ROW_PADDING.y;
                 let baseline = |g: &Galley| top + (time.size().y - g.size().y).max(0.0) * 0.7;
                 let painter = ui.painter();
                 painter.galley(
@@ -754,7 +745,7 @@ fn month(
     )));
     ui.add_space(style::TEXT_SIZE * 0.4);
 
-    let small = FontId::proportional(style::TEXT_SIZE * 0.85);
+    let small = list::small_font();
     let width = ui.available_width();
     let cell_w = (width / 7.0).floor();
     let cell_h = (style::TEXT_SIZE * 3.6).round();
@@ -787,15 +778,8 @@ fn month(
                 vec2(cell_w, cell_h),
             );
             let response = ui.interact(rect, ui.scope_id().with(("jour", index)), Sense::click());
+            list::paint_choice(ui, rect, &response, date == cursor, follow, theme);
             let painter = ui.painter();
-            if date == cursor {
-                painter.rect_filled(rect, 0.0, theme.selection);
-                if follow {
-                    ui.scroll_to_rect(rect, None);
-                }
-            } else if response.hovered() {
-                painter.rect_filled(rect, 0.0, theme.selection.gamma_multiply(0.35));
-            }
             painter.rect_stroke(
                 rect,
                 0.0,
@@ -889,7 +873,7 @@ mod tests {
 
     #[test]
     fn rows_lead_to_their_entries_and_the_now_line_falls_in_place() {
-        let mut buffer = Buffer::new(7, Some("/tmp/notes.crac".into()), Document::default());
+        let mut buffer = Buffer::new(7, Some("/tmp/notes.crac".into()), Document::default(), None);
         buffer.doc = cracotte::parse(
             "* TODO [#A] Rapport :projet:\nSCHEDULED: <2026-12-07 Mon 09:00>\n* Réunion\n<2026-12-07 Mon 15:00>\n",
         );

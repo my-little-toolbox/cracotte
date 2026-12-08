@@ -4,8 +4,9 @@
 //! La lecture est tolérante : une ligne inconnue ou invalide est ignorée et le
 //! réglage garde sa valeur par défaut.
 //!
-//! Pour ajouter une préférence : un champ dans `Settings`, puis une ligne dans
-//! `parse` et dans `serialize`.
+//! Pour ajouter une préférence : un champ dans `Settings`, une ligne dans
+//! `parse` et dans `serialize`, et son titre dans
+//! `manual/configuration.crac`.
 
 use std::io;
 use std::path::{Path, PathBuf};

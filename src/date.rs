@@ -104,7 +104,7 @@ const MONTH_NAMES_FR: [&str; 12] = [
 
 /// Avertissement par défaut avant une échéance, en jours
 /// (`org-deadline-warning-days`).
-pub const DEADLINE_WARNING_DAYS: i64 = 14;
+pub(crate) const DEADLINE_WARNING_DAYS: i64 = 14;
 
 impl Date {
     /// Date valide, ou `None`.
@@ -217,14 +217,13 @@ impl Date {
 
     /// `2026-12-08 Tue`, comme dans le fichier.
     fn write(self, out: &mut String) {
-        let _ = write!(
-            out,
-            "{:04}-{:02}-{:02} {}",
-            self.year,
-            self.month,
-            self.day,
-            DAYS_EN[self.weekday()]
-        );
+        self.write_iso(out);
+        let _ = write!(out, " {}", DAYS_EN[self.weekday()]);
+    }
+
+    /// `2026-12-08`.
+    fn write_iso(self, out: &mut String) {
+        let _ = write!(out, "{:04}-{:02}-{:02}", self.year, self.month, self.day);
     }
 }
 
@@ -467,7 +466,7 @@ fn clock(text: &str) -> Option<Time> {
 
 impl Timestamp {
     /// Date du jour `date`, active, sans rien d'autre.
-    pub fn on(date: Date) -> Self {
+    pub(crate) fn on(date: Date) -> Self {
         Self {
             active: true,
             date,
@@ -553,6 +552,22 @@ impl Timestamp {
         let mut out = String::new();
         out.push(open);
         self.date.write(&mut out);
+        self.write_suffix(&mut out);
+        out.push(close);
+        if let Some((date, time)) = self.end {
+            let _ = write!(out, "--{open}");
+            date.write(&mut out);
+            if let Some(time) = time {
+                let _ = write!(out, " {time}");
+            }
+            out.push(close);
+        }
+        out
+    }
+
+    /// Ce qui suit le jour, dans le fichier comme à la saisie : heure (et
+    /// fin), répétition, alerte (` 10:00-12:00 +1w -3d`).
+    fn write_suffix(&self, out: &mut String) {
         if let Some(time) = self.time {
             let _ = write!(out, " {time}");
             if let Some(end) = self.end_time {
@@ -566,16 +581,6 @@ impl Timestamp {
             let dashes = if w.first_only { "--" } else { "-" };
             let _ = write!(out, " {dashes}{}{}", w.value, w.unit.letter());
         }
-        out.push(close);
-        if let Some((date, time)) = self.end {
-            let _ = write!(out, "--{open}");
-            date.write(&mut out);
-            if let Some(time) = time {
-                let _ = write!(out, " {time}");
-            }
-            out.push(close);
-        }
-        out
     }
 
     /// Texte affiché dans la page : `mar. 8 déc. 2026 10:00–12:00, chaque
@@ -610,29 +615,12 @@ impl Timestamp {
     /// Texte à proposer à la saisie pour modifier cette date ; relu par
     /// `read_input`, il redonne la même date (activité mise à part).
     pub fn input_text(&self) -> String {
-        let mut out = format!(
-            "{:04}-{:02}-{:02}",
-            self.date.year, self.date.month, self.date.day
-        );
-        if let Some(time) = self.time {
-            let _ = write!(out, " {time}");
-            if let Some(end) = self.end_time {
-                let _ = write!(out, "-{end}");
-            }
-        }
-        if let Some(r) = self.repeater {
-            let _ = write!(out, " {}{}{}", r.prefix(), r.value, r.unit.letter());
-        }
-        if let Some(w) = self.warning {
-            let dashes = if w.first_only { "--" } else { "-" };
-            let _ = write!(out, " {dashes}{}{}", w.value, w.unit.letter());
-        }
+        let mut out = String::new();
+        self.date.write_iso(&mut out);
+        self.write_suffix(&mut out);
         if let Some((date, time)) = self.end {
-            let _ = write!(
-                out,
-                " au {:04}-{:02}-{:02}",
-                date.year, date.month, date.day
-            );
+            out.push_str(" au ");
+            date.write_iso(&mut out);
             if let Some(time) = time {
                 let _ = write!(out, " {time}");
             }
@@ -646,7 +634,7 @@ impl Timestamp {
             let Some(time) = self.time else {
                 return;
             };
-            let minutes = i64::from(time.hour * 60 + time.minute) + 60 * n;
+            let minutes = i64::from(time.minutes()) + 60 * n;
             let days = minutes.div_euclid(24 * 60);
             let minutes = minutes.rem_euclid(24 * 60) as u32;
             self.time = Time::new(minutes / 60, minutes % 60);
@@ -744,12 +732,12 @@ impl Timestamp {
     /// Dernière occurrence qui commence au plus tard le jour `day` : la
     /// date elle-même, ou l'une de ses répétitions (`+1w`…, de quelque
     /// sorte qu'elles soient : l'agenda les projette toutes).
-    pub fn last_start(&self, day: Date) -> Option<Date> {
+    pub(crate) fn last_start(&self, day: Date) -> Option<Date> {
         self.last_rank(day).map(|k| self.nth(k))
     }
 
     /// Première occurrence qui commence le jour `day` ou après.
-    pub fn next_start(&self, day: Date) -> Option<Date> {
+    pub(crate) fn next_start(&self, day: Date) -> Option<Date> {
         let Some(k) = self.last_rank(day) else {
             return Some(self.date);
         };
@@ -776,11 +764,31 @@ impl Timestamp {
     /// Jours d'avance avec lesquels s'annonce l'échéance qui tombe le jour
     /// `occurrence` : son alerte (`-3d`), sauf `--3d` pour une répétition
     /// (pas la date elle-même), et 14 jours sans alerte.
-    pub fn warning_days(&self, occurrence: Date) -> i64 {
+    pub(crate) fn warning_days(&self, occurrence: Date) -> i64 {
         match self.warning {
             Some(w) if !w.first_only || occurrence == self.date => w.days(),
             _ => DEADLINE_WARNING_DAYS,
         }
+    }
+
+    /// Échéance dépassée le jour `today` : passée, sur une tâche À FAIRE
+    /// (`todo`) ou sur un titre sans état qui ne se répète pas. Celle d'un
+    /// titre sans état qui se répète passe à sa prochaine occurrence.
+    pub(crate) fn overdue(&self, today: Date, todo: bool) -> bool {
+        self.date < today && (todo || self.repeater.is_none())
+    }
+
+    /// Jours qui restent avant l'échéance, vue le jour `today`, si elle se
+    /// signale : dépassée (négatif, `overdue`) ou assez proche pour son
+    /// alerte (`warning_days`). Page et agenda en dépendent.
+    pub fn due_in(&self, today: Date, todo: bool) -> Option<i64> {
+        if self.overdue(today, todo) {
+            return Some(self.date.days() - today.days());
+        }
+        self.next_start(today).and_then(|next| {
+            let days = next.days() - today.days();
+            (days <= self.warning_days(next)).then_some(days)
+        })
     }
 }
 
@@ -961,18 +969,19 @@ fn read_part(words: &[&str], today: Date, extras: bool) -> Result<Timestamp, Str
         let word = plain(raw);
         let next = words.get(i + 1).map(|w| plain(w));
         i += 1;
-        if matches!(word.as_str(), "le" | "du" | "a" | "à") {
+        // `plain` a déjà changé `à` en `a`.
+        if matches!(word.as_str(), "le" | "du" | "a") {
             continue;
         }
         if date.is_none() {
             let found = match word.as_str() {
+                // `""` : `.` seul (`plain` retire le point final).
                 "" | "aujourd'hui" | "auj" | "today" => Some(today),
                 "demain" | "tomorrow" => Some(today.add_days(1)),
                 "apres-demain" => Some(today.add_days(2)),
                 "hier" | "yesterday" => Some(today.add_days(-1)),
                 _ => None,
             }
-            .or_else(|| (raw == ".").then_some(today))
             .or_else(|| {
                 let day = weekday_name(&word)?;
                 Some(today.add_days((day - today.weekday() as i64).rem_euclid(7)))

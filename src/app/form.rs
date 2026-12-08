@@ -10,9 +10,7 @@ use cracotte::instruction::Instruction;
 use cracotte::style::{self, BlockCursor};
 use cracotte::syntax;
 use cracotte::theme::DocTheme;
-use eframe::egui::{
-    self, FontId, Frame, Grid, Id, Label, Margin, RichText, TextEdit, Ui, text::LayoutJob,
-};
+use eframe::egui::{self, FontId, Frame, Grid, Id, Label, Margin, RichText, TextEdit, Ui};
 
 use super::buffers::BufferId;
 
@@ -113,12 +111,7 @@ impl FormPane {
 
 /// Dessine le formulaire.
 pub fn show(ui: &mut Ui, form: &mut FormPane, theme: &DocTheme) {
-    ui.add(Label::new(LayoutJob::simple_singleline(
-        format!("@{}", form.name),
-        style::title_font(),
-        theme.title,
-    )));
-    ui.add_space(style::TEXT_SIZE * 0.6);
+    super::list::heading(ui, &format!("@{}", form.name), None, theme);
     ui.visuals_mut().selection.bg_fill = theme.selection;
     let font = FontId::monospace(style::TEXT_SIZE);
     let label = |ui: &mut Ui, text: &str| {
@@ -185,7 +178,7 @@ pub fn show(ui: &mut Ui, form: &mut FormPane, theme: &DocTheme) {
     ui.add_space(style::TEXT_SIZE);
     ui.add(Label::new(
         RichText::new("Tab : champ suivant · Entrée : appliquer · Échap : renoncer")
-            .font(FontId::proportional(style::TEXT_SIZE * 0.85))
+            .font(super::list::small_font())
             .color(theme.done_text),
     ));
 }

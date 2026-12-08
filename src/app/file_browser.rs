@@ -10,7 +10,9 @@ use std::path::{Path, PathBuf};
 use cracotte::style;
 use cracotte::theme::DocTheme;
 use eframe::egui::text::LayoutJob;
-use eframe::egui::{FontId, Label, Sense, TextFormat, Ui, vec2};
+use eframe::egui::{FontId, TextFormat, Ui};
+
+use super::list;
 
 /// Ce que l'on choisit.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -107,8 +109,7 @@ impl FileBrowser {
 
     /// ↑ (`-1`) ou ↓ (`1`).
     pub fn move_by(&mut self, delta: i32) {
-        let last = self.entries.len().saturating_sub(1) as i64;
-        self.selected = (self.selected as i64 + i64::from(delta)).clamp(0, last) as usize;
+        self.selected = list::step(self.selected, delta, self.entries.len());
     }
 
     /// Retour arrière : le dossier parent.
@@ -217,17 +218,7 @@ pub fn show(ui: &mut Ui, browser: &FileBrowser, follow: bool, theme: &DocTheme) 
         Purpose::Open => "Ouvrir un document",
         Purpose::SaveAs => "Enregistrer dans…",
     };
-    ui.add(Label::new(LayoutJob::simple_singleline(
-        heading.to_owned(),
-        style::title_font(),
-        theme.title,
-    )));
-    ui.add(Label::new(LayoutJob::simple_singleline(
-        browser.dir.display().to_string(),
-        FontId::proportional(style::TEXT_SIZE * 0.85),
-        theme.done_text,
-    )));
-    ui.add_space(style::TEXT_SIZE * 0.6);
+    list::heading(ui, heading, Some(&browser.dir.display().to_string()), theme);
 
     let mut clicked = None;
     let font = FontId::proportional(style::TEXT_SIZE);
@@ -247,27 +238,14 @@ pub fn show(ui: &mut Ui, browser: &FileBrowser, follow: bool, theme: &DocTheme) 
             job.append(
                 note,
                 style::TEXT_SIZE * 1.5,
-                TextFormat::simple(
-                    FontId::proportional(style::TEXT_SIZE * 0.85),
-                    theme.done_text,
-                ),
+                TextFormat::simple(list::small_font(), theme.done_text),
             );
         }
         let galley = ui.ctx().fonts_mut(|f| f.layout_job(job));
-        let height = galley.size().y + 6.0;
-        let (rect, response) =
-            ui.allocate_exact_size(vec2(ui.available_width(), height), Sense::click());
-        if index == browser.selected {
-            ui.painter().rect_filled(rect, 0.0, theme.selection);
-            if follow {
-                ui.scroll_to_rect(rect, None);
-            }
-        } else if response.hovered() {
-            ui.painter()
-                .rect_filled(rect, 0.0, theme.selection.gamma_multiply(0.35));
-        }
+        let height = galley.size().y + 2.0 * list::ROW_PADDING.y;
+        let (rect, response) = list::row(ui, height, index == browser.selected, follow, theme);
         ui.painter()
-            .galley(rect.left_top() + vec2(4.0, 3.0), galley, theme.text);
+            .galley(rect.left_top() + list::ROW_PADDING, galley, theme.text);
         if response.clicked() {
             clicked = Some(index);
         }

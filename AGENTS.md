@@ -32,11 +32,11 @@ le clavier, `docs/format.md` le format d'enregistrement `.crac`.
 - Fenêtre façon Emacs : document courant en haut, **pas d'onglets**
   (demandé). On change de document en anneau (Ctrl+F → / ←) ou par la
   liste des documents (Ctrl+F l). **Buffer du bas** (`Pane` : aide,
-  `HelpPane`, un `Document` rendu par `render::show` ; liste des
-  documents, `buffer_list.rs` ; ou choix d'un fichier, `file_browser.rs` :
+  `HelpPane` ; liste des documents, `buffer_list.rs` ; ou choix d'un fichier, `file_browser.rs` :
   Ouvrir et Enregistrer sous ne passent **jamais** par une boîte de
   dialogue, le nom à enregistrer se saisit dans la barre d'état ; ou agenda,
-  `app/agenda.rs`, calcul dans `agenda.rs`) : texte riche en lecture seule,
+  `app/agenda.rs`, calcul dans `agenda.rs` ; ou formulaire d'une
+  instruction, `app/form.rs`, seul modifiable) : texte riche en lecture seule,
   redimensionnable, fermable par Échap. L'aide passe par l'éditeur en
   **lecture seule** (`EditorState::read_only` : champs sur un `&str`,
   curseur et liens sans modification), pas par `render::show`. La zone qui

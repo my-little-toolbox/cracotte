@@ -178,7 +178,7 @@ pub enum Priority {
 }
 
 impl Priority {
-    pub const ALL: [Priority; 3] = [Priority::A, Priority::B, Priority::C];
+    pub(crate) const ALL: [Priority; 3] = [Priority::A, Priority::B, Priority::C];
 
     pub fn letter(self) -> char {
         match self {
@@ -251,17 +251,14 @@ impl Block {
 
     /// Échéance d'un titre qui n'est pas FAIT, si elle est dépassée ou
     /// proche (dans les jours de son alerte, `-3d`, ou 14 par défaut) :
-    /// jours qui restent, négatif si elle est passée.
+    /// jours qui restent, négatif si elle est passée. Même règle que
+    /// l'agenda (`Timestamp::due_in`).
     pub fn deadline_due(&self, today: crate::date::Date) -> Option<i64> {
         if !matches!(self.kind, Kind::Heading(_)) || self.task.state == Some(TodoState::Done) {
             return None;
         }
-        let deadline = self.planning.deadline?;
-        let days = deadline.days_from(today);
-        let warning = deadline
-            .warning
-            .map_or(crate::date::DEADLINE_WARNING_DAYS, |w| w.days());
-        (days <= warning).then_some(days)
+        let todo = self.task.state == Some(TodoState::Todo);
+        self.planning.deadline?.due_in(today, todo)
     }
 
     /// Titre seulement : état, priorité, étiquettes et dates d'entrée.
@@ -490,28 +487,24 @@ impl Document {
     /// `C-c / t` dans Org) : tous, sauf ceux dont la section contient un
     /// sous-titre À FAIRE.
     pub fn folds_for_open_tasks(&self) -> Vec<BlockId> {
-        (0..self.blocks.len())
-            .filter_map(|index| {
-                let section = self.section(index)?;
-                let open = self.blocks[index + 1..section.end]
-                    .iter()
-                    .any(|b| b.task.state == Some(TodoState::Todo));
-                (!open).then_some(self.blocks[index].id)
-            })
-            .collect()
+        self.folds_except(|b| b.task.state == Some(TodoState::Todo))
     }
 
     /// Titres à replier pour ne montrer que les échéances proches ou
     /// dépassées (comme `C-c / d` dans Org) : tous, sauf ceux dont la
     /// section contient un sous-titre à échéance (`Block::deadline_due`).
     pub fn folds_for_deadlines(&self, today: crate::date::Date) -> Vec<BlockId> {
+        self.folds_except(|b| b.deadline_due(today).is_some())
+    }
+
+    /// Tous les titres, sauf ceux dont la section contient un bloc qui
+    /// répond à `keep`.
+    fn folds_except(&self, keep: impl Fn(&Block) -> bool) -> Vec<BlockId> {
         (0..self.blocks.len())
             .filter_map(|index| {
                 let section = self.section(index)?;
-                let due = self.blocks[index + 1..section.end]
-                    .iter()
-                    .any(|b| b.deadline_due(today).is_some());
-                (!due).then_some(self.blocks[index].id)
+                let kept = self.blocks[index + 1..section.end].iter().any(&keep);
+                (!kept).then_some(self.blocks[index].id)
             })
             .collect()
     }
@@ -553,7 +546,7 @@ impl Document {
 
     /// Titres dont le titre `index` est une sous-section, du plus haut au
     /// plus proche.
-    pub fn ancestors(&self, index: usize) -> Vec<usize> {
+    pub(crate) fn ancestors(&self, index: usize) -> Vec<usize> {
         let Some(Kind::Heading(mut level)) = self.blocks.get(index).map(|b| b.kind) else {
             return Vec::new();
         };
@@ -627,14 +620,16 @@ impl Document {
         self.previous_text(index)
     }
 
-    /// Valeur de la première instruction `@nom`.
+    /// Valeur de la première instruction `@nom` (sa ligne `@nom valeur`,
+    /// sans les lignes de clefs qui la suivent).
     pub fn directive(&self, name: &str) -> Option<&str> {
         self.blocks
             .iter()
             .filter(|b| !b.kind.is_text())
             .find_map(|b| {
-                let (n, value) = b.text.split_once(' ').unwrap_or((&b.text, ""));
-                (n == name).then_some(value)
+                let first = b.text.lines().next().unwrap_or("");
+                let (n, value) = first.split_once(' ').unwrap_or((first, ""));
+                (n == name).then_some(value.trim())
             })
     }
 }
@@ -722,6 +717,18 @@ mod tests {
             "alerte d'une semaine"
         );
         assert_eq!(doc.blocks[6].deadline_due(today), Some(-17), "dépassée");
+        let yearly = parse("* Anniversaire\nDEADLINE: <2020-12-10 Thu +1y>\n");
+        assert_eq!(
+            yearly.blocks[0].deadline_due(today),
+            Some(3),
+            "sans état, répétée : sa prochaine occurrence"
+        );
+        let task = parse("* TODO Loyer\nDEADLINE: <2026-12-01 Tue +1m>\n");
+        assert_eq!(
+            task.blocks[0].deadline_due(today),
+            Some(-6),
+            "tâche répétée en retard"
+        );
         assert_eq!(doc.due_count(today), 2);
         let ids = |indices: &[usize]| {
             indices

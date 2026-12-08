@@ -18,7 +18,8 @@ Ctrl+R a montre la semaine (du lundi au dimanche), Ctrl+R j un seul jour. Sous c
 • les échéances du jour (Échéance :).
 Aujourd'hui reçoit en plus :
 • les échéances qui approchent (Échéance dans 3 j :), 14 jours avant, ou selon leur alerte (-3j) ; une alerte --3j ne vaut que pour la date elle-même, pas pour ses répétitions, qui s'annoncent 14 jours avant ;
-• les échéances dépassées des tâches à faire (En retard de 2 j :) et leurs dates prévues passées (Prévu depuis 4 j :), jusqu'à ce qu'elles soient faites ;
+• les échéances dépassées (En retard de 2 j :), celles des tâches à faire comme des titres sans état, tant que le titre n'est pas FAIT ; l'échéance répétée d'un titre sans état (un anniversaire) passe plutôt à sa prochaine occurrence ;
+• les dates prévues passées des tâches à faire (Prévu depuis 4 j :) ;
 • une ligne « maintenant » à l'heure qu'il est, parmi les rendez-vous.
 Une tâche faite n'a plus de date prévue ni d'échéance dans l'agenda ; ses rendez-vous restent. Les lignes à l'heure viennent d'abord, puis les échéances dépassées ou du jour, les dates prévues, les rendez-vous sans heure et les échéances qui approchent ; à égalité, la priorité.
 

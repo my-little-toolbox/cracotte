@@ -3,7 +3,8 @@
 
 use crate::date::{Date, Timestamp, Unit};
 use crate::document::{
-    BlockId, Document, Kind, Link, MAX_DEPTH, MAX_LEVEL, Plan, Priority, Span, Stamp, TodoState,
+    Block, BlockId, Document, Kind, Link, MAX_DEPTH, MAX_LEVEL, Plan, Priority, Span, Stamp,
+    TodoState,
 };
 use crate::inline;
 
@@ -13,6 +14,16 @@ pub struct Caret {
     pub block: BlockId,
     /// Position en caractères dans le texte du bloc.
     pub at: usize,
+}
+
+impl Caret {
+    /// À la fin du texte de `block`.
+    pub fn end_of(block: &Block) -> Self {
+        Self {
+            block: block.id,
+            at: block.text.chars().count(),
+        }
+    }
 }
 
 /// Demandes des raccourcis et des menus sur le bloc
@@ -181,7 +192,7 @@ pub fn apply(doc: &mut Document, index: usize, at: usize, op: Op) -> Option<Care
 /// retirée, déplacée, imbriquée ; titre ajouté ou changé de niveau) : les
 /// cases et les titres tâches au-dessus du bloc et de ses voisins suivent
 /// ce qu'ils contiennent désormais, de niveau en niveau jusqu'en haut.
-pub fn refresh(doc: &mut Document, index: usize) {
+pub(crate) fn refresh(doc: &mut Document, index: usize) {
     for i in index.saturating_sub(1)..=index + 1 {
         if i < doc.blocks.len() {
             update_item_parents(doc, i);
@@ -223,7 +234,7 @@ fn parent_heading(doc: &Document, index: usize) -> Option<usize> {
 /// À FAIRE sinon (de proche en proche : un titre devenu FAIT compte dans
 /// l'avancement de celui qui le contient). Les titres sans état, ou sans
 /// rien à compter, ne changent pas.
-pub fn update_task_states(doc: &mut Document, index: usize) {
+pub(crate) fn update_task_states(doc: &mut Document, index: usize) {
     let mut child = index;
     while let Some(heading) = parent_heading(doc, child) {
         if doc.blocks[heading].task.state.is_some()
@@ -246,7 +257,7 @@ pub fn update_task_states(doc: &mut Document, index: usize) {
 /// case dont elle dépend est ensuite cochée si toutes les siennes le sont,
 /// décochée sinon (comme les listes à cocher d'Org). Faux si `index` n'est
 /// pas une case.
-pub fn toggle_item(doc: &mut Document, index: usize) -> bool {
+pub(crate) fn toggle_item(doc: &mut Document, index: usize) -> bool {
     let Some(Kind::Item { checked, depth }) = doc.blocks.get(index).map(|b| b.kind) else {
         return false;
     };
@@ -462,7 +473,8 @@ pub fn set_link(
 ) -> Option<Caret> {
     let block = doc.blocks.get_mut(index)?;
     let target = target.trim();
-    if !block.kind.is_text() || target.is_empty() || text.is_empty() || start > end {
+    let len = block.text.chars().count();
+    if !block.kind.is_text() || target.is_empty() || text.is_empty() || start > end || end > len {
         return None;
     }
     let text = if block.kind == Kind::Paragraph {
@@ -470,11 +482,7 @@ pub fn set_link(
     } else {
         text.replace('\n', " ")
     };
-    let old = block.text.clone();
-    let (from, to) = (byte_at(&old, start), byte_at(&old, end));
-    block.text = format!("{}{text}{}", &old[..from], &old[to..]);
-    block.follow_text(&old);
-    let end = start + text.chars().count();
+    let end = replace_range(block, (start, end), &text);
     inline::clear(&mut block.stamps, (start, end));
     inline::put(
         &mut block.links,
@@ -488,6 +496,16 @@ pub fn set_link(
         block: block.id,
         at: end,
     })
+}
+
+/// Remplace les caractères `start..end` de `block` par `text`, liens et
+/// dates suivant le texte ; renvoie la fin du texte posé.
+fn replace_range(block: &mut Block, (start, end): (usize, usize), text: &str) -> usize {
+    let old = block.text.clone();
+    let (from, to) = (byte_at(&old, start), byte_at(&old, end));
+    block.text = format!("{}{text}{}", &old[..from], &old[to..]);
+    block.follow_text(&old);
+    start + text.chars().count()
 }
 
 /// Retire le lien sous le curseur `at` ; son texte reste.
@@ -536,12 +554,7 @@ pub fn set_stamp(
     if !block.kind.is_text() || start > end || end > len {
         return None;
     }
-    let shown = time.display();
-    let old = block.text.clone();
-    let (from, to) = (byte_at(&old, start), byte_at(&old, end));
-    block.text = format!("{}{shown}{}", &old[..from], &old[to..]);
-    block.follow_text(&old);
-    let end = start + shown.chars().count();
+    let end = replace_range(block, (start, end), &time.display());
     inline::clear(&mut block.links, (start, end));
     inline::put(&mut block.stamps, Stamp { start, end, time });
     Some(Caret {
@@ -594,7 +607,7 @@ fn shift_date(doc: &mut Document, index: usize, at: usize, delta: i32) -> Option
 /// Titre `index` passé à FAIT avec une date répétée (prévue ou échéance,
 /// `+1w`…) : comme dans Org, les dates passent à la suivante et la tâche
 /// redevient À FAIRE. Vrai si c'est arrivé.
-pub fn repeat_if_done(doc: &mut Document, index: usize, today: Date) -> bool {
+pub(crate) fn repeat_if_done(doc: &mut Document, index: usize, today: Date) -> bool {
     let block = &mut doc.blocks[index];
     if block.task.state != Some(TodoState::Done) {
         // Une tâche rouverte n'a plus de date de fin.
@@ -873,6 +886,9 @@ mod tests {
         assert!(!remove_link(&mut doc, 0, 15));
         assert_eq!(doc.blocks[0].links.len(), 1);
         assert_eq!(set_link(&mut doc, 0, (0, 0), "x", "  "), None);
+        // Hors du texte : refusé, rien ne change.
+        assert_eq!(set_link(&mut doc, 0, (40, 41), "x", "doc://index"), None);
+        assert_eq!(doc.blocks[0].links.len(), 1);
     }
 
     #[test]

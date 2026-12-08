@@ -57,9 +57,10 @@ case "$prefix" in
     /*) ;;
     *) echo "Le préfixe doit être un chemin absolu : $prefix" >&2; exit 2 ;;
 esac
-# Ces caractères demanderaient un échappement dans le .desktop et dans sed.
+# Ces caractères demanderaient un échappement dans le .desktop et dans sed
+# (`%` introduit un code de champ dans Exec=).
 case "$prefix" in
-    *[\"\`\$\\\|\&]*)
+    *[\"\`\$\\\|\&%]*)
         echo "Caractère non pris en charge dans le préfixe : $prefix" >&2
         exit 2
         ;;

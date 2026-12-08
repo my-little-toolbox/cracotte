@@ -2,8 +2,10 @@
 //!
 //! Elles viennent d'un thème tartan (composants `cracotte-*` : voir la
 //! famille CDE, `tartan/themes/cde/`), ou, pour les thèmes « egui clair »
-//! et « egui sombre », du style d'egui (`from_visuals`). Aucune couleur de
-//! thème n'est écrite ici : leur seule source est le thème.
+//! et « egui sombre », du style d'egui (`from_visuals`). Seule exception :
+//! egui n'a ni vert « fait » ni couleurs de priorité ; celles des thèmes
+//! egui sont nommées ici (`EGUI_DONE`, `EGUI_PILLS`), et nulle part
+//! ailleurs.
 
 use egui::ecolor::Hsva;
 use egui::{Color32, Margin, Rgba, Visuals};
@@ -35,9 +37,11 @@ pub struct DocTheme {
     pub todo_keyword: Color32,
     /// État « FAIT » d'un titre.
     pub done_keyword: Color32,
-    /// Dates d'un titre (prévu, échéance).
+    /// Couleur d'accent : dates actives, dates d'un titre (prévu,
+    /// échéance), priorité dans l'agenda, numéros de la page d'accueil.
     pub priority: Color32,
-    /// Pastilles des priorités A, B, C (rouge, orange, jaune).
+    /// Pastilles des priorités A, B, C (rouge, orange, jaune pour les
+    /// thèmes egui ; un thème tartan choisit les siennes).
     pub priorities: [Pill; 3],
     /// Fond des badges des étiquettes d'un titre.
     pub tag: Color32,
@@ -58,18 +62,36 @@ pub struct DocTheme {
     pub padding: Margin,
 }
 
-fn pill(background: Color32, text: Color32) -> Pill {
+const fn pill(background: Color32, text: Color32) -> Pill {
     Pill { background, text }
 }
+
+/// Vert des tâches faites, sur egui sombre puis clair.
+const EGUI_DONE: [Color32; 2] = [
+    Color32::from_rgb(0x98, 0xfb, 0x98),
+    Color32::from_rgb(0x2e, 0x7d, 0x32),
+];
+
+/// Pastilles des priorités A, B, C (rouge, orange, jaune), sur egui sombre
+/// puis clair.
+const EGUI_PILLS: [[Pill; 3]; 2] = [
+    [
+        pill(Color32::from_rgb(0xef, 0x53, 0x50), Color32::BLACK),
+        pill(Color32::from_rgb(0xff, 0xa7, 0x26), Color32::BLACK),
+        pill(Color32::from_rgb(0xff, 0xd5, 0x4f), Color32::BLACK),
+    ],
+    [
+        pill(Color32::from_rgb(0xd3, 0x2f, 0x2f), Color32::WHITE),
+        pill(Color32::from_rgb(0xf5, 0x7c, 0x00), Color32::BLACK),
+        pill(Color32::from_rgb(0xfb, 0xc0, 0x2d), Color32::BLACK),
+    ],
+];
 
 impl DocTheme {
     /// Couleurs tirées du style d'egui.
     pub fn from_visuals(v: &Visuals) -> Self {
-        let done = if v.dark_mode {
-            Color32::from_rgb(0x98, 0xfb, 0x98)
-        } else {
-            Color32::from_rgb(0x2e, 0x7d, 0x32)
-        };
+        let variant = usize::from(!v.dark_mode);
+        let done = EGUI_DONE[variant];
         Self {
             background: v.panel_fill,
             text: v.text_color(),
@@ -87,19 +109,7 @@ impl DocTheme {
             todo_keyword: v.error_fg_color,
             done_keyword: done,
             priority: v.strong_text_color(),
-            priorities: if v.dark_mode {
-                [
-                    pill(Color32::from_rgb(0xef, 0x53, 0x50), Color32::BLACK),
-                    pill(Color32::from_rgb(0xff, 0xa7, 0x26), Color32::BLACK),
-                    pill(Color32::from_rgb(0xff, 0xd5, 0x4f), Color32::BLACK),
-                ]
-            } else {
-                [
-                    pill(Color32::from_rgb(0xd3, 0x2f, 0x2f), Color32::WHITE),
-                    pill(Color32::from_rgb(0xf5, 0x7c, 0x00), Color32::BLACK),
-                    pill(Color32::from_rgb(0xfb, 0xc0, 0x2d), Color32::BLACK),
-                ]
-            },
+            priorities: EGUI_PILLS[variant],
             tag: v.strong_text_color(),
             inherited_tag: v.weak_text_color(),
             directive: v.weak_text_color(),
@@ -233,10 +243,10 @@ impl DocTheme {
 }
 
 /// Contraste minimal des lettres de l'arc-en-ciel (WCAG, grand texte : 3).
-pub const RAINBOW_CONTRAST: f32 = 3.5;
+pub(crate) const RAINBOW_CONTRAST: f32 = 3.5;
 
 /// Rapport de contraste WCAG entre deux couleurs opaques (1 à 21).
-pub fn contrast(a: Color32, b: Color32) -> f32 {
+pub(crate) fn contrast(a: Color32, b: Color32) -> f32 {
     let (la, lb) = (luminance(a), luminance(b));
     (la.max(lb) + 0.05) / (la.min(lb) + 0.05)
 }

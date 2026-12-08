@@ -5,8 +5,8 @@ use std::sync::Arc;
 
 use egui::text::{ByteIndex, CCursor, LayoutJob, TextFormat};
 use egui::{
-    Color32, CornerRadius, FontId, Frame, Galley, Painter, Rect, Shape, Stroke, StrokeKind, Vec2,
-    pos2,
+    Color32, CornerRadius, FontId, Frame, Galley, Painter, Rect, Shape, Stroke, StrokeKind, Ui,
+    Vec2, pos2,
 };
 
 use crate::date::{self, Date, Timestamp};
@@ -15,6 +15,24 @@ use crate::theme::DocTheme;
 
 /// Taille du texte courant ; les titres en sont proportionnels.
 pub const TEXT_SIZE: f32 = 15.0;
+
+/// Espacement des éléments d'une ligne (marge, état, texte, badges) ;
+/// aucun entre deux lignes.
+pub const ITEM_SPACING: Vec2 = Vec2::new(6.0, 0.0);
+
+/// Écart entre le texte et l'avancement `[2/5]`.
+const PROGRESS_GAP: f32 = 8.0;
+
+/// Largeur la plus petite du texte d'un bloc, quand avancement et badges
+/// prennent la place.
+const MIN_TEXT_WIDTH: f32 = 40.0;
+
+/// Largeur du texte d'un bloc : ce qui reste de la ligne une fois réservées
+/// la place de l'avancement (`progress`) et celle des badges.
+pub fn text_width(ui: &Ui, progress: Option<&Arc<Galley>>, badges: &Badges) -> f32 {
+    let reserved = progress.map_or(0.0, |g| g.size().x + PROGRESS_GAP) + badges.width(ui);
+    (ui.available_width() - reserved).max(MIN_TEXT_WIDTH)
+}
 
 /// Cadre autour d'un document : fond du thème et marges.
 pub fn frame(theme: &DocTheme) -> Frame {
@@ -51,7 +69,7 @@ pub fn color(kind: Kind, theme: &DocTheme) -> Color32 {
     }
 }
 
-pub fn format(kind: Kind, theme: &DocTheme) -> TextFormat {
+pub(crate) fn format(kind: Kind, theme: &DocTheme) -> TextFormat {
     let mut format = TextFormat::simple(font(kind), color(kind, theme));
     if let Kind::Item { checked: true, .. } = kind {
         format.strikethrough = Stroke::new(1.0, theme.done_text);
@@ -108,12 +126,7 @@ pub fn job(
     spans.sort_by_key(|(start, _, _)| *start);
     // Positions en caractères → octets. Pendant la frappe, le texte peut
     // avoir changé avant que les liens ne suivent : bornes ramenées au texte.
-    let bytes: Vec<usize> = text
-        .char_indices()
-        .map(|(i, _)| i)
-        .chain([text.len()])
-        .collect();
-    let byte = |at: usize| bytes[at.min(bytes.len() - 1)];
+    let byte = char_to_byte(text);
     let mut job = LayoutJob::default();
     let mut written = 0;
     for (start, end, format) in spans {
@@ -130,6 +143,17 @@ pub fn job(
     job
 }
 
+/// Position en caractères → indice d'octet dans `text`, ramenée à la fin
+/// du texte au-delà.
+fn char_to_byte(text: &str) -> impl Fn(usize) -> usize {
+    let bytes: Vec<usize> = text
+        .char_indices()
+        .map(|(i, _)| i)
+        .chain([text.len()])
+        .collect();
+    move |at| bytes[at.min(bytes.len() - 1)]
+}
+
 /// Occurrences d'une recherche (Ctrl+D f), caractères `début..fin` de
 /// `text`, mises en évidence dans `job` : fond de la sélection, et la
 /// courante (vrai) en couleurs inversées, fond de lien et texte du fond.
@@ -137,13 +161,7 @@ pub fn highlight(job: &mut LayoutJob, found: &[(usize, usize, bool)], theme: &Do
     if found.is_empty() {
         return;
     }
-    let bytes: Vec<usize> = job
-        .text
-        .char_indices()
-        .map(|(i, _)| i)
-        .chain([job.text.len()])
-        .collect();
-    let byte = |at: usize| bytes[at.min(bytes.len() - 1)];
+    let byte = char_to_byte(&job.text);
     let ranges: Vec<(usize, usize, bool)> = found
         .iter()
         .map(|&(a, b, current)| (byte(a), byte(b), current))
@@ -187,7 +205,7 @@ pub fn highlight(job: &mut LayoutJob, found: &[(usize, usize, bool)], theme: &Do
 
 /// Caractère sous le point `at` d'une mise en page (relatif à son coin haut
 /// gauche), pour savoir si un clic tombe sur un lien.
-pub fn char_at(galley: &Galley, at: Vec2) -> Option<usize> {
+pub(crate) fn char_at(galley: &Galley, at: Vec2) -> Option<usize> {
     if !galley.rect.expand(1.0).contains(at.to_pos2()) {
         return None;
     }
@@ -494,10 +512,6 @@ impl Badges {
             .collect();
         let line = ui.ctx().fonts_mut(|f| f.row_height(&self::font(kind)));
         Self { tags, line }
-    }
-
-    pub fn is_empty(&self) -> bool {
-        self.tags.is_empty()
     }
 
     /// Largeur de tous les badges, espacement d'egui devant compris (0

@@ -19,7 +19,7 @@ pub fn config_dir() -> Option<PathBuf> {
     )
 }
 
-/// Dossier d'état de Cracotte (historique, fichiers récents).
+/// Dossier d'état de Cracotte (fichiers récents).
 pub fn state_dir() -> Option<PathBuf> {
     base_dir(
         std::env::var_os("XDG_STATE_HOME").map(PathBuf::from),
@@ -64,8 +64,10 @@ pub fn write_config(path: &Path, text: impl AsRef<[u8]>) -> io::Result<()> {
 static COUNTER: AtomicU64 = AtomicU64::new(0);
 
 /// Temporaire neuf du même dossier (`O_CREAT | O_EXCL`) : un lien
-/// symbolique placé à l'avance sous son nom n'est jamais suivi.
-fn create_temporary(path: &Path) -> io::Result<(PathBuf, File)> {
+/// symbolique placé à l'avance sous son nom n'est jamais suivi, et un
+/// temporaire oublié par un plantage ne bloque pas l'écriture (un autre nom
+/// est essayé). Sert aussi aux documents (`files::write`).
+pub fn create_temporary(path: &Path) -> io::Result<(PathBuf, File)> {
     let dir = path
         .parent()
         .ok_or_else(|| io::Error::other("chemin sans dossier"))?;

@@ -6,7 +6,7 @@
 //! d'egui.
 //!
 //! egui ne permet pas de redessiner ses barres. Elles gardent leur place
-//! (même largeur, sans marge : `bevel_layout`) mais ne réagissent plus ;
+//! (même largeur, sans marge) mais ne réagissent plus ;
 //! celles-ci sont dessinées par-dessus. Un défilement demandé ici est appliqué
 //! à l'image suivante, avant que la zone ne soit affichée.
 

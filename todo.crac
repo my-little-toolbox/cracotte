@@ -30,14 +30,15 @@ L'idée de départ : aller chercher des données et les afficher dans le documen
 - [ ] Listes à puces et listes numérotées
 - [ ] Blocs de code et citations
 - [ ] Tableaux simples
-- [ ] Rechercher, et remplacer, dans le document
-- [ ] Tab sur un titre : le replier ou le déplier, comme dans Org
+- [x] Rechercher dans le document (Ctrl+D f)
+- [ ] Remplacer dans le document
+- [x] Tab sur un titre : le replier ou le déplier, comme dans Org
 
 ** À la manière d'Org
 - [x] États sur les titres (À FAIRE, FAIT) qui comptent dans l'avancement, priorités, cases imbriquées
-- [ ] Dates, échéances et rappels
-- [ ] Étiquettes sur les titres, et filtrage
-- [ ] Agenda : les échéances de plusieurs documents dans le buffer du bas
+- [x] Dates, échéances et rappels
+- [x] Étiquettes sur les titres, et filtrage
+- [x] Agenda : les échéances de plusieurs documents dans le buffer du bas
 
 ** Liens
 - [ ] Lien vers un titre d'un autre document, ou du même (crac://notes.crac#titre)
@@ -46,12 +47,15 @@ L'idée de départ : aller chercher des données et les afficher dans le documen
 - [ ] Entrée juste après un lien : le suivre aussi
 
 * Fichiers et fenêtre
-- [ ] Ouvrir et Enregistrer sous par la barre d'état, avec complétion des chemins, au lieu des boîtes de dialogue
-- [ ] Documents récents, et réouverture de ceux de la dernière session
+- [x] Ouvrir et Enregistrer sous sans boîte de dialogue (buffer du bas, nom dans la barre d'état)
+- [ ] Complétion des chemins dans la barre d'état
+- [x] Documents récents (page d'accueil)
+- [ ] Réouverture des documents de la dernière session
 - [ ] Copie de secours régulière d'un document modifié, comme les #fichiers# d'Emacs
 - [ ] Prévenir quand le fichier a changé sur le disque pendant qu'il est ouvert
 - [ ] Plan du document (ses titres) dans le buffer du bas, pour y sauter
 - [ ] Deux documents l'un au-dessus de l'autre, comme C-x 2
+- [ ] Échap sur une saisie lancée depuis le document alors que l'agenda est ouvert : rendre le clavier au document, pas à l'agenda
 
 * Apparence et configuration
 - [ ] Palettes de l'habillage CDE réglables dans les thèmes, comme les palettes de CDE
@@ -61,7 +65,7 @@ L'idée de départ : aller chercher des données et les afficher dans le documen
 
 * Intégration et diffusion
 - [ ] Aperçu des .crac dans Wasabi, par cracotte::render
-- [ ] Lanceur .desktop, icône installée et type MIME .crac, comme Wasabi
+- [x] Lanceur .desktop, icône installée et type MIME .crac, comme Wasabi
 - [ ] Export HTML, puis PDF
 - [ ] Paquets .deb et AppImage
 

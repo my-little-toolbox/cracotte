@@ -53,14 +53,16 @@ impl Chrome {
     }
 
     fn from_theme(theme: &tartan::Theme) -> Self {
-        let text = theme.style("window").color.unwrap_or(Color32::BLACK);
+        // Un thème incomplet se complète d'egui clair, comme le reste.
+        let fallback = Visuals::light();
+        let text = theme.style("window").color.unwrap_or(fallback.text_color());
         Self {
             themed: true,
             text,
             panel: theme
                 .style("panel")
                 .background
-                .unwrap_or(Color32::LIGHT_GRAY),
+                .unwrap_or(fallback.panel_fill),
             button: theme.style("button"),
             button_active: theme.state("button", "active"),
             status_bar: theme.style("status-bar"),
