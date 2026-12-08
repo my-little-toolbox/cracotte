@@ -74,4 +74,49 @@ impl CracotteApp {
             buffer.editor.focus(caret);
         }
     }
+
+    /// Un clic sur la barre de menus prend le clavier au document : à la
+    /// fermeture du menu, il y revient, là où était son curseur (dernier
+    /// curseur connu, sinon celui de `@cursor`), sauf si la commande choisie
+    /// l'a donné ailleurs (saisie, buffer du bas, autre bloc).
+    pub(super) fn settle_menu_focus(&mut self, ctx: &egui::Context) {
+        let open = egui::Popup::is_any_open(ctx);
+        match (self.menu_open, open) {
+            (None, true) => self.menu_open = Some(self.title_had_focus),
+            (Some(in_title), false) => {
+                self.menu_open = None;
+                let taken = ctx.memory(|m| m.focused().is_some());
+                let editor = &self.buffers[self.active].editor;
+                if !self.pane_focus
+                    && !self.welcome
+                    && self.prompt.is_none()
+                    && !taken
+                    && !editor.focus_pending()
+                {
+                    self.restore_document_focus(in_title);
+                }
+            }
+            _ => {}
+        }
+        if !open {
+            self.title_had_focus = self.buffers[self.active].editor.in_title;
+        }
+    }
+
+    fn restore_document_focus(&mut self, in_title: bool) {
+        let buffer = self.buffer_mut();
+        if in_title {
+            buffer.editor.focus_title();
+            return;
+        }
+        let caret = buffer
+            .editor
+            .current
+            .filter(|c| buffer.doc.index_of(c.block).is_some())
+            .or_else(|| cracotte::instruction::read_view(&buffer.doc).1);
+        match caret {
+            Some(caret) => buffer.editor.focus(caret),
+            None => buffer.editor.focus_first(&buffer.doc),
+        }
+    }
 }
