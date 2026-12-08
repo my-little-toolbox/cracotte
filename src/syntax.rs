@@ -5,7 +5,7 @@
 use crate::date::Timestamp;
 use crate::document::{Planning, Priority, Task, TodoState};
 
-/// Nature d'une ligne. Les positions sont des indices d'octets dans la ligne.
+/// Nature d'une ligne.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Line<'a> {
     Blank,
@@ -18,12 +18,10 @@ pub enum Line<'a> {
         tags: &'a str,
         text: &'a str,
     },
-    /// `  - [x] texte` (`[-]`, case en partie faite, se lit comme `[ ]`) :
-    /// `marker` est la position du `[`.
+    /// `  - [x] texte` (`[-]`, case en partie faite, se lit comme `[ ]`).
     Item {
         depth: usize,
         checked: bool,
-        marker: usize,
         text: &'a str,
     },
     /// `SCHEDULED: <…> DEADLINE: <…> CLOSED: […]`, dans n'importe quel
@@ -138,7 +136,7 @@ fn planning(line: &str) -> Option<Planning> {
 
 /// Caractère permis dans une étiquette (comme dans Org : lettres, chiffres,
 /// `_`, `@`, `#`, `%` ; et l'espace, entre deux mots).
-pub fn is_tag_char(c: char) -> bool {
+pub(crate) fn is_tag_char(c: char) -> bool {
     c.is_alphanumeric() || matches!(c, '_' | '@' | '#' | '%' | ' ')
 }
 
@@ -154,7 +152,7 @@ pub fn is_tag(tag: &str) -> bool {
 
 /// Étiquettes d'un groupe `projet:bon à savoir` (sans les `:` qui
 /// l'entourent).
-pub fn tag_names(group: &str) -> impl Iterator<Item = &str> {
+pub(crate) fn tag_names(group: &str) -> impl Iterator<Item = &str> {
     group.split(':').filter(|t| !t.is_empty())
 }
 
@@ -183,7 +181,7 @@ fn valid_group(group: &str) -> bool {
 /// Texte d'un titre → groupe d'étiquettes (sans ses `:` extérieurs) et le
 /// reste. Un groupe écrit dans le texte est échappé (`\:a:`, ajouté par
 /// l'enregistrement) : il reste du texte.
-pub fn split_tags(text: &str) -> (&str, &str) {
+pub(crate) fn split_tags(text: &str) -> (&str, &str) {
     match tags_start(text) {
         Some(start) => (&text[start + 1..text.len() - 1], text[..start].trim_end()),
         None => ("", text),
@@ -198,7 +196,7 @@ const FRACTION_COOKIE: &str = "[/]";
 
 /// Mot-clé d'état en tête de `text` (suivi d'une espace ou de rien), et ce
 /// qui le suit.
-pub fn keyword(text: &str) -> Option<(TodoState, &str)> {
+pub(crate) fn keyword(text: &str) -> Option<(TodoState, &str)> {
     let (word, rest) = text.split_once(' ').unwrap_or((text, ""));
     TodoState::from_keyword(word).map(|state| (state, rest))
 }
@@ -208,7 +206,7 @@ pub fn keyword(text: &str) -> Option<(TodoState, &str)> {
 /// du texte (l'enregistrement ajoute ce `\` de lui-même). Une priorité ou
 /// un marqueur écrits dans le texte ont leur `[` échappé (`inline::write`) :
 /// ils ne se relisent pas comme tels.
-pub fn task(text: &str) -> (Task, &str) {
+pub(crate) fn task(text: &str) -> (Task, &str) {
     let mut task = Task::default();
     let mut rest = text;
     if let Some(after) = rest.strip_prefix('\\')
@@ -258,7 +256,6 @@ fn item(line: &str) -> Option<Line<'_>> {
     Some(Line::Item {
         depth: indent / INDENT,
         checked,
-        marker: indent + 2,
         text: after.trim(),
     })
 }
@@ -284,7 +281,6 @@ mod tests {
             Line::Item {
                 depth: 1,
                 checked: true,
-                marker: 4,
                 text: "fait"
             }
         );

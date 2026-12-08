@@ -1,4 +1,5 @@
-//! Icône de la fenêtre et logo de la page « À propos » :
+//! Icône de la fenêtre et logo (page d'accueil, page « À propos » et toute
+//! page qui porte `@logo`) :
 //! `assets/icons/app.svg`, intégré au programme et rendu par resvg.
 
 use eframe::egui::{ColorImage, IconData};
@@ -8,7 +9,7 @@ const SVG: &[u8] = include_bytes!("../assets/icons/app.svg");
 const SIDE: u32 = 128;
 
 pub fn window_icon() -> IconData {
-    render().unwrap_or_default()
+    render_at(SIDE).unwrap_or_default()
 }
 
 /// Logo carré de `side` pixels, pour l'afficher dans l'aide.
@@ -18,10 +19,6 @@ pub fn logo(side: u32) -> Option<ColorImage> {
         [icon.width as usize, icon.height as usize],
         &icon.rgba,
     ))
-}
-
-fn render() -> Option<IconData> {
-    render_at(SIDE)
 }
 
 fn render_at(side: u32) -> Option<IconData> {
@@ -54,7 +51,7 @@ fn render_at(side: u32) -> Option<IconData> {
 mod tests {
     #[test]
     fn the_icon_renders() {
-        let icon = super::render().expect("app.svg illisible");
+        let icon = super::render_at(super::SIDE).expect("app.svg illisible");
         assert!(icon.rgba.chunks(4).any(|p| p[3] > 0));
         assert_eq!(super::logo(192).unwrap().size, [192, 192]);
     }

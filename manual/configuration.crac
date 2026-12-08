@@ -36,7 +36,7 @@ background et color (#rgb, #rrggbb ou #rrggbbaa), padding et margin (1 à 4 long
 ** Composants communs
 window, panel, menu-bar, menu-bar-item, menu, menu-item, menu-separator, menu-arrow, button, dialog-button, toolbar-button, field, list, list-item, scrollbar, scrollbar-thumb, scrollbar-arrow, tooltip, tab, status-bar, progress, dialog, dialog-title, link.
 ** Boîtes de dialogue
-Cracotte n'en affiche aucune : ses questions se posent dans la barre d'état, et l'on y répond d'une lettre. Les composants cracotte-modal-discard, cracotte-modal-overwrite et cracotte-modal-error de tartan sont donc sans effet.
+Cracotte n'en affiche aucune : ses questions se posent dans la barre d'état, et l'on y répond d'une lettre. Les composants cracotte-modal-open et cracotte-modal-save-as (ouvrir et enregistrer sous passent par le buffer du bas), cracotte-modal-discard, cracotte-modal-overwrite et cracotte-modal-error de tartan sont donc sans effet.
 
 * Les composants du document
 Propres à Cracotte, ils portent son nom en préfixe.
@@ -61,7 +61,7 @@ Avancement incomplet [1/3], trait d'une case en partie faite.
 ** cracotte-todo-keyword
 État À FAIRE d'un titre ; :selected, l'état FAIT.
 ** cracotte-priority
-Dates d'un titre (prévu, échéance).
+Couleur d'accent : dates actives, dates d'un titre (prévu, échéance), priorité dans l'agenda, numéros de la page d'accueil.
 ** cracotte-priority-a
 Pastille de la priorité A : fond (rouge) et couleur de la lettre.
 ** cracotte-priority-b
@@ -80,7 +80,5 @@ Curseur (background).
 Fond de la sélection, préfixe en attente.
 ** cracotte-mode-line
 Ligne de mode de la zone qui a le clavier ; :inactive, celle de l'autre zone.
-** cracotte-modal-open
-Sans effet : ouvrir et enregistrer sous passent par le buffer du bas, plus par une boîte. De même cracotte-modal-save-as, cracotte-modal-discard, cracotte-modal-overwrite et cracotte-modal-error (questions de la barre d'état).
 
 [← Sommaire de l'aide](doc://index)

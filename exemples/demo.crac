@@ -5,7 +5,7 @@ Cracotte reprend l'esprit du mode Org d'Emacs : des titres que l'on replie, des 
 
 Cliquez sur le triangle d'un titre pour le replier ou le déplier.
 
-Un lien s'ouvre d'un clic ou par Entrée : [l'aide des liens](doc://liens), [le site d'Emacs](https://www.gnu.org/software/emacs/).
+Un lien s'ouvre d'un clic ou par Entrée : [l'aide des liens](doc://liens), [le site d'Emacs](https://www.gnu.org/software/emacs/), [la liste à faire](crac://../todo.crac).
 
 Le document se rouvre comme on l'a laissé : sections repliées et place du curseur sont gardées dans le fichier, en instructions cachées. Ctrl+D @ les affiche ; Ctrl+D i, sur l'une d'elles, ouvre son formulaire.
 @source.url http://localhost:8080/taches
@@ -26,6 +26,7 @@ Le document se rouvre comme on l'a laissé : sections repliées et place du curs
 
 * Projet Cracotte [%] :projet:
 ** DONE [#A] Premier jet :jalon:
+CLOSED: [2026-12-01 Tue 18:00]
 - [x] Titres, textes et listes à cocher
 - [x] Style CDE et thème Emacs (CDE Emacs)
 ** TODO [#B] Tâches à la manière d'Org :jalon:org:
@@ -37,7 +38,7 @@ Les étiquettes (Ctrl+G n, Ctrl+G d) se posent sur un titre ; ses sous-titres en
   - [ ] L'aperçu des .crac
 ** TODO [#C] Dates à la manière d'Org :org:
 DEADLINE: <2026-12-18 Fri -1w> SCHEDULED: <2026-12-08 Tue>
-Une date se pose dans le texte par Ctrl+J . : rendez-vous <2026-12-10 Thu 14:00-15:30>, notes prises le [2026-12-07 Mon]. Ctrl+J p et Ctrl+J e donnent à un titre sa date prévue et son échéance, affichées sous lui ; Ctrl+J m ne montre que les échéances proches.
+Une date se pose dans le texte par Ctrl+J . : rendez-vous <2026-12-10 Thu 14:00-15:30>, notes prises le [2026-12-07 Mon], salon <2026-12-15 Tue>--<2026-12-17 Thu>. Ctrl+J p et Ctrl+J e donnent à un titre sa date prévue et son échéance, affichées sous lui ; Ctrl+J m ne montre que les échéances proches.
 ** TODO Relire les notes de la semaine
 SCHEDULED: <2026-12-11 Fri 09:00 +1w>
 Passée à FAIT, cette tâche répétée revient À FAIRE le vendredi suivant.

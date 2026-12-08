@@ -1,7 +1,7 @@
 //! Barre de menus, tirée de la table des raccourcis (`keymap::BINDINGS`) :
 //! chaque raccourci y figure, son texte complet en face (`Ctrl+F o`).
 //!
-//! Menus déroulants de CDE (Motif) : fond bleu canard de la barre, relief
+//! Menus déroulants de CDE (Motif), couleurs de `Chrome` : relief
 //! autour du menu, entrée survolée ou sous-menu ouvert enfoncé, flèches de
 //! sous-menu en relief, séparateurs
 //! gravés, sous-menus collés au menu parent. Pas de titre de menu.
@@ -107,7 +107,7 @@ pub fn show(ui: &mut Ui, app: &CracotteApp, commands: &mut Vec<Command>) {
             menu(ui, "Thème", |ui| {
                 // egui clair et sombre (intégrés), puis les thèmes tartan.
                 for (index, (id, label)) in app.theme_choices().into_iter().enumerate() {
-                    if index == 2 {
+                    if index == super::themes::BUILTIN_THEMES.len() {
                         cde::menu_separator(ui);
                     }
                     let mark = if app.settings.theme == id {
@@ -126,7 +126,12 @@ pub fn show(ui: &mut Ui, app: &CracotteApp, commands: &mut Vec<Command>) {
         menu(ui, "Aide", |ui| {
             entries(ui, Menu::Help, commands);
             cde::menu_separator(ui);
-            for (prefix, name, page) in keymap::PREFIXES {
+            for keymap::Prefix {
+                key: prefix,
+                name,
+                page,
+            } in keymap::PREFIXES
+            {
                 if prefix == keymap::HELP_KEY {
                     continue;
                 }

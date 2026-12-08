@@ -46,7 +46,7 @@ Icône des documents : `assets/icons/document.svg` (page blanche et logo de
 Cracotte), installée comme icône du type (`application-x-cracotte`) ; sans
 elle, un `.crac` aurait l'icône d'un fichier texte. Wasabi a la même.
 
-## Premier jet
+## Fonctionnalités
 
 - Blocs : titres de niveau 1 à 6, paragraphes, cases à cocher imbriquées.
   Titre du document **facultatif** : absent d'un nouveau document, ajouté
@@ -148,7 +148,8 @@ elle, un `.crac` aurait l'icône d'un fichier texte. Wasabi a la même.
   des documents ; barre d'état dont la première zone est le **buffer de
   raccourcis** (préfixe en attente). Titre de fenêtre marqué `*` quand le
   document courant est modifié.
-- Enregistrement sûr (fichier temporaire puis renommage). Aucune boîte
+- Enregistrement sûr (fichier temporaire puis renommage ; à travers un
+  lien symbolique, c'est le fichier désigné qui est écrit). Aucune boîte
   de dialogue : avant de fermer un document modifié, de quitter ou de
   remplacer un fichier, la barre d'état pose la question et l'on répond
   d'une lettre, mise en évidence entre crochets (`[e]nregistrer, [n]e pas
@@ -258,43 +259,71 @@ d'y éditer.
 ## Organisation
 
 ```
-src/lib.rs        bibliothèque (sans eframe)
-src/document.rs   modèle : blocs à identifiant stable, sections, avancement
-src/ops.rs        opérations d'édition (couper, fusionner, style, niveau, déplacer, liens)
-src/inline.rs     liens : [texte](cible) ↔ texte et Link, suivi pendant la frappe
-src/editor.rs     éditeur WYSIWYG egui (clavier, curseur d'un bloc à l'autre)
-src/render.rs     rendu en lecture seule (aperçu dans Wasabi)
-src/style.rs      apparence commune à l'éditeur et au rendu
-src/theme.rs      couleurs des documents (composants cracotte-* d'un thème tartan, egui)
-src/date.rs       dates : calendrier, répétitions, saisie en français
-src/agenda.rs     agenda : jours, tâches à faire, étiquettes, recherche
-src/syntax.rs     nature d'une ligne du fichier
-src/parse.rs      fichier ↔ document (lecture et enregistrement)
-src/main.rs       application de bureau (fonctionnalité `app`, par défaut)
-src/app/keymap.rs table des raccourcis composés (source des menus et de l'aide) et automate
-src/app/buffers.rs documents ouverts
-src/app/help.rs   aide du buffer du bas : une page du manuel en lecture seule
-src/app/manual.rs pages de manual/ intégrées par build.rs
-src/app/conf.rs   dossier de configuration XDG, écriture atomique
-src/app/preferences.rs preferences.conf
-manual/           le manuel, en .crac (sommaire : index.crac)
-src/app/buffer_list.rs liste des documents ouverts (buffer du bas)
+src/lib.rs              bibliothèque (sans eframe)
+src/document.rs         modèle : blocs à identifiant stable, sections, avancement
+src/ops.rs              opérations d'édition (couper, fusionner, style, niveau, déplacer, liens, dates)
+src/syntax.rs           nature d'une ligne du fichier
+src/parse.rs            fichier ↔ document (lecture et enregistrement)
+src/inline.rs           liens et dates dans le texte : [texte](cible) ↔ Link, suivi pendant la frappe
+src/instruction.rs      instructions @… ; état d'affichage (@fold, @cursor)
+src/fold.rs             repli des sections
+src/search.rs           recherche dans le document
+src/date.rs             dates : calendrier, répétitions, saisie en français
+src/agenda.rs           agenda : jours, tâches à faire, étiquettes, recherche
+src/editor.rs           éditeur WYSIWYG egui (clavier, curseur d'un bloc à l'autre)
+src/render.rs           rendu en lecture seule (aperçu dans Wasabi)
+src/style.rs            apparence commune à l'éditeur et au rendu
+src/theme.rs            couleurs des documents (composants cracotte-* d'un thème tartan, egui)
+src/icon.rs             logo (fenêtre, accueil, À propos)
+src/main.rs             application de bureau (fonctionnalité `app`, par défaut)
+src/app/mod.rs          fenêtre : état (CracotteApp), buffer du bas (Pane), image
+src/app/command.rs      commandes (Command) et leur exécution
+src/app/input.rs        clavier lu avant egui (raw_input_hook)
+src/app/layout.rs       mise en page : document, accueil, buffer du bas
+src/app/focus.rs        zone qui a le clavier (document ou buffer du bas)
+src/app/session.rs      ouvrir, enregistrer, fermer, quitter, suivre un lien
+src/app/prompts.rs      saisies sur le document : lien, étiquettes, dates, recherche
+src/app/directives.rs   formulaire d'une instruction : ouverture et application
+src/app/agenda_actions.rs agenda : vues, entrées, fichiers de l'agenda
+src/app/themes.rs       préférences et thème
+src/app/list.rs         ce que partagent les listes du buffer du bas
+src/app/keymap.rs       table des raccourcis composés (source des menus et de l'aide) et automate
+src/app/menu.rs         barre de menus, tirée de keymap
+src/app/cde.rs          habillage CDE (Chrome), tiré du thème tartan ou d'egui
+src/app/mode_line.rs    lignes de mode et barre d'état
+src/app/prompt.rs       questions et saisies dans la barre d'état
+src/app/scrollbar.rs    barres de défilement de Motif
+src/app/buffers.rs      documents ouverts
+src/app/files.rs        lecture et écriture sûre des documents
+src/app/links.rs        ouverture des liens (xdg-open, crac://, doc://)
+src/app/help.rs         aide du buffer du bas : une page du manuel en lecture seule
+src/app/manual.rs       pages de manual/ intégrées par build.rs
+src/app/buffer_list.rs  liste des documents ouverts (buffer du bas)
 src/app/file_browser.rs choix d'un fichier à ouvrir ou du dossier où enregistrer (buffer du bas)
-src/app/agenda.rs agenda dans le buffer du bas, fichiers de l'agenda
-src/app/reminders.rs rappels des rendez-vous du jour
-src/app/          fenêtre : style CDE, menus, questions, lignes de mode
+src/app/form.rs         formulaire d'une instruction (buffer du bas)
+src/app/agenda.rs       agenda dans le buffer du bas, fichiers de l'agenda
+src/app/reminders.rs    rappels des rendez-vous du jour
+src/app/welcome.rs      page d'accueil
+src/app/recent.rs       fichiers récents ($XDG_STATE_HOME)
+src/app/conf.rs         dossiers XDG, écriture atomique
+src/app/preferences.rs  preferences.conf
+manual/                 le manuel, en .crac (sommaire : index.crac)
+packaging/linux/        installation : lanceur, type MIME, AppStream
 ```
 
 ## Limites
 
 - Annuler (Ctrl+Z) n'agit qu'à l'intérieur d'un bloc, pas sur les
   opérations de structure (couper, fusionner, déplacer, changer de style).
-- Pas de mise en forme dans le texte (gras, italique, liens).
+- Pas de mise en forme dans le texte (gras, italique, code) : seuls les
+  liens et les dates sont des passages à part.
+- La recherche (`Ctrl+D f`) ne remplace pas.
 - Ctrl+B ↑/↓ déplace un bloc seul, pas un titre avec toute sa section.
 
 ## Pistes
 
-Données lues par un outil externe dans un document (instructions `@…`),
-annulation globale, mise en forme dans le texte, déplacement d'une section
-entière, export HTML, recherche dans la page, changer l'état d'une
-tâche depuis l'agenda.
+Images dans les documents, données lues par une API (instruction `@api`,
+sur la base des instructions `@…`), annulation globale, mise en forme dans
+le texte, déplacement d'une section entière, rechercher et remplacer,
+export HTML, changer l'état d'une tâche depuis l'agenda. La liste suivie
+est [`todo.crac`](todo.crac).

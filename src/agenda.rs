@@ -15,8 +15,9 @@
 //!   dont la date prévue est passée revient chaque jour à aujourd'hui
 //!   (« prévu depuis 3 j ») ;
 //! - l'**échéance** se montre son jour, et aujourd'hui dès qu'elle approche
-//!   (14 jours avant, ou selon son alerte `-3d`) ; dépassée, celle d'une
-//!   tâche À FAIRE revient chaque jour à aujourd'hui (« en retard de 2 j ») ;
+//!   (14 jours avant, ou selon son alerte `-3d`) ; dépassée, elle revient
+//!   chaque jour à aujourd'hui (« en retard de 2 j »), sauf l'échéance
+//!   répétée d'un titre sans état, qui passe à sa prochaine occurrence ;
 //! - une tâche FAITE n'a plus ni date prévue ni échéance dans l'agenda ; ses
 //!   rendez-vous restent.
 
@@ -166,19 +167,14 @@ fn day_entries(doc: &Document, source: usize, date: Date, today: Date) -> Vec<En
             }
         }
         if let Some(deadline) = block.planning.deadline {
-            let overdue = todo && deadline.date < today;
+            let overdue = deadline.overdue(today, todo);
             let due = if date != today {
                 deadline
                     .occurs_on(date)
                     .filter(|&(day, _)| day == 1 && !(overdue && date > today))
                     .map(|_| 0)
-            } else if overdue {
-                Some(deadline.date.days() - today.days())
             } else {
-                deadline.next_start(today).and_then(|next| {
-                    let days = next.days() - today.days();
-                    (days <= deadline.warning_days(next)).then_some(days)
-                })
+                deadline.due_in(today, todo)
             };
             if let Some(days) = due {
                 let (time, end) = if days == 0 {
@@ -255,7 +251,7 @@ pub fn tagged(docs: &[&Document], wanted: &TagMatch) -> Vec<Found> {
 /// titre suivant) contient tous les mots de `query`, sans tenir compte des
 /// majuscules ni des accents (Org : `C-c a s`).
 pub fn search(docs: &[&Document], query: &str) -> Vec<Found> {
-    let words: Vec<String> = query.split_whitespace().map(fold).collect();
+    let words: Vec<String> = query.split_whitespace().map(normalize).collect();
     if words.is_empty() {
         return Vec::new();
     }
@@ -266,7 +262,7 @@ pub fn search(docs: &[&Document], query: &str) -> Vec<Found> {
             text.push(' ');
             text.push_str(&block.text);
         }
-        let text = fold(&text);
+        let text = normalize(&text);
         words.iter().all(|w| text.contains(w.as_str()))
     })
 }
@@ -285,20 +281,22 @@ fn headings(docs: &[&Document], keep: impl Fn(&Document, usize) -> bool) -> Vec<
 }
 
 /// Minuscules sans accents, pour comparer.
-fn fold(text: &str) -> String {
-    text.chars()
-        .flat_map(char::to_lowercase)
-        .map(|c| match c {
-            'é' | 'è' | 'ê' | 'ë' => 'e',
-            'à' | 'â' | 'ä' => 'a',
-            'î' | 'ï' => 'i',
-            'ô' | 'ö' => 'o',
-            'ù' | 'û' | 'ü' => 'u',
-            'ç' => 'c',
-            'œ' => 'o',
-            c => c,
-        })
-        .collect()
+fn normalize(text: &str) -> String {
+    let mut out = String::with_capacity(text.len());
+    for c in text.chars().flat_map(char::to_lowercase) {
+        match c {
+            'é' | 'è' | 'ê' | 'ë' => out.push('e'),
+            'à' | 'â' | 'ä' => out.push('a'),
+            'î' | 'ï' => out.push('i'),
+            'ô' | 'ö' => out.push('o'),
+            'ù' | 'û' | 'ü' => out.push('u'),
+            'ç' => out.push('c'),
+            'œ' => out.push_str("oe"),
+            'æ' => out.push_str("ae"),
+            c => out.push(c),
+        }
+    }
+    out
 }
 
 /// Recherche par étiquettes, comme celle d'Org : `projet` (les titres qui
@@ -385,6 +383,12 @@ mod tests {
     use super::*;
     use crate::parse;
 
+    #[test]
+    fn folding_keeps_both_letters_of_ligatures() {
+        assert_eq!(normalize("Cœur Été"), "coeur ete");
+        assert_eq!(normalize("Cæsar"), "caesar");
+    }
+
     /// Lundi 7 décembre 2026.
     const TODAY: Date = Date {
         year: 2026,
@@ -415,6 +419,20 @@ DEADLINE: <2027-03-01 Mon>
 
     fn text(doc: &Document, entry: &Entry) -> String {
         doc.blocks[entry.heading.unwrap()].text.clone()
+    }
+
+    #[test]
+    fn a_past_deadline_without_state_is_late_too() {
+        let doc = parse(
+            "* Dossier\nDEADLINE: <2026-12-05 Sat>\n* DONE Rendu\nDEADLINE: <2026-12-05 Sat>\n",
+        );
+        let days = days(&[&doc], TODAY, 1, TODAY);
+        let shown: Vec<(String, When)> = days[0]
+            .entries
+            .iter()
+            .map(|e| (text(&doc, e), e.when))
+            .collect();
+        assert_eq!(shown, [("Dossier".into(), When::Deadline { days: -2 })]);
     }
 
     #[test]

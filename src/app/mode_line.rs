@@ -13,7 +13,8 @@ use super::buffers::Buffer;
 use super::file_browser::{FileBrowser, Purpose};
 use super::{cde, keymap};
 
-fn font() -> FontId {
+/// Police des lignes de mode et de la barre d'état (saisies comprises).
+pub fn font() -> FontId {
     FontId::monospace(13.0)
 }
 
@@ -207,30 +208,45 @@ pub fn agenda(
     );
 }
 
-/// Largeur du buffer de raccourcis, première zone de la barre d'état.
-pub const SHORTCUT_ZONE: f32 = 9.0 * 8.0;
+/// Largeur du buffer de raccourcis, première zone de la barre d'état : neuf
+/// caractères (`Ctrl+K -`, et un d'air).
+fn shortcut_zone(ui: &Ui) -> f32 {
+    ui.fonts_mut(|f| f.glyph_width(&font(), '0')) * 9.0
+}
+
+/// Buffer de raccourcis, première zone de la barre d'état : `chord` (vide
+/// si rien n'attend), sur le fond de la sélection si un préfixe attend.
+pub fn chord_zone(ui: &mut Ui, chord: &str, pending: bool, theme: &DocTheme) {
+    let height = ui.text_style_height(&eframe::egui::TextStyle::Monospace) + 2.0;
+    let (rect, _) = ui.allocate_exact_size(vec2(shortcut_zone(ui), height), Sense::hover());
+    if pending {
+        ui.painter().rect_filled(rect, 0.0, theme.selection);
+    }
+    ui.painter().text(
+        rect.left_center() + vec2(4.0, 0.0),
+        Align2::LEFT_CENTER,
+        chord,
+        font(),
+        theme.text,
+    );
+    ui.add_space(6.0);
+}
 
 /// Barre d'état du bas. Première zone : le **buffer de raccourcis**, qui
 /// montre le préfixe en attente (`Ctrl+K -`) ; puis le dernier message.
 pub fn status(ui: &mut Ui, pending: Option<char>, message: &str, theme: &DocTheme) {
     ui.horizontal(|ui| {
-        let height = ui.text_style_height(&eframe::egui::TextStyle::Monospace) + 2.0;
-        let (rect, _) = ui.allocate_exact_size(vec2(SHORTCUT_ZONE, height), Sense::hover());
         let text = match pending {
             Some(prefix) => {
-                ui.painter().rect_filled(rect, 0.0, theme.selection);
-                ui.painter().text(
-                    rect.left_center() + vec2(4.0, 0.0),
-                    Align2::LEFT_CENTER,
-                    format!("{} -", keymap::prefix_text(prefix)),
-                    font(),
-                    theme.text,
-                );
+                let chord = format!("{} -", keymap::prefix_text(prefix));
+                chord_zone(ui, &chord, true, theme);
                 format!("{} — h : aide", keymap::prefix_name(prefix))
             }
-            None => message.to_owned(),
+            None => {
+                chord_zone(ui, "", false, theme);
+                message.to_owned()
+            }
         };
-        ui.add_space(6.0);
         ui.add(Label::new(RichText::new(text).font(font()).color(theme.text)).truncate());
     });
 }

@@ -228,7 +228,8 @@ fn normalized<'a>(text: &str, links: &'a [Link]) -> Vec<&'a Link> {
     out
 }
 
-/// Fait suivre les liens à une modification du texte (`old` → `new`), quelle
+/// Fait suivre les passages (liens, dates : tout `Span`) à une modification
+/// du texte (`old` → `new`), quelle
 /// qu'elle soit : seule la partie qui diffère (entre le début et la fin
 /// communs) a changé. Écrire au milieu d'un lien l'agrandit ; écrire juste
 /// avant ou juste après ne l'étend pas. Un lien vidé disparaît, de même
@@ -280,7 +281,7 @@ pub fn adjust<S: Span>(old: &str, new: &str, links: &mut Vec<S>) {
 /// Pose `span` sur le texte : ceux qu'il recouvre disparaissent.
 pub fn put<S: Span>(spans: &mut Vec<S>, span: S) {
     let (start, end) = span.bounds();
-    spans.retain(|s| s.bounds().1 <= start || s.bounds().0 >= end);
+    clear(spans, (start, end));
     let at = spans.partition_point(|s| s.bounds().0 < start);
     spans.insert(at, span);
 }

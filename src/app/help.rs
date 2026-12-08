@@ -44,11 +44,7 @@ impl HelpPane {
 
     /// Ligne du curseur, comme `L12` dans Emacs.
     pub fn line(&self) -> Option<usize> {
-        if self.editor.in_title {
-            return Some(1);
-        }
-        let caret = self.editor.current?;
-        self.doc.line_number(caret.block, caret.at)
+        self.editor.line(&self.doc)
     }
 
     /// Le curseur reprend sa place (ou va au début) : l'aide prend le clavier.

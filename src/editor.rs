@@ -98,9 +98,17 @@ impl EditorState {
             });
         }
     }
-}
 
-impl EditorState {
+    /// Ligne du curseur dans `doc`, comme `L12` dans Emacs
+    /// (`Document::line_number` ; le titre du document est la ligne 1).
+    pub fn line(&self, doc: &Document) -> Option<usize> {
+        if self.in_title {
+            return Some(1);
+        }
+        let caret = self.current?;
+        doc.line_number(caret.block, caret.at)
+    }
+
     /// Place le curseur dans `block` à la prochaine image.
     pub fn focus(&mut self, caret: Caret) {
         self.focus_request = Some(caret);
@@ -185,10 +193,7 @@ pub fn set_show_directives(doc: &Document, state: &mut EditorState, show: bool) 
         .or_else(|| doc.blocks.iter().position(|b| b.kind.is_text()));
     if let Some(target) = target {
         let block = &doc.blocks[target];
-        let caret = Caret {
-            block: block.id,
-            at: block.text.chars().count(),
-        };
+        let caret = Caret::end_of(block);
         state.current = Some(caret);
         state.focus(caret);
         reveal_caret(doc, state);
@@ -285,10 +290,7 @@ fn reveal_caret(doc: &Document, state: &mut EditorState) {
         .or(lines.first());
     if let Some(line) = above {
         let block = &doc.blocks[line.index];
-        state.focus(Caret {
-            block: block.id,
-            at: block.text.chars().count(),
-        });
+        state.focus(Caret::end_of(block));
     }
 }
 
@@ -298,7 +300,7 @@ pub fn show(ui: &mut Ui, doc: &mut Document, theme: &DocTheme, state: &mut Edito
     let visuals = ui.visuals_mut();
     visuals.selection.bg_fill = theme.selection;
     visuals.selection.stroke = egui::Stroke::new(1.0, theme.text);
-    ui.spacing_mut().item_spacing = vec2(6.0, 0.0);
+    ui.spacing_mut().item_spacing = style::ITEM_SPACING;
 
     let base = ui.scope_id();
     let block_id = |id: BlockId| base.with(("cracotte-bloc", id));
@@ -344,10 +346,7 @@ pub fn show(ui: &mut Ui, doc: &mut Document, theme: &DocTheme, state: &mut Edito
         && let Some(last) = lines.last()
     {
         let block = &doc.blocks[last.index];
-        state.focus(Caret {
-            block: block.id,
-            at: block.text.chars().count(),
-        });
+        state.focus(Caret::end_of(block));
     }
 
     if let Some((position, action)) = action {
@@ -493,7 +492,7 @@ fn block(
             }
         }
 
-        let reserved = progress.as_ref().map_or(0.0, |g| g.size().x + 8.0) + badges.width(ui);
+        let width = style::text_width(ui, progress.as_ref(), &badges);
         let before =
             (!block.links.is_empty() || !block.stamps.is_empty()).then(|| block.text.clone());
         let spans = (&block.links[..], &block.stamps[..]);
@@ -526,7 +525,7 @@ fn block(
             .id(id)
             .frame(Frame::new())
             .margin(Margin::ZERO)
-            .desired_width((ui.available_width() - reserved).max(40.0))
+            .desired_width(width)
             .desired_rows(1)
             .return_key(newline)
             .hint_text(if fixed_text {
@@ -702,10 +701,7 @@ fn run(
                 return false;
             }
             let block = &doc.blocks[lines[position - 1].index];
-            state.focus(Caret {
-                block: block.id,
-                at: block.text.chars().count(),
-            });
+            state.focus(Caret::end_of(block));
             return false;
         }
         Action::Follow(target) => {

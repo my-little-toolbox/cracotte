@@ -7,20 +7,19 @@ mod embedded {
 /// Page d'accueil et sommaire (Ctrl+H h).
 pub const INDEX: &str = "index";
 
+/// Nom intégré et texte d'une page, par son nom de fichier sans extension.
+fn entry(name: &str) -> Option<&'static (&'static str, &'static str)> {
+    embedded::PAGES.iter().find(|(n, _)| *n == name)
+}
+
 /// Texte d'une page, par son nom de fichier sans extension.
 pub fn page(name: &str) -> Option<&'static str> {
-    embedded::PAGES
-        .iter()
-        .find(|(n, _)| *n == name)
-        .map(|(_, text)| *text)
+    entry(name).map(|(_, text)| *text)
 }
 
 /// Nom intégré (`&'static str`) d'une page, si elle existe.
 pub fn name(page: &str) -> Option<&'static str> {
-    embedded::PAGES
-        .iter()
-        .find(|(n, _)| *n == page)
-        .map(|(n, _)| *n)
+    entry(page).map(|(n, _)| *n)
 }
 
 #[cfg(test)]

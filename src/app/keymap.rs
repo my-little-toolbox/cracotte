@@ -6,7 +6,9 @@
 //! préfixe ouvre sa page du manuel (`manual/*.crac`) dans le buffer du bas.
 //!
 //! La table `BINDINGS` est la seule source des menus : tout raccourci y
-//! figure, avec son texte exact. Le manuel décrit chaque raccourci ; un
+//! figure, avec son texte exact. Seules exceptions, les touches de frappe
+//! de l'éditeur et Tab / Maj+Tab (repli, comme dans Org), lus dans
+//! `raw_input_hook` ; `Ctrl+T r` et `Ctrl+D c` en sont les entrées de menu. Le manuel décrit chaque raccourci ; un
 //! test vérifie qu'aucun n'y manque.
 //!
 //! L'automate (`Chords::filter`) agit sur les évènements bruts, avant
@@ -40,21 +42,33 @@ pub enum Menu {
     Help,
 }
 
-/// Préfixes : lettre après Ctrl, domaine, et page du manuel qui le décrit
-/// (`manual/<page>.crac`).
-pub const PREFIXES: [(char, &str, &str); 12] = [
-    ('f', "Fichier", "fichier"),
-    ('t', "Titre", "titre"),
-    ('k', "Case à cocher", "case"),
-    ('e', "Tâche", "tache"),
-    ('p', "Paragraphe", "paragraphe"),
-    ('b', "Bloc", "bloc"),
-    ('n', "Lien", "liens"),
-    ('g', "Étiquette", "etiquettes"),
-    ('j', "Date", "dates"),
-    ('r', "Agenda", "agenda"),
-    ('d', "Document", "document"),
-    ('h', "Aide", "aide"),
+/// Un préfixe : lettre après Ctrl, domaine, et page du manuel qui le
+/// décrit (`manual/<page>.crac`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Prefix {
+    pub key: char,
+    pub name: &'static str,
+    pub page: &'static str,
+}
+
+const fn prefix(key: char, name: &'static str, page: &'static str) -> Prefix {
+    Prefix { key, name, page }
+}
+
+/// Les préfixes, dans l'ordre des menus et de l'aide.
+pub const PREFIXES: [Prefix; 12] = [
+    prefix('f', "Fichier", "fichier"),
+    prefix('t', "Titre", "titre"),
+    prefix('k', "Case à cocher", "case"),
+    prefix('e', "Tâche", "tache"),
+    prefix('p', "Paragraphe", "paragraphe"),
+    prefix('b', "Bloc", "bloc"),
+    prefix('n', "Lien", "liens"),
+    prefix('g', "Étiquette", "etiquettes"),
+    prefix('j', "Date", "dates"),
+    prefix('r', "Agenda", "agenda"),
+    prefix('d', "Document", "document"),
+    prefix('h', "Aide", "aide"),
 ];
 
 /// Touche qui, après n'importe quel préfixe, affiche l'aide de ce préfixe.
@@ -508,19 +522,29 @@ pub fn prefix_text(prefix: char) -> String {
     format!("Ctrl+{}", prefix.to_ascii_uppercase())
 }
 
+/// Le préfixe de lettre `key`.
+fn find_prefix(key: char) -> Option<&'static Prefix> {
+    PREFIXES.iter().find(|p| p.key == key)
+}
+
+/// Domaine d'un préfixe (`Fichier`).
 pub fn prefix_name(prefix: char) -> &'static str {
-    PREFIXES
-        .iter()
-        .find(|(p, _, _)| *p == prefix)
-        .map_or("", |(_, name, _)| name)
+    find_prefix(prefix).map_or("", |p| p.name)
 }
 
 /// Page du manuel d'un préfixe.
 pub fn prefix_page(prefix: char) -> &'static str {
-    PREFIXES
+    find_prefix(prefix).map_or(manual::INDEX, |p| p.page)
+}
+
+/// Accord de la commande `command`, tiré de `BINDINGS` (`Ctrl+D f`) : un
+/// texte affiché ne répète jamais une liaison. Vide si aucune ne la porte.
+pub fn chord_of(command: &Command) -> String {
+    BINDINGS
         .iter()
-        .find(|(p, _, _)| *p == prefix)
-        .map_or(manual::INDEX, |(_, _, page)| page)
+        .find(|b| b.command == *command)
+        .map(chord_text)
+        .unwrap_or_default()
 }
 
 /// `Ctrl+K k`.
@@ -564,12 +588,8 @@ impl Chords {
     /// Retire de `events` ce qui appartient à un raccourci composé et dit ce
     /// qui a été reconnu. `enabled` faux : rien
     /// n'est intercepté, un préfixe en attente est oublié.
-    pub fn filter(&mut self, events: &mut Vec<Event>, enabled: bool) -> Vec<Outcome> {
+    pub fn filter(&mut self, events: &mut Vec<Event>) -> Vec<Outcome> {
         let mut outcomes = Vec::new();
-        if !enabled {
-            self.pending = None;
-            return outcomes;
-        }
         let input = std::mem::take(events);
         let mut input = input.into_iter().peekable();
         while let Some(event) = input.next() {
@@ -640,11 +660,7 @@ impl Chords {
 }
 
 fn prefix_of(key: Key) -> Option<char> {
-    let c = key_char(key)?;
-    PREFIXES
-        .iter()
-        .find(|(p, _, _)| *p == c)
-        .map(|(p, _, _)| *p)
+    find_prefix(key_char(key)?).map(|p| p.key)
 }
 
 fn key_char(key: Key) -> Option<char> {
@@ -681,6 +697,30 @@ mod tests {
     use super::*;
     use std::collections::HashSet;
 
+    /// Les accords affichés par les saisies et les messages viennent de la
+    /// table : chacun de ces commandes en a un.
+    #[test]
+    fn displayed_chords_come_from_the_table() {
+        assert_eq!(chord_of(&Command::Search), "Ctrl+D f");
+        for command in [
+            Command::AgendaAsk(AgendaQuery::Tags),
+            Command::AgendaAsk(AgendaQuery::Search),
+            Command::LinkCreate,
+            Command::LinkEdit,
+            Command::TagAdd,
+            Command::DateStamp(true),
+            Command::DateStamp(false),
+            Command::DatePlan(Plan::Scheduled),
+            Command::DatePlan(Plan::Deadline),
+            Command::AskSaveAs,
+            Command::EditDirective,
+            Command::AgendaDays(Span::Week),
+            Command::ToggleDirectives,
+        ] {
+            assert!(!chord_of(&command).is_empty(), "{command:?} sans raccourci");
+        }
+    }
+
     fn key(key: Key, modifiers: Modifiers) -> Event {
         Event::Key {
             key,
@@ -704,7 +744,7 @@ mod tests {
                 "{} en double",
                 chord_text(b)
             );
-            assert!(PREFIXES.iter().any(|(p, _, _)| *p == b.prefix));
+            assert!(PREFIXES.iter().any(|p| p.key == b.prefix));
             assert_eq!(
                 normalize(b.key),
                 b.key,
@@ -718,12 +758,12 @@ mod tests {
     fn ctrl_k_then_k_toggles_and_types_nothing() {
         let mut chords = Chords::default();
         let mut events = vec![key(Key::K, Modifiers::COMMAND)];
-        assert_eq!(chords.filter(&mut events, true), vec![Outcome::Started]);
+        assert_eq!(chords.filter(&mut events), vec![Outcome::Started]);
         assert_eq!(chords.pending(), Some('k'));
         assert!(events.is_empty());
         let mut events = vec![key(Key::K, Modifiers::NONE), text("k")];
         assert_eq!(
-            chords.filter(&mut events, true),
+            chords.filter(&mut events),
             vec![Outcome::Run(Command::Block(Op::Toggle))]
         );
         assert!(events.is_empty());
@@ -739,7 +779,7 @@ mod tests {
             key(Key::Equals, Modifiers::SHIFT),
             text("+"),
         ];
-        let outcomes = chords.filter(&mut events, true);
+        let outcomes = chords.filter(&mut events);
         assert_eq!(
             outcomes[1],
             Outcome::Run(Command::Block(Op::HeadingLevel(-1)))
@@ -750,7 +790,7 @@ mod tests {
             key(Key::Num1, Modifiers::NONE),
             text("&"),
         ];
-        let outcomes = chords.filter(&mut events, true);
+        let outcomes = chords.filter(&mut events);
         assert_eq!(
             outcomes[1],
             Outcome::Run(Command::Block(Op::SetKind(Kind::Heading(1))))
@@ -765,7 +805,7 @@ mod tests {
             key(Key::Escape, Modifiers::NONE),
         ];
         assert_eq!(
-            chords.filter(&mut events, true),
+            chords.filter(&mut events),
             vec![Outcome::Started, Outcome::Cancelled]
         );
         let mut events = vec![
@@ -773,10 +813,7 @@ mod tests {
             key(Key::Z, Modifiers::NONE),
             text("z"),
         ];
-        assert!(matches!(
-            chords.filter(&mut events, true)[1],
-            Outcome::Unknown(_)
-        ));
+        assert!(matches!(chords.filter(&mut events)[1], Outcome::Unknown(_)));
         assert_eq!(chords.pending(), None);
     }
 
@@ -790,7 +827,7 @@ mod tests {
             text("%"),
         ];
         assert_eq!(
-            chords.filter(&mut events, true)[1],
+            chords.filter(&mut events)[1],
             Outcome::Run(Command::Block(Op::TogglePercent))
         );
         assert!(events.is_empty());
@@ -805,13 +842,16 @@ mod tests {
             Event::Copy,
             Event::Cut,
         ];
-        assert!(chords.filter(&mut events, true).is_empty());
+        assert!(chords.filter(&mut events).is_empty());
         assert_eq!(events.len(), 4);
     }
 
     #[test]
     fn h_after_any_prefix_opens_its_help() {
-        for (prefix, _, page) in PREFIXES {
+        for Prefix {
+            key: prefix, page, ..
+        } in PREFIXES
+        {
             let expected = if prefix == HELP_KEY {
                 Command::Help(manual::INDEX)
             } else {
@@ -856,7 +896,10 @@ mod tests {
                 );
             }
         }
-        for (prefix, _, page) in PREFIXES {
+        for Prefix {
+            key: prefix, page, ..
+        } in PREFIXES
+        {
             if prefix != HELP_KEY {
                 let chord = format!("{} {HELP_KEY} — ", prefix_text(prefix));
                 assert!(
@@ -865,10 +908,16 @@ mod tests {
                 );
             }
         }
-        // Le sommaire mène à toutes les pages.
+        // Toute page est accessible par un raccourci, et le sommaire mène à
+        // toutes (un lien `doc://page`).
         let index = headings(manual::INDEX);
+        let summary = manual::page(manual::INDEX).expect("manual/index.crac");
         for name in manual::names().filter(|n| *n != manual::INDEX) {
-            let reached = PREFIXES.iter().any(|(_, _, p)| *p == name)
+            assert!(
+                summary.contains(&format!("(doc://{name})")),
+                "manual/{name}.crac absente du sommaire (index.crac)"
+            );
+            let reached = PREFIXES.iter().any(|p| p.page == name)
                 || BINDINGS.iter().any(|b| b.command == Command::Help(name));
             assert!(
                 reached,
@@ -876,15 +925,5 @@ mod tests {
             );
         }
         assert!(!index.is_empty());
-    }
-
-    #[test]
-    fn a_dialog_disables_chords() {
-        let mut chords = Chords::default();
-        chords.filter(&mut vec![key(Key::F, Modifiers::COMMAND)], true);
-        let mut events = vec![text("n")];
-        assert!(chords.filter(&mut events, false).is_empty());
-        assert_eq!(events, vec![text("n")]);
-        assert_eq!(chords.pending(), None);
     }
 }

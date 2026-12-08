@@ -11,7 +11,8 @@
 //! fichier, étiquette ou date à retirer), lettre en évidence entre
 //! crochets ; Échap y renonce. Sert enfin à la recherche dans le document
 //! (Ctrl+D f) : le nombre d'occurrences suit la frappe, ↑ et ↓ passent de
-//! l'une à l'autre, Entrée y laisse le curseur.
+//! l'une à l'autre, Entrée y laisse le curseur ; et aux recherches de
+//! l'agenda, par étiquettes (Ctrl+R g) ou par mots (Ctrl+R r).
 
 use std::path::PathBuf;
 
@@ -19,9 +20,10 @@ use cracotte::date::{self, Date, Timestamp};
 use cracotte::document::{BlockId, Plan};
 use cracotte::theme::DocTheme;
 use eframe::egui::text::{LayoutJob, TextFormat};
-use eframe::egui::{Align2, FontId, Frame, Id, Label, Margin, RichText, Sense, TextEdit, Ui, vec2};
+use eframe::egui::{Frame, Id, Label, Margin, RichText, TextEdit, Ui};
 
 use super::buffers::BufferId;
+use super::mode_line;
 
 /// Ce que l'on saisit.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -513,25 +515,11 @@ impl Prompt {
     }
 }
 
-/// Buffer de raccourcis, première zone de la barre d'état.
-fn chord_zone(ui: &mut Ui, chord: &str, font: &FontId, theme: &DocTheme, width: f32) {
-    let height = ui.text_style_height(&eframe::egui::TextStyle::Monospace) + 2.0;
-    let (rect, _) = ui.allocate_exact_size(vec2(width, height), Sense::hover());
-    ui.painter().text(
-        rect.left_center() + vec2(4.0, 0.0),
-        Align2::LEFT_CENTER,
-        chord,
-        font.clone(),
-        theme.text,
-    );
-    ui.add_space(6.0);
-}
-
 /// Dessine la saisie dans la barre d'état : le raccourci à gauche (buffer de
 /// raccourcis), l'invite, puis le champ (aucun pour une question à une
 /// lettre, dont les touches sont lues dans `raw_input_hook`).
-pub fn show(ui: &mut Ui, prompt: &mut Prompt, theme: &DocTheme, zone_width: f32) {
-    let font = FontId::monospace(13.0);
+pub fn show(ui: &mut Ui, prompt: &mut Prompt, theme: &DocTheme) {
+    let font = mode_line::font();
     if let Prompt::Ask(question) = prompt {
         let format = |color| TextFormat::simple(font.clone(), color);
         let mut job = LayoutJob::default();
@@ -544,7 +532,7 @@ pub fn show(ui: &mut Ui, prompt: &mut Prompt, theme: &DocTheme, zone_width: f32)
             );
         }
         ui.horizontal(|ui| {
-            chord_zone(ui, "", &font, theme, zone_width);
+            mode_line::chord_zone(ui, "", false, theme);
             ui.add(Label::new(job));
         });
         return;
@@ -554,7 +542,7 @@ pub fn show(ui: &mut Ui, prompt: &mut Prompt, theme: &DocTheme, zone_width: f32)
         return;
     };
     ui.horizontal(|ui| {
-        chord_zone(ui, chord, &font, theme, zone_width);
+        mode_line::chord_zone(ui, chord, false, theme);
         ui.add(Label::new(
             RichText::new(label).font(font.clone()).color(theme.title),
         ));

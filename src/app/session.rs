@@ -1,0 +1,380 @@
+//! Documents ouverts : ouvrir, choisir un fichier, enregistrer, fermer,
+//! quitter (avec les questions sur les documents modifiés), suivre un lien.
+
+use super::*;
+
+impl CracotteApp {
+    /// Ctrl+F o, Ctrl+F a (ou Ctrl+F s sans nom) : choix du fichier dans le
+    /// buffer du bas, depuis le dossier du document courant, sinon
+    /// `start_dir`.
+    pub(super) fn browse(&mut self, purpose: Purpose) {
+        let dir = self
+            .buffer()
+            .path
+            .as_deref()
+            .and_then(|p| p.parent())
+            .map_or_else(|| self.start_dir.clone(), PathBuf::from);
+        self.pane = Some(Pane::Files(FileBrowser::new(purpose, dir)));
+        self.prompt = None;
+        self.focus_pane();
+        self.list_follow = true;
+        self.pane_scroll = Some(Scroll::Top);
+        self.message.clear();
+    }
+
+    /// Suite d'une ligne choisie dans la liste des fichiers.
+    pub(super) fn chosen(&mut self, choice: Choice) {
+        match choice {
+            Choice::Moved => {
+                self.list_follow = true;
+                self.pane_scroll = Some(Scroll::Top);
+            }
+            Choice::Open(path) => {
+                self.pane = None;
+                self.focus_document();
+                self.open(path);
+            }
+            Choice::Name { dir, name } => {
+                let chord = keymap::chord_of(&Command::AskSaveAs);
+                let prompt = FileNamePrompt::new(self.buffer().id, dir, name, chord);
+                self.start_prompt(Prompt::FileName(prompt));
+            }
+            Choice::Error(message) => self.message = message,
+        }
+    }
+
+    /// Entrée sur le nom du fichier : enregistrement dans le dossier choisi
+    /// (« Remplacer ? » si le fichier existe).
+    pub(super) fn submit_file_name(&mut self) {
+        let Some(Prompt::FileName(prompt)) = &self.prompt else {
+            return;
+        };
+        let Some(path) = file_browser::save_path(&prompt.dir, &prompt.input) else {
+            self.message = "Donnez un nom de fichier.".to_owned();
+            return;
+        };
+        let Some(index) = self.buffers.iter().position(|b| b.id == prompt.buffer) else {
+            self.prompt = None;
+            return;
+        };
+        self.prompt = None;
+        self.pane = None;
+        self.active = index;
+        self.focus_document();
+        self.run(Command::SaveAs(path));
+    }
+
+    /// Ouvre la cible d'un lien (clic ou Entrée).
+    pub(super) fn follow(&mut self, target: &str, from_pane: bool) {
+        let base = if from_pane {
+            None
+        } else {
+            self.buffer()
+                .path
+                .as_deref()
+                .and_then(|p| p.parent())
+                .map(PathBuf::from)
+        };
+        match links::resolve(target, base.as_deref()) {
+            Ok(links::Target::Web(url)) => self.system_open(url.as_ref(), &url),
+            Ok(links::Target::File(path)) => {
+                self.system_open(path.as_os_str(), &path.display().to_string());
+            }
+            Ok(links::Target::Crac(path)) => self.open(path),
+            Ok(links::Target::Doc(page)) => self.run(Command::Help(page)),
+            Err(message) => self.message = message,
+        }
+    }
+
+    pub(super) fn system_open(&mut self, what: &std::ffi::OsStr, shown: &str) {
+        self.message = match links::xdg_open(what) {
+            Ok(()) => format!("Ouverture de {shown}"),
+            Err(e) => format!("xdg-open : {e}"),
+        };
+    }
+
+    pub(super) fn switch_to(&mut self, index: usize) {
+        if index < self.buffers.len() {
+            self.active = index;
+            if let Some(Pane::Buffers { selected }) = &mut self.pane {
+                *selected = index;
+            }
+            self.focus_document();
+        }
+    }
+
+    pub(super) fn close_buffer(&mut self, id: BufferId) {
+        if let Some(index) = self.buffers.iter().position(|b| b.id == id) {
+            // Un document abandonné reste modifié : rien n'est écrit.
+            self.save_view(index);
+            self.buffers.remove(index);
+            if self.buffers.is_empty() {
+                self.add_buffer(None, Document::default(), None);
+            }
+            self.switch_to(self.active.min(self.buffers.len() - 1));
+        }
+    }
+
+    /// On renonce à quitter ou à fermer un document.
+    pub(super) fn give_up(&mut self) {
+        self.quitting = None;
+        self.closing = None;
+    }
+
+    /// Quitter : chaque document modifié est affiché puis proposé à
+    /// l'enregistrement, un à un, dans la barre d'état (`e` enregistrer, `n`
+    /// ne pas enregistrer, `o` oups).
+    pub(super) fn start_quit(&mut self) {
+        self.quitting = Some(Vec::new());
+        self.continue_quit();
+    }
+
+    /// Question pour le document modifié suivant, ou sortie s'il n'en reste
+    /// pas.
+    pub(super) fn continue_quit(&mut self) {
+        let Some(skipped) = &self.quitting else {
+            return;
+        };
+        match next_to_ask(&self.buffers, skipped) {
+            Some(index) => {
+                self.pane = None;
+                self.switch_to(index);
+                let buffer = &self.buffers[index];
+                self.prompt = Some(Prompt::Ask(Question::Quit {
+                    buffer: buffer.id,
+                    name: buffer.file_name(),
+                }));
+                self.message.clear();
+            }
+            None => {
+                self.prompt = None;
+                self.save_views();
+                self.allow_close = true;
+            }
+        }
+    }
+
+    /// Lettre tapée en réponse à la question de la barre d'état.
+    pub(super) fn answer(&mut self, answer: Answer) {
+        let Some(Prompt::Ask(question)) = self.prompt.take() else {
+            return;
+        };
+        if answer == Answer::Cancel {
+            self.message = match question {
+                Question::Quit { .. } => "Sortie annulée.",
+                Question::Close { .. } => "Fermeture annulée.",
+                Question::Overwrite { .. } => "Rien n'a été enregistré.",
+                Question::Untag { .. } => "Aucune étiquette retirée.",
+                Question::Unplan { .. } => "Aucune date retirée.",
+            }
+            .to_owned();
+            return self.give_up();
+        }
+        if let Question::Untag {
+            buffer,
+            block,
+            tags,
+        } = &question
+        {
+            if let Answer::Untag(i) = answer
+                && let Some(tag) = tags.get(i)
+            {
+                self.untag(*buffer, *block, tag);
+            }
+            return;
+        }
+        if let Question::Unplan { buffer, block, .. } = &question {
+            if let Answer::Unplan(plan) = answer {
+                self.unplan(*buffer, *block, plan);
+            }
+            return;
+        }
+        let (Question::Quit { buffer, .. }
+        | Question::Close { buffer, .. }
+        | Question::Overwrite { buffer, .. }
+        | Question::Untag { buffer, .. }
+        | Question::Unplan { buffer, .. }) = question;
+        let Some(index) = self.buffers.iter().position(|b| b.id == buffer) else {
+            return self.continue_quit();
+        };
+        let closing = matches!(question, Question::Close { .. });
+        match (question, answer) {
+            // `save_to` ferme le document ou passe au suivant ; sans nom, on
+            // le choisit d'abord dans le buffer du bas.
+            (Question::Quit { .. } | Question::Close { .. }, Answer::Save) => {
+                if closing {
+                    self.closing = Some(buffer);
+                }
+                match self.buffers[index].path.clone() {
+                    Some(path) => self.save_to(index, path),
+                    None => {
+                        self.browse(Purpose::SaveAs);
+                        self.message = "Enregistrer d'abord : choisissez où.".to_owned();
+                    }
+                }
+            }
+            (Question::Quit { .. }, Answer::Discard) => {
+                if let Some(skipped) = &mut self.quitting {
+                    skipped.push(buffer);
+                }
+                self.continue_quit();
+            }
+            (Question::Close { .. }, Answer::Discard) => {
+                self.close_buffer(buffer);
+                self.message = "Document fermé sans être enregistré.".to_owned();
+            }
+            (Question::Overwrite { path, .. }, Answer::Replace) => self.save_to(index, path),
+            _ => {}
+        }
+    }
+
+    /// Ouvre `path` : revient à son document s'il est déjà ouvert, remplace le
+    /// document vide de départ s'il n'a pas servi, en ajoute un sinon. Comme
+    /// `find-file`, un chemin qui n'existe pas encore donne un document vide,
+    /// créé au premier enregistrement.
+    pub(super) fn open(&mut self, path: PathBuf) {
+        let path = absolute(path);
+        if let Some(index) = self
+            .buffers
+            .iter()
+            .position(|b| b.path.as_ref() == Some(&path))
+        {
+            self.switch_to(index);
+            return;
+        }
+        let (doc, disk) = match files::read(&path) {
+            Ok(text) => {
+                self.message = format!("Lu {}", path.display());
+                self.remember(&path);
+                (cracotte::parse(&text), Some(text))
+            }
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
+                self.message = format!("(Nouveau fichier) {}", path.display());
+                (Document::default(), None)
+            }
+            Err(e) => {
+                self.message = format!("Erreur : {} : {e}", path.display());
+                return;
+            }
+        };
+        if self.buffer().is_blank() {
+            self.buffers.remove(self.active);
+        }
+        self.add_buffer(Some(path), doc, disk);
+    }
+
+    /// Réécrit sans rien demander le fichier du document `index` si seul
+    /// son état d'affichage (repli, curseur) a changé.
+    pub(super) fn save_view(&mut self, index: usize) {
+        let Some((path, text)) = self.buffers[index].view_to_write() else {
+            return;
+        };
+        match files::write(&path, &text) {
+            Ok(()) => self.buffers[index].mark_saved(path, text),
+            Err(e) => self.message = format!("Erreur : {} : {e}", path.display()),
+        }
+    }
+
+    /// Avant de quitter : l'état d'affichage de chaque document non modifié.
+    pub(super) fn save_views(&mut self) {
+        for index in 0..self.buffers.len() {
+            self.save_view(index);
+        }
+    }
+
+    /// `path` passe en tête des fichiers récents.
+    pub(super) fn remember(&mut self, path: &std::path::Path) {
+        if let Err(e) = self.recent.push(path) {
+            self.message = format!("Fichiers récents non enregistrés : {e}");
+        }
+    }
+
+    pub(super) fn save_to(&mut self, index: usize, path: PathBuf) {
+        let text = self.buffers[index].text();
+        match files::write(&path, &text) {
+            Ok(()) => {
+                self.message = format!("Écrit {}", path.display());
+                self.remember(&path);
+                self.buffers[index].mark_saved(path, text);
+                // Enregistré (directement ou par Enregistrer sous) avant de
+                // le fermer ou de quitter.
+                let id = self.buffers[index].id;
+                if self.closing.take_if(|c| *c == id).is_some() {
+                    self.close_buffer(id);
+                }
+                self.continue_quit();
+            }
+            Err(e) => {
+                self.give_up();
+                self.message = format!("Erreur : {} : {e}", path.display());
+            }
+        }
+    }
+
+    pub(super) fn update_title(&mut self, ctx: &egui::Context) {
+        let buffer = self.buffer();
+        let title = format!(
+            "{}{} — Cracotte",
+            if buffer.is_dirty() { "*" } else { "" },
+            buffer.file_name()
+        );
+        if title != self.title {
+            ctx.send_viewport_cmd(ViewportCommand::Title(title.clone()));
+            self.title = title;
+        }
+    }
+
+    /// Fermeture de la fenêtre : demander avant de perdre des modifications.
+    pub(super) fn handle_close(&mut self, ctx: &egui::Context) {
+        if self.allow_close {
+            ctx.send_viewport_cmd(ViewportCommand::Close);
+            return;
+        }
+        if !ctx.input(|i| i.viewport().close_requested()) {
+            return;
+        }
+        if self.any_dirty() {
+            ctx.send_viewport_cmd(ViewportCommand::CancelClose);
+            if self.quitting.is_none() {
+                self.start_quit();
+            }
+        } else {
+            self.save_views();
+        }
+    }
+}
+
+/// Premier document modifié, dans l'ordre d'ouverture, qu'on n'a pas
+/// choisi d'abandonner.
+fn next_to_ask(buffers: &[Buffer], skipped: &[BufferId]) -> Option<usize> {
+    buffers
+        .iter()
+        .position(|b| b.is_dirty() && !skipped.contains(&b.id))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn buffer(id: BufferId, text: Option<&str>) -> Buffer {
+        let mut buffer = Buffer::new(id, None, Document::default(), None);
+        if let Some(text) = text {
+            buffer.doc = cracotte::parse(text);
+            buffer.refresh_dirty();
+        }
+        buffer
+    }
+
+    #[test]
+    fn quitting_asks_each_modified_document_in_turn() {
+        let buffers = vec![
+            buffer(1, None),
+            buffer(2, Some("Modifié\n")),
+            buffer(3, None),
+            buffer(4, Some("Aussi\n")),
+        ];
+        assert_eq!(next_to_ask(&buffers, &[]), Some(1));
+        assert_eq!(next_to_ask(&buffers, &[2]), Some(3));
+        assert_eq!(next_to_ask(&buffers, &[2, 4]), None);
+    }
+}

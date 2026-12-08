@@ -3,6 +3,7 @@
 use std::path::{Path, PathBuf};
 
 use cracotte::Document;
+use cracotte::document::BlockId;
 use cracotte::editor::EditorState;
 use cracotte::instruction;
 use cracotte::ops::Caret;
@@ -31,10 +32,23 @@ pub struct Buffer {
     pub scroll: (f32, f32, f32),
 }
 
+/// Le document `buffer` parmi `buffers`, et l'indice de son bloc `block` :
+/// `None` si l'un ou l'autre n'existe plus (document fermé, bloc retiré).
+pub fn locate(
+    buffers: &mut [Buffer],
+    buffer: BufferId,
+    block: BlockId,
+) -> Option<(&mut Buffer, usize)> {
+    let buffer = buffers.iter_mut().find(|b| b.id == buffer)?;
+    let index = buffer.doc.index_of(block)?;
+    Some((buffer, index))
+}
+
 impl Buffer {
     /// Le repli et le curseur enregistrés dans le document (`@fold`,
     /// `@cursor`) sont repris ; sinon, tout est déplié, curseur au début.
-    pub fn new(id: BufferId, path: Option<PathBuf>, doc: Document) -> Self {
+    /// `disk` : texte du fichier tel qu'il vient d'être lu.
+    pub fn new(id: BufferId, path: Option<PathBuf>, doc: Document, disk: Option<String>) -> Self {
         let mut editor = EditorState::default();
         let (folds, caret) = instruction::read_view(&doc);
         let first = doc
@@ -54,17 +68,12 @@ impl Buffer {
             path,
             saved: cracotte::serialize_content(&doc),
             saved_view: cracotte::serialize(&doc),
-            disk: None,
+            disk,
             doc,
             dirty: false,
             editor,
             scroll: (0.0, 0.0, 0.0),
         }
-    }
-
-    /// Texte du fichier tel qu'il vient d'être lu.
-    pub fn set_disk(&mut self, text: String) {
-        self.disk = Some(text);
     }
 
     /// Réécrit dans le document son état d'affichage (repli, curseur), sans
@@ -111,11 +120,7 @@ impl Buffer {
 
     /// Ligne du curseur, comme `L12` dans Emacs.
     pub fn line(&self) -> Option<usize> {
-        if self.editor.in_title {
-            return Some(1);
-        }
-        let caret = self.editor.current?;
-        self.doc.line_number(caret.block, caret.at)
+        self.editor.line(&self.doc)
     }
 
     pub fn file_name(&self) -> String {
