@@ -263,6 +263,8 @@ pub fn space_before(kind: Kind, previous: Option<Kind>, theme: &DocTheme) -> f32
         (None, _) => 0.0,
         // Une instruction et ses dates restent collées à leur bloc.
         (_, Kind::Directive { local: true }) => 1.0,
+        // Un peu d'air autour d'une image.
+        (_, Kind::Image) | (Some(Kind::Image), _) => size * 0.9,
         // De l'air autour des titres : avant, plus qu'après.
         (_, Kind::Heading(1)) => size * 1.7,
         (_, Kind::Heading(_)) => size * 1.2,
@@ -281,6 +283,135 @@ pub fn planning_indent(kind: Kind, spacing: f32, theme: &DocTheme) -> f32 {
 /// Carré de la marge gauche d'un titre (flèche) ou d'une case.
 pub fn marker_size(kind: Kind, theme: &DocTheme) -> f32 {
     font(kind, theme).size * 0.95
+}
+
+/// Taille affichée d'une image : `size` (points à la taille de texte par
+/// défaut, voir `picture`) à l'échelle du texte du thème, réduite
+/// proportionnellement à `max_width` de large.
+pub fn image_size(size: [u32; 2], theme: &DocTheme, max_width: f32) -> Vec2 {
+    let shown = Vec2::new(size[0] as f32, size[1] as f32) * image_scale(theme);
+    if shown.x > max_width && max_width > 0.0 {
+        shown * (max_width / shown.x)
+    } else {
+        shown
+    }
+}
+
+/// Points affichés par point de `@image.size`.
+pub fn image_scale(theme: &DocTheme) -> f32 {
+    theme.text_size / TEXT_SIZE
+}
+
+/// Taille d'une image qui ne se charge pas (cadre et message).
+pub fn missing_image_size(theme: &DocTheme, max_width: f32) -> Vec2 {
+    Vec2::new(
+        (theme.text_size * 24.0).min(max_width),
+        theme.text_size * 4.0,
+    )
+}
+
+/// Poignée de redimensionnement d'une image.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Handle {
+    /// Bord droit : la largeur.
+    Right,
+    /// Bord bas : la hauteur.
+    Bottom,
+    /// Coin bas droit : les deux, proportions gardées.
+    Corner,
+}
+
+impl Handle {
+    pub const ALL: [Handle; 3] = [Handle::Right, Handle::Bottom, Handle::Corner];
+
+    /// Pointeur de la souris au-dessus de la poignée.
+    pub fn cursor(self) -> egui::CursorIcon {
+        match self {
+            Handle::Right => egui::CursorIcon::ResizeHorizontal,
+            Handle::Bottom => egui::CursorIcon::ResizeVertical,
+            Handle::Corner => egui::CursorIcon::ResizeNwSe,
+        }
+    }
+
+    /// Carré de la poignée sur l'image `rect` : au milieu du bord droit,
+    /// au milieu du bord bas, dans le coin bas droit.
+    pub fn rect(self, rect: Rect, theme: &DocTheme) -> Rect {
+        let side = theme.text_size * 0.6;
+        let center = match self {
+            Handle::Right => pos2(rect.right(), rect.center().y),
+            Handle::Bottom => pos2(rect.center().x, rect.bottom()),
+            Handle::Corner => rect.right_bottom(),
+        };
+        Rect::from_center_size(center, Vec2::splat(side))
+    }
+
+    /// Nouvelle taille affichée quand la poignée a bougé de `delta` depuis
+    /// la taille `start`. `min` : côté le plus petit, `max_width` : la
+    /// largeur de la page.
+    pub fn resize(self, start: Vec2, delta: Vec2, min: f32, max_width: f32) -> Vec2 {
+        let ratio = start.x / start.y.max(1.0);
+        match self {
+            Handle::Right => Vec2::new((start.x + delta.x).min(max_width).max(min), start.y),
+            Handle::Bottom => Vec2::new(start.x, (start.y + delta.y).max(min)),
+            Handle::Corner => {
+                // Le plus grand des deux déplacements, ramené à la largeur.
+                let by_height = delta.y * ratio;
+                let dx = if delta.x.abs() >= by_height.abs() {
+                    delta.x
+                } else {
+                    by_height
+                };
+                let width = (start.x + dx).min(max_width).max(min.max(min * ratio));
+                Vec2::new(width, width / ratio)
+            }
+        }
+    }
+}
+
+/// Cadre d'une image sélectionnée (le curseur est dessus) et ses poignées
+/// (`handles` : faux en lecture seule).
+pub fn image_selection(painter: &Painter, rect: Rect, handles: bool, theme: &DocTheme) {
+    painter.rect_stroke(
+        rect,
+        CornerRadius::ZERO,
+        Stroke::new(2.0, theme.cursor),
+        StrokeKind::Outside,
+    );
+    if !handles {
+        return;
+    }
+    for handle in Handle::ALL {
+        let r = handle.rect(rect, theme);
+        painter.rect_filled(r, CornerRadius::ZERO, theme.cursor);
+        painter.rect_stroke(
+            r,
+            CornerRadius::ZERO,
+            Stroke::new(1.0, theme.background),
+            StrokeKind::Inside,
+        );
+    }
+}
+
+/// Image qui ne se charge pas : un cadre et la raison.
+pub fn missing_image(painter: &Painter, rect: Rect, message: &str, theme: &DocTheme) {
+    painter.rect_stroke(
+        rect,
+        CornerRadius::ZERO,
+        Stroke::new(1.0, theme.done_text),
+        StrokeKind::Inside,
+    );
+    let font = FontId::proportional(theme.text_size * 0.85);
+    let job = LayoutJob::simple(
+        format!("Image : {message}"),
+        font,
+        theme.done_text,
+        (rect.width() - theme.text_size).max(MIN_TEXT_WIDTH),
+    );
+    let galley = painter.ctx().fonts_mut(|f| f.layout_job(job));
+    let at = rect.left_top() + Vec2::splat(theme.text_size * 0.5);
+    painter
+        .with_clip_rect(rect)
+        .galley(at, galley, theme.done_text);
 }
 
 /// Triangle ▸ (replié) ou ▾ (déplié).

@@ -97,6 +97,20 @@ impl CracotteApp {
         if had_prefix || self.chords.pending().is_some() {
             return;
         }
+        // Ctrl+V avec une image dans le presse-papiers (pas de texte) : elle
+        // va au document, au curseur.
+        raw_input.events.retain(|event| {
+            let egui::Event::PasteImage(image) = event else {
+                return true;
+            };
+            if self.pane_focus || self.welcome {
+                self.message = "Une image se colle dans le document.".to_owned();
+            } else {
+                self.pasted = Some(image.clone());
+                self.queued.push(Command::PasteImage);
+            }
+            false
+        });
         if self.welcome && !self.pane_focus {
             self.welcome_keys(raw_input);
         }

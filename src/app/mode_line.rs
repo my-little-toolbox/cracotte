@@ -169,6 +169,7 @@ pub fn file_browser(
     let enter = match browser.purpose {
         Purpose::Open => "ouvrir",
         Purpose::SaveAs => "choisir",
+        Purpose::Image => "insérer",
     };
     line(
         ui,

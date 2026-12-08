@@ -18,7 +18,36 @@ pub struct Document {
     /// Titre du document (vide : sans titre).
     pub title: String,
     pub blocks: Vec<Block>,
+    /// Données des images intégrées (`@image.embed nom`), par nom ;
+    /// écrites en fin de fichier (`@data nom type`), seulement celles
+    /// qu'une image affiche encore.
+    pub blobs: std::collections::BTreeMap<String, Blob>,
     next_id: BlockId,
+}
+
+/// Contenu d'un fichier intégré au document (image), tel quel : un PNG,
+/// un JPEG… gardent leur compression.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Blob {
+    /// Type MIME : `image/png`, `image/webp`…
+    pub mime: String,
+    pub data: std::sync::Arc<[u8]>,
+    /// Empreinte du contenu : reconnaît la même image (doublon, cache
+    /// des textures).
+    pub hash: u64,
+}
+
+impl Blob {
+    pub fn new(mime: &str, data: Vec<u8>) -> Self {
+        use std::hash::{Hash, Hasher};
+        let mut hasher = std::collections::hash_map::DefaultHasher::new();
+        data.hash(&mut hasher);
+        Self {
+            mime: mime.to_owned(),
+            data: data.into(),
+            hash: hasher.finish(),
+        }
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -288,11 +317,22 @@ pub enum Kind {
     Directive {
         local: bool,
     },
+    /// Image, affichée dans la page à sa place : une instruction `@image`
+    /// dans le fichier (`text` : `image.file chemin`, `image.size 320x200`,
+    /// voir `picture`). Le curseur s'y pose (sélection), sans texte où
+    /// écrire.
+    Image,
 }
 
 impl Kind {
+    /// Bloc de texte, où l'on écrit (ni instruction ni image).
     pub fn is_text(self) -> bool {
-        !matches!(self, Kind::Directive { .. })
+        !matches!(self, Kind::Directive { .. } | Kind::Image)
+    }
+
+    /// Bloc où se pose le curseur : texte ou image.
+    pub fn is_selectable(self) -> bool {
+        self.is_text() || self == Kind::Image
     }
 
     /// Instruction collée sous un bloc, qui le concerne.
@@ -309,6 +349,7 @@ impl Kind {
             Kind::Heading(_) => "Titre",
             Kind::Item { .. } => "Case à cocher",
             Kind::Directive { .. } => "Instruction",
+            Kind::Image => "Image",
         }
     }
 }
@@ -361,8 +402,27 @@ impl Document {
         Self {
             title: String::new(),
             blocks: Vec::new(),
+            blobs: Default::default(),
             next_id: 1,
         }
+    }
+
+    /// Intègre `blob` au document ; renvoie son nom. La même image déjà
+    /// intégrée n'est pas ajoutée deux fois.
+    pub fn add_blob(&mut self, blob: Blob) -> String {
+        if let Some((name, _)) = self
+            .blobs
+            .iter()
+            .find(|(_, b)| b.hash == blob.hash && b.data == blob.data)
+        {
+            return name.clone();
+        }
+        let name = (1..)
+            .map(|n| format!("img{n}"))
+            .find(|name| !self.blobs.contains_key(name))
+            .unwrap_or_default();
+        self.blobs.insert(name.clone(), blob);
+        name
     }
 
     pub fn new_block(&mut self, kind: Kind, text: String) -> Block {
@@ -525,7 +585,7 @@ impl Document {
     /// retours à la ligne automatiques.
     pub fn line_number(&self, block: BlockId, at: usize) -> Option<usize> {
         let mut line = usize::from(!self.title.is_empty());
-        for b in self.blocks.iter().filter(|b| b.kind.is_text()) {
+        for b in self.blocks.iter().filter(|b| b.kind.is_selectable()) {
             line += 1;
             if b.id == block {
                 return Some(line + b.text.chars().take(at).filter(|&c| c == '\n').count());

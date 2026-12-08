@@ -30,6 +30,7 @@ use egui::{
 use crate::document::{BlockId, Document, Kind};
 use crate::fold::{Cycle, Folds, Global};
 use crate::ops::{self, Caret, Op};
+use crate::picture::{self, Picture};
 use crate::render::{self, Visible};
 use crate::search::Search;
 use crate::style;
@@ -70,6 +71,9 @@ pub struct EditorState {
     /// Les instructions `@…` sont affichées (Ctrl+D @), en lecture seule :
     /// le curseur s'y pose, un formulaire les modifie.
     pub show_directives: bool,
+    /// Dossier du document : une image liée par un chemin relatif part de
+    /// là (`None` : document sans fichier).
+    pub base_dir: Option<std::path::PathBuf>,
 }
 
 impl EditorState {
@@ -131,6 +135,8 @@ enum Action {
     FocusNext,
     /// Entrée sur un lien.
     Follow(String),
+    /// Retour arrière ou Suppr sur une image : la retirer.
+    Remove,
 }
 
 /// Applique `op` au bloc courant (raccourcis, menus). Vrai si le document a
@@ -184,7 +190,7 @@ pub fn set_show_directives(doc: &Document, state: &mut EditorState, show: bool) 
     let Some(index) = state.current.and_then(|c| doc.index_of(c.block)) else {
         return;
     };
-    if show || doc.blocks[index].kind.is_text() {
+    if show || doc.blocks[index].kind.is_selectable() {
         return;
     }
     let target = (0..index)
@@ -323,10 +329,15 @@ pub fn show(ui: &mut Ui, doc: &mut Document, theme: &DocTheme, state: &mut Edito
         let id = block_id(doc.blocks[line.index].id);
         let focused = ui.memory(|m| m.has_focus(id));
         if focused && action.is_none() {
-            // Une instruction ne se modifie que par son formulaire.
-            let read_only = state.read_only || !doc.blocks[line.index].kind.is_text();
-            action = keyboard(ui, id, &doc.blocks[line.index], state.rows, read_only)
-                .map(|a| (position, a));
+            let block = &doc.blocks[line.index];
+            action = if block.kind == Kind::Image {
+                image_keyboard(ui, state.read_only)
+            } else {
+                // Une instruction ne se modifie que par son formulaire.
+                let read_only = state.read_only || !block.kind.is_text();
+                keyboard(ui, id, block, state.rows, read_only)
+            }
+            .map(|a| (position, a));
         }
         let kind = doc.blocks[line.index].kind;
         ui.add_space(style::space_before(kind, previous, theme));
@@ -426,6 +437,9 @@ fn block(
     state: &mut EditorState,
     clicked: &mut Option<(usize, Op)>,
 ) -> bool {
+    if doc.blocks[line.index].kind == Kind::Image {
+        return image(ui, doc, line, id, theme, state);
+    }
     let mut changed = false;
     let task = line.task_label(ui, doc, theme);
     let progress = line.progress_galley(ui, doc, theme);
@@ -611,6 +625,163 @@ fn block(
     changed
 }
 
+/// Une image : dessinée à sa taille, sélectionnée d'un clic (le curseur
+/// est dessus), redimensionnée par ses poignées (bord droit, bord bas, coin
+/// bas droit). La taille ne s'écrit dans le document qu'une fois la
+/// poignée lâchée. Vrai si le document a changé.
+fn image(
+    ui: &mut Ui,
+    doc: &mut Document,
+    line: &Visible,
+    id: Id,
+    theme: &DocTheme,
+    state: &mut EditorState,
+) -> bool {
+    let block = &doc.blocks[line.index];
+    let block_id = block.id;
+    let picture = Picture::read(&block.text);
+    let loaded = picture::load(ui.ctx(), doc, &picture, state.base_dir.as_deref());
+    let request = state.focus_request.filter(|c| c.block == block_id);
+    let reveal = state.reveal.filter(|c| c.block == block_id);
+    let mut resized = None;
+    ui.horizontal_top(|ui| {
+        ui.add_space(style::indent(
+            Kind::Image,
+            line.section,
+            ui.spacing().item_spacing.x,
+            theme,
+        ));
+        let max_width = ui.available_width();
+        // Taille pendant qu'une poignée est tirée (affichée, pas encore
+        // écrite).
+        let live_id = id.with("taille");
+        let live: Option<Vec2> = ui.data(|d| d.get_temp(live_id));
+        let stored = picture.size.or(loaded.as_ref().ok().map(|l| l.size));
+        let shown = live.unwrap_or_else(|| match (&loaded, stored) {
+            (Ok(_), Some(size)) => style::image_size(size, theme, max_width),
+            _ => style::missing_image_size(theme, max_width),
+        });
+        let (rect, _) = ui.allocate_exact_size(shown, Sense::hover());
+        let response = ui.interact(rect, id, Sense::click());
+        match &loaded {
+            Ok(loaded) => {
+                let uv = egui::Rect::from_min_max(egui::pos2(0.0, 0.0), egui::pos2(1.0, 1.0));
+                ui.painter()
+                    .image(loaded.texture.id(), rect, uv, egui::Color32::WHITE);
+            }
+            Err(message) => style::missing_image(ui.painter(), rect, message, theme),
+        }
+        if response.clicked() || request.is_some() {
+            response.request_focus();
+            state.focus_request = None;
+        }
+        if request.or(reveal).is_some() {
+            state.reveal = None;
+            ui.scroll_to_rect(rect.expand(theme.text_size), None);
+        }
+        let selected = response.has_focus();
+        if selected {
+            // Les flèches restent à l'éditeur : egui ne s'en sert pas pour
+            // passer d'un élément à l'autre.
+            ui.memory_mut(|m| {
+                m.set_focus_lock_filter(
+                    id,
+                    egui::EventFilter {
+                        tab: true,
+                        horizontal_arrows: true,
+                        vertical_arrows: true,
+                        escape: false,
+                    },
+                );
+            });
+            state.has_focus = true;
+            state.rows = (1, 0);
+            state.selection = None;
+            state.current = Some(Caret {
+                block: block_id,
+                at: 0,
+            });
+        }
+        let editable = !state.read_only && loaded.is_ok();
+        if selected || live.is_some() {
+            style::image_selection(ui.painter(), rect, editable, theme);
+        }
+        if !editable || !(selected || live.is_some() || response.hovered()) {
+            return;
+        }
+        for handle in style::Handle::ALL {
+            let grip = ui.interact(
+                handle.rect(rect, theme),
+                id.with(("poignée", handle as u8)),
+                Sense::drag(),
+            );
+            if grip.hovered() || grip.dragged() {
+                ui.ctx().set_cursor_icon(handle.cursor());
+            }
+            if grip.drag_started() {
+                response.request_focus();
+            }
+            if grip.dragged() {
+                let start: Vec2 = ui
+                    .data(|d| d.get_temp(id.with("départ")))
+                    .unwrap_or(rect.size());
+                ui.data_mut(|d| d.insert_temp(id.with("départ"), start));
+                let total = ui
+                    .data(|d| d.get_temp::<Vec2>(id.with("tiré")))
+                    .unwrap_or_default()
+                    + grip.drag_delta();
+                ui.data_mut(|d| d.insert_temp(id.with("tiré"), total));
+                let min = picture::MIN_SIDE as f32 * style::image_scale(theme);
+                let size = handle.resize(start, total, min, max_width);
+                ui.data_mut(|d| d.insert_temp(live_id, size));
+            }
+            if grip.drag_stopped() {
+                if let Some(size) = ui.data(|d| d.get_temp::<Vec2>(live_id)) {
+                    let scale = style::image_scale(theme);
+                    resized = Some([
+                        (size.x / scale).round().max(1.0) as u32,
+                        (size.y / scale).round().max(1.0) as u32,
+                    ]);
+                }
+                ui.data_mut(|d| {
+                    d.remove::<Vec2>(live_id);
+                    d.remove::<Vec2>(id.with("départ"));
+                    d.remove::<Vec2>(id.with("tiré"));
+                });
+            }
+        }
+    });
+    match resized {
+        Some(size) => ops::set_image_size(doc, line.index, size),
+        None => false,
+    }
+}
+
+/// Touches sur une image sélectionnée : ↑ ← bloc précédent, ↓ → suivant,
+/// Entrée un paragraphe après elle, Retour arrière ou Suppr la retirent.
+fn image_keyboard(ui: &Ui, read_only: bool) -> Option<Action> {
+    if !read_only {
+        if take_key(ui, Key::Enter, Modifiers::NONE) {
+            return Some(Action::Split(0));
+        }
+        if take_key(ui, Key::Backspace, Modifiers::NONE)
+            || take_key(ui, Key::Delete, Modifiers::NONE)
+        {
+            return Some(Action::Remove);
+        }
+    }
+    if take_key(ui, Key::ArrowUp, Modifiers::NONE) || take_key(ui, Key::ArrowLeft, Modifiers::NONE)
+    {
+        return Some(Action::FocusPrevious);
+    }
+    if take_key(ui, Key::ArrowDown, Modifiers::NONE)
+        || take_key(ui, Key::ArrowRight, Modifiers::NONE)
+    {
+        return Some(Action::FocusNext);
+    }
+    None
+}
+
 fn hint(kind: Kind, theme: &DocTheme) -> RichText {
     let text = match kind {
         Kind::Heading(_) => "Titre",
@@ -671,8 +842,26 @@ fn run(
     action: Action,
 ) -> bool {
     let index = lines[position].index;
+    // Retour arrière au début d'un paragraphe sous une image, ou Suppr à la
+    // fin d'un bloc au-dessus d'elle : l'image est sélectionnée (une
+    // seconde frappe la retire).
+    let neighbour = match action {
+        Action::JoinPrevious if doc.blocks[index].kind == Kind::Paragraph => {
+            position.checked_sub(1).map(|p| lines[p].index)
+        }
+        Action::JoinNext => lines.get(position + 1).map(|l| l.index),
+        _ => None,
+    };
+    if let Some(image) = neighbour.filter(|&i| doc.blocks[i].kind == Kind::Image) {
+        state.focus(Caret {
+            block: doc.blocks[image].id,
+            at: 0,
+        });
+        return false;
+    }
     let caret = match action {
         Action::Split(at) => ops::split(doc, index, at),
+        Action::Remove => ops::remove_block(doc, index),
         Action::JoinPrevious => {
             // Le bloc précédent dans le document peut être replié : on ne
             // fusionne qu'avec le bloc visible juste au-dessus.

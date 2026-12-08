@@ -17,6 +17,12 @@ impl CracotteApp {
         let buffer = &mut self.buffers[self.active];
         // Lignes `@fold` et `@cursor` à jour, affichées ou non.
         buffer.sync_view();
+        // Les images liées partent du dossier du document.
+        buffer.editor.base_dir = buffer
+            .path
+            .as_deref()
+            .and_then(std::path::Path::parent)
+            .map(PathBuf::from);
         let salt = format!("page-{}", buffer.id);
         let area = ScrollArea::vertical().auto_shrink(false);
         let output = scrollbar::show(ui, &salt, [false, true].into(), area, |area, ui| {

@@ -29,6 +29,9 @@ egui = { version = "0.37", default-features = false }
 tartan = { path = "../tartan" }
 # Fuseau local, pour la date du jour (`date::Date::today`).
 libc = "0.2"
+# Images des documents (`@image`) : lecture des PNG, JPEG, WebP et GIF, et
+# compression sans perte (WebP) des images collées. Déjà tiré par eframe.
+image = { version = "0.25", default-features = false, features = ["gif", "jpeg", "png", "webp"] }
 eframe = { version = "0.37", default-features = false, features = ["clipboard", "default_fonts", "glow", "system_fonts", "wayland", "x11"], optional = true }
 # Icône de la fenêtre (assets/icons/app.svg), même version que Wasabi.
 resvg = { version = "0.50", default-features = false, optional = true }

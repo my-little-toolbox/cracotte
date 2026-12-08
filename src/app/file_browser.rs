@@ -19,6 +19,8 @@ use super::list;
 pub enum Purpose {
     Open,
     SaveAs,
+    /// Image à insérer (Ctrl+O i) : PNG, JPEG, WebP, GIF.
+    Image,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -49,6 +51,8 @@ pub enum Choice {
     Moved,
     /// Document à ouvrir.
     Open(PathBuf),
+    /// Image à insérer.
+    Image(PathBuf),
     /// Saisir le nom du fichier à enregistrer dans ce dossier ; `name` :
     /// nom proposé (document existant choisi).
     Name { dir: PathBuf, name: String },
@@ -87,6 +91,7 @@ impl FileBrowser {
         match self.purpose {
             Purpose::Open => "*Ouvrir*",
             Purpose::SaveAs => "*Enregistrer*",
+            Purpose::Image => "*Image*",
         }
     }
 
@@ -143,6 +148,7 @@ impl FileBrowser {
             },
             Entry::File(name) => match self.purpose {
                 Purpose::Open => Choice::Open(self.dir.join(name)),
+                Purpose::Image => Choice::Image(self.dir.join(name)),
                 Purpose::SaveAs => Choice::Name {
                     dir: self.dir.clone(),
                     name,
@@ -160,7 +166,8 @@ pub fn home() -> Option<PathBuf> {
 }
 
 /// Lignes d'un dossier : `..` (sauf à la racine), `./` pour enregistrer,
-/// les dossiers, puis les documents `.crac`, chacun par ordre alphabétique.
+/// les dossiers, puis les documents `.crac` (les images pour en insérer
+/// une), chacun par ordre alphabétique.
 /// Les fichiers cachés (`.nom`) n'apparaissent pas.
 fn list(dir: &Path, purpose: Purpose) -> std::io::Result<Vec<Entry>> {
     let mut dirs = Vec::new();
@@ -175,7 +182,7 @@ fn list(dir: &Path, purpose: Purpose) -> std::io::Result<Vec<Entry>> {
         let path = item.path();
         if path.is_dir() {
             dirs.push(name);
-        } else if path.extension().is_some_and(|e| e == cracotte::EXTENSION) && path.is_file() {
+        } else if wanted(&path, purpose) && path.is_file() {
             files.push(name);
         }
     }
@@ -192,6 +199,14 @@ fn list(dir: &Path, purpose: Purpose) -> std::io::Result<Vec<Entry>> {
     entries.extend(dirs.into_iter().map(Entry::Dir));
     entries.extend(files.into_iter().map(Entry::File));
     Ok(entries)
+}
+
+/// Fichier que la liste propose : un document, ou une image.
+fn wanted(path: &Path, purpose: Purpose) -> bool {
+    match purpose {
+        Purpose::Image => cracotte::picture::is_image_path(path),
+        _ => path.extension().is_some_and(|e| e == cracotte::EXTENSION),
+    }
 }
 
 /// Chemin du fichier à enregistrer : `name` dans `dir`, extension `.crac`
@@ -217,6 +232,7 @@ pub fn show(ui: &mut Ui, browser: &FileBrowser, follow: bool, theme: &DocTheme) 
     let heading = match browser.purpose {
         Purpose::Open => "Ouvrir un document",
         Purpose::SaveAs => "Enregistrer dans…",
+        Purpose::Image => "Insérer une image",
     };
     list::heading(ui, heading, Some(&browser.dir.display().to_string()), theme);
 
@@ -257,7 +273,11 @@ pub fn show(ui: &mut Ui, browser: &FileBrowser, follow: bool, theme: &DocTheme) 
     {
         ui.add_space(style::TEXT_SIZE * 0.4);
         ui.label(
-            eframe::egui::RichText::new("Ni dossier ni document .crac ici.").color(theme.done_text),
+            eframe::egui::RichText::new(match browser.purpose {
+                Purpose::Image => "Ni dossier ni image ici.",
+                _ => "Ni dossier ni document .crac ici.",
+            })
+            .color(theme.done_text),
         );
     }
     clicked

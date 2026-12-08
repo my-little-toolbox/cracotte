@@ -1,7 +1,7 @@
 //! Cracotte : documents à la manière du mode Org d'Emacs, édités en WYSIWYG.
 //!
-//! La bibliothèque ne dépend que d'egui (plus tartan pour les thèmes
-//! et libc pour le fuseau local), jamais d'eframe, pour être intégrée à une autre application egui
+//! La bibliothèque ne dépend que d'egui (plus tartan pour les thèmes,
+//! libc pour le fuseau local et image pour les images des documents), jamais d'eframe, pour être intégrée à une autre application egui
 //! (Wasabi) : `render` affiche un document en lecture
 //! seule, `editor` l'édite.
 //!
@@ -27,6 +27,7 @@ pub mod fold;
 pub(crate) mod inline;
 pub mod instruction;
 pub mod ops;
+pub mod picture;
 pub mod render;
 pub mod search;
 pub mod style;

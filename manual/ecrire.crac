@@ -2,7 +2,7 @@
 
 [← Sommaire de l'aide](doc://index)
 
-Le document s'édite directement, comme dans un traitement de texte : pas de balisage à taper. Ces touches agissent sur les blocs (titres, paragraphes, cases).
+Le document s'édite directement, comme dans un traitement de texte : pas de balisage à taper. Ces touches agissent sur les blocs (titres, paragraphes, cases). Sur une image, voir [les objets](doc://objets).
 
 ** Entrée
 Sur un lien, l'ouvre (voir [les liens](doc://liens)). Sinon, crée un nouveau bloc en coupant le bloc courant au curseur. Après une case, le nouveau bloc est une case ; Entrée sur une case vide sort de la liste.
@@ -19,7 +19,7 @@ Replie et déplie la section du curseur, comme dans le mode Org : repliée (le t
 ** Maj+Tab
 Replie et déplie tout le document : vue d'ensemble (les titres de premier niveau), puis tous les titres (sans le texte), puis tout déplié. Aussi Ctrl+D c.
 ** Ctrl+C, Ctrl+X, Ctrl+V
-Copier, couper, coller.
+Copier, couper, coller. Une image copiée se colle dans le document (voir [les objets](doc://objets)).
 ** Ctrl+Z
 Annule la dernière frappe, à l'intérieur d'un bloc seulement.
 

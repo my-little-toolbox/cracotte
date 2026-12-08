@@ -6,7 +6,7 @@ use crate::document::{
     Block, BlockId, Document, Kind, Link, MAX_DEPTH, MAX_LEVEL, Plan, Priority, Span, Stamp,
     TodoState,
 };
-use crate::inline;
+use crate::{inline, picture};
 
 /// Où placer le curseur après une opération.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -81,7 +81,9 @@ fn shift(value: usize, delta: i32, min: usize, max: usize) -> usize {
 /// placer le curseur si le document a changé, `None` sinon.
 pub fn apply(doc: &mut Document, index: usize, at: usize, op: Op) -> Option<Caret> {
     let block = doc.blocks.get_mut(index)?;
-    if !block.kind.is_text() {
+    // Une image se déplace et reçoit un bloc après elle, rien d'autre.
+    let image_op = matches!(op, Op::Move(_) | Op::Insert(_));
+    if !(block.kind.is_text() || block.kind == Kind::Image && image_op) {
         return None;
     }
     let here = Caret {
@@ -306,9 +308,88 @@ fn insert(doc: &mut Document, index: usize, new: NewBlock) -> Caret {
     caret
 }
 
+/// Insère l'image `text` (texte d'un bloc image, voir `picture`) après le
+/// bloc `index` et ses instructions ; le curseur va sur elle. Un
+/// paragraphe vide qui avait le curseur laisse sa place à l'image.
+pub fn insert_image(doc: &mut Document, index: usize, text: String) -> Caret {
+    let block = doc.new_block(Kind::Image, text);
+    let caret = Caret {
+        block: block.id,
+        at: 0,
+    };
+    let empty = doc
+        .blocks
+        .get(index)
+        .is_some_and(|b| b.kind == Kind::Paragraph && b.text.is_empty());
+    if empty && doc.attached_end(index) == index + 1 {
+        doc.blocks[index] = block;
+    } else {
+        let at = doc.attached_end(index).min(doc.blocks.len());
+        doc.blocks.insert(at, block);
+    }
+    caret
+}
+
+/// Taille affichée de l'image `index` (`@image.size`). Vrai si elle a
+/// changé.
+pub fn set_image_size(doc: &mut Document, index: usize, size: [u32; 2]) -> bool {
+    let Some(block) = doc.blocks.get_mut(index).filter(|b| b.kind == Kind::Image) else {
+        return false;
+    };
+    let text = picture::with_key(&block.text, picture::SIZE, Some(&picture::write_size(size)));
+    let changed = text != block.text;
+    block.text = text;
+    changed
+}
+
+/// L'image `index` change de source (liée ↔ intégrée). Vrai si elle a
+/// changé.
+pub fn set_image_source(doc: &mut Document, index: usize, source: &picture::Source) -> bool {
+    let Some(block) = doc.blocks.get_mut(index).filter(|b| b.kind == Kind::Image) else {
+        return false;
+    };
+    let text = picture::with_source(&block.text, source);
+    let changed = text != block.text;
+    block.text = text;
+    changed
+}
+
+/// Retire le bloc `index` (une image) et ses instructions locales ; le
+/// curseur va à la fin du bloc au-dessus, sinon au début de celui
+/// d'en dessous.
+pub fn remove_block(doc: &mut Document, index: usize) -> Option<Caret> {
+    if index >= doc.blocks.len() {
+        return None;
+    }
+    let end = doc.attached_end(index);
+    doc.blocks.drain(index..end);
+    doc.ensure_editable();
+    let above = (0..index.min(doc.blocks.len()))
+        .rev()
+        .find(|&i| doc.blocks[i].kind.is_selectable());
+    let caret = match above {
+        Some(i) => Caret::end_of(&doc.blocks[i]),
+        None => {
+            let below = doc.blocks.iter().find(|b| b.kind.is_selectable())?;
+            Caret {
+                block: below.id,
+                at: 0,
+            }
+        }
+    };
+    if let Some(i) = doc.index_of(caret.block) {
+        refresh(doc, i);
+    }
+    Some(caret)
+}
+
 /// Entrée : coupe le bloc au curseur ; la fin part dans un nouveau bloc.
-/// Une case vide redevient du texte (on sort de la liste).
+/// Une case vide redevient du texte (on sort de la liste). Sur une image :
+/// un paragraphe vide après elle.
 pub fn split(doc: &mut Document, index: usize, at: usize) -> Option<Caret> {
+    if doc.blocks.get(index)?.kind == Kind::Image {
+        return apply(doc, index, 0, Op::Insert(NewBlock::Paragraph));
+    }
     let block = doc.blocks.get_mut(index)?;
     if let Kind::Item { .. } = block.kind
         && block.text.is_empty()
@@ -649,6 +730,47 @@ mod tests {
             .iter()
             .map(|b| (b.kind, b.text.as_str()))
             .collect()
+    }
+
+    #[test]
+    fn images_are_inserted_resized_and_removed() {
+        use crate::parse::{parse, serialize};
+        let mut doc = parse("* A\ntexte\n");
+        let image = crate::picture::Picture::text(
+            &crate::picture::Source::File("a.png".into()),
+            Some([300, 200]),
+        );
+        let caret = insert_image(&mut doc, 1, image.clone());
+        assert_eq!(doc.blocks[2].kind, Kind::Image);
+        assert_eq!(caret.block, doc.blocks[2].id);
+        assert!(set_image_size(&mut doc, 2, [150, 100]));
+        assert!(!set_image_size(&mut doc, 2, [150, 100]));
+        assert!(!set_image_size(&mut doc, 1, [1, 1]), "pas une image");
+        assert_eq!(
+            serialize(&doc),
+            "* A\ntexte\n\n@image.file a.png\n@image.size 150x100\n"
+        );
+        // Une image ne change pas de nature, mais se déplace.
+        assert_eq!(apply(&mut doc, 2, 0, Op::SetKind(Kind::Paragraph)), None);
+        assert!(apply(&mut doc, 2, 0, Op::Move(-1)).is_some());
+        assert_eq!(doc.blocks[1].kind, Kind::Image);
+        // Entrée sur l'image : un paragraphe vide après elle.
+        let caret = split(&mut doc, 1, 0).unwrap();
+        assert_eq!(doc.blocks[2].id, caret.block);
+        assert_eq!(doc.blocks[2].kind, Kind::Paragraph);
+        // Retirée : le curseur va au bout du bloc au-dessus.
+        let caret = remove_block(&mut doc, 1).unwrap();
+        assert_eq!(caret, Caret::end_of(&doc.blocks[0]));
+        assert!(doc.blocks.iter().all(|b| b.kind != Kind::Image));
+        // Un paragraphe vide laisse sa place à l'image.
+        let mut doc = Document::default();
+        insert_image(&mut doc, 0, image);
+        assert_eq!(doc.blocks.len(), 1);
+        assert_eq!(doc.blocks[0].kind, Kind::Image);
+        // La dernière image retirée, il reste un paragraphe où écrire.
+        let caret = remove_block(&mut doc, 0).unwrap();
+        assert_eq!(doc.blocks[0].kind, Kind::Paragraph);
+        assert_eq!(caret.block, doc.blocks[0].id);
     }
 
     #[test]

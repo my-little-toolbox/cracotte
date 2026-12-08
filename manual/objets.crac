@@ -1,0 +1,40 @@
+@title Ctrl+O — Objet
+
+[← Sommaire de l'aide](doc://index)
+
+Tapez Ctrl+O puis l'une de ces touches. Échap annule.
+
+Un objet est un bloc à part dans la page, entre deux paragraphes. Pour l'instant, les objets sont des images : PNG, JPEG, WebP ou GIF (sa première image).
+
+* Les images
+** Liée ou intégrée
+Une image liée reste un fichier à côté du document : le document n'en garde que le chemin, relatif à son dossier quand l'image est dessous. Elle se met à jour quand le fichier change, mais disparaît si on le déplace.
+
+Une image intégrée voyage avec le document : ses données sont rangées à la fin du fichier, une seule fois même si l'image s'affiche plusieurs fois. Un PNG ou un JPEG est gardé tel quel, sans perdre en qualité ; une image collée est compressée sans perte (WebP ou PNG, le plus léger).
+** Sélectionner une image
+Un clic sur l'image la sélectionne : elle s'encadre et montre ses poignées. Les flèches passent au bloc d'avant ou d'après ; ↑ depuis le paragraphe en dessous y revient aussi. Retour arrière au début du paragraphe sous l'image la sélectionne, une seconde frappe la retire.
+** Redimensionner à la souris
+Tirez l'une des trois poignées d'une image sélectionnée (ou survolée) : le bord droit change la largeur, le bord bas la hauteur, le coin bas droit les deux en gardant les proportions. La taille s'enregistre avec le document quand on lâche la poignée. Une image ne dépasse jamais la largeur de la page : plus large, elle s'affiche réduite.
+** Sur une image sélectionnée
+Entrée ajoute un paragraphe après elle. Retour arrière ou Suppr la retirent du document (le fichier d'une image liée reste où il est).
+** Ctrl+V — Coller une image
+Une image copiée (capture d'écran, image d'une page web…) se colle au curseur, intégrée au document. Elle s'insère après le bloc du curseur ; un paragraphe vide lui laisse sa place.
+
+* Les raccourcis
+** Ctrl+O i — Image…
+Choisit une image dans le buffer du bas, parmi les dossiers et les fichiers d'image : ↑ et ↓ puis Entrée, ou un clic ; Retour arrière remonte au dossier parent. La barre d'état demande ensuite : [l]ier, [i]ntégrer ou [o]ups (Échap renonce aussi). L'image s'insère après le bloc du curseur, à sa taille naturelle, réduite à 600 points de large au plus.
+** Ctrl+O e — Intégrer l'image
+L'image liée sélectionnée passe dans le document : le fichier n'est plus nécessaire.
+** Ctrl+O + — Agrandir l'image
+L'image sélectionnée grandit d'un quart, proportions gardées.
+** Ctrl+O - — Réduire l'image
+L'image sélectionnée rapetisse d'autant.
+** Ctrl+O o — Taille d'origine
+L'image sélectionnée reprend sa taille naturelle, en pixels.
+** Ctrl+O h — Aide
+Affiche cette page.
+
+* Dans le fichier
+Une image est une instruction @image, avec une ligne par clef : @image.file et le chemin d'une image liée, ou @image.embed et le nom d'une image intégrée ; @image.size et sa taille, largeur x hauteur, en points. Les données d'une image intégrée viennent à la fin, après @data, en base64. Ctrl+D i sur une image sélectionnée ouvre le formulaire de ces clefs, dans le buffer du bas (voir [le document](doc://document)).
+
+[← Sommaire de l'aide](doc://index)

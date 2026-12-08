@@ -88,6 +88,7 @@ pub fn show(ui: &mut Ui, app: &CracotteApp, commands: &mut Vec<Command>) {
             });
             menu(ui, "Bloc", |ui| entries(ui, Menu::Block, commands));
             menu(ui, "Lien", |ui| entries(ui, Menu::Link, commands));
+            menu(ui, "Image", |ui| entries(ui, Menu::Object, commands));
             menu(ui, "Étiquette", |ui| entries(ui, Menu::Tag, commands));
             menu(ui, "Date", |ui| entries(ui, Menu::Date, commands));
             cde::menu_separator(ui);

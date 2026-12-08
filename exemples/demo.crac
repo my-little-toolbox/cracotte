@@ -42,7 +42,50 @@ Une date se pose dans le texte par Ctrl+J . : rendez-vous <2026-12-10 Thu 14:00-
 ** TODO Relire les notes de la semaine
 SCHEDULED: <2026-12-11 Fri 09:00 +1w>
 Passée à FAIT, cette tâche répétée revient À FAIRE le vendredi suivant.
+** DONE Images :objet:
+CLOSED: [2026-12-08 Tue 18:00]
+Ctrl+O i insère une image, liée (le fichier reste à côté du document) ou intégrée (ses données à la fin du fichier) ; Ctrl+V colle une capture d'écran. Un clic la sélectionne : ses poignées, à droite, en bas et dans le coin, la redimensionnent.
+
+@image.file cracotte.png
+@image.size 120x120
+
+Celle-ci est intégrée au document :
+
+@image.embed img1
+@image.size 48x48
+
 ** Plus tard
 - [ ] Données lues par une API
 - [ ] Mise en forme dans le texte
 
+@data img1 image/webp
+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

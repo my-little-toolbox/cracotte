@@ -324,6 +324,10 @@ pub enum Answer {
     Untag(usize),
     /// Retirer la date prévue ou l'échéance.
     Unplan(Plan),
+    /// Image choisie : la lier (le fichier reste à côté du document).
+    LinkImage,
+    /// Image choisie : l'intégrer au document.
+    EmbedImage,
     /// « Oups » (ou Échap) : on renonce à ce qui a posé la question.
     Cancel,
 }
@@ -350,6 +354,13 @@ pub enum Question {
         block: BlockId,
         plans: Vec<Plan>,
     },
+    /// Image `path` à insérer après le bloc `block` (Ctrl+O i) : la lier
+    /// ou l'intégrer ?
+    Image {
+        buffer: BufferId,
+        block: BlockId,
+        path: PathBuf,
+    },
 }
 
 /// Lettre, libellé qui commence par elle, réponse.
@@ -358,6 +369,11 @@ type Choice = (char, String, Answer);
 const SAVE_OR_NOT: &[(char, &str, Answer)] = &[
     ('e', "enregistrer", Answer::Save),
     ('n', "ne pas enregistrer", Answer::Discard),
+    ('o', "oups", Answer::Cancel),
+];
+const LINK_OR_EMBED: &[(char, &str, Answer)] = &[
+    ('l', "lier", Answer::LinkImage),
+    ('i', "intégrer", Answer::EmbedImage),
     ('o', "oups", Answer::Cancel),
 ];
 const REPLACE: &[(char, &str, Answer)] = &[
@@ -376,6 +392,7 @@ impl Question {
         match self {
             Question::Quit { .. } | Question::Close { .. } => fixed(SAVE_OR_NOT),
             Question::Overwrite { .. } => fixed(REPLACE),
+            Question::Image { .. } => fixed(LINK_OR_EMBED),
             // `[1] projet, [2] urgent, [o]ups`.
             Question::Untag { tags, .. } => {
                 let mut choices: Vec<Choice> = tags
@@ -434,6 +451,10 @@ impl Question {
             }
             Question::Untag { .. } => "Retirer quelle étiquette ? ".to_owned(),
             Question::Unplan { .. } => "Retirer quelle date ? ".to_owned(),
+            Question::Image { path, .. } => {
+                let name = path.file_name().unwrap_or_default().to_string_lossy();
+                format!("Image « {name} » : la lier (fichier à côté) ou l'intégrer au document ? ")
+            }
         }
     }
 
