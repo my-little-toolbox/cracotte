@@ -24,7 +24,7 @@ use cracotte::document::{BlockId, Plan};
 use cracotte::theme::DocTheme;
 use eframe::egui::text::{CCursor, CCursorRange, LayoutJob, TextFormat};
 use eframe::egui::text_edit::TextEditState;
-use eframe::egui::{Frame, Id, Label, Margin, RichText, TextEdit, Ui};
+use eframe::egui::{Align2, Frame, Id, Label, Margin, RichText, TextEdit, Ui};
 use zeroize::Zeroizing;
 
 use super::buffers::BufferId;
@@ -753,6 +753,9 @@ pub fn show(ui: &mut Ui, prompt: &mut Prompt, theme: &DocTheme) {
             .password(hidden)
             .frame(Frame::new())
             .margin(Margin::ZERO)
+            // Le thème donne au champ une hauteur minimale plus grande que
+            // la ligne : le texte se centre, comme l'invite à côté.
+            .align(Align2::LEFT_CENTER)
             .font(font.clone())
             .text_color(theme.text)
             .desired_width(width)
