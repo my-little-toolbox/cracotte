@@ -47,6 +47,8 @@ pub struct EditorState {
     pub in_title: bool,
     /// Donner le clavier à ce bloc à la prochaine image.
     focus_request: Option<Caret>,
+    /// Avec `focus_request` : l'autre bout de la sélection à rétablir.
+    focus_anchor: Option<usize>,
     title_focus_request: bool,
     /// Champ du titre affiché alors que le titre est vide (il vient d'être
     /// demandé) ; vide et quitté, il disparaît.
@@ -120,6 +122,14 @@ impl EditorState {
     /// Place le curseur dans `block` à la prochaine image.
     pub fn focus(&mut self, caret: Caret) {
         self.focus_request = Some(caret);
+        self.focus_anchor = None;
+    }
+
+    /// Sélectionne `anchor..caret.at` dans `caret.block` à la prochaine
+    /// image (le curseur en `caret.at`).
+    pub fn focus_range(&mut self, caret: Caret, anchor: usize) {
+        self.focus_request = Some(caret);
+        self.focus_anchor = Some(anchor);
     }
 
     /// Curseur dans le titre du document, qu'il ait déjà un titre ou non
@@ -141,6 +151,8 @@ enum Action {
     Follow(String),
     /// Retour arrière ou Suppr sur une image : la retirer.
     Remove,
+    /// Entrée dans un bloc de code, curseur en `at`.
+    CodeEnter(usize),
 }
 
 /// Applique `op` au bloc courant (raccourcis, menus). Vrai si le document a
@@ -155,6 +167,44 @@ pub fn apply(doc: &mut Document, state: &mut EditorState, op: Op) -> bool {
     let result = ops::apply(doc, index, caret.at, op);
     state.focus(result.unwrap_or(caret));
     result.is_some()
+}
+
+/// Le curseur est dans un bloc de code modifiable : Tab et Maj+Tab
+/// l'indentent au lieu de replier.
+pub fn in_code(doc: &Document, state: &EditorState) -> bool {
+    !state.read_only
+        && !state.in_title
+        && state
+            .current
+            .and_then(|c| doc.index_of(c.block))
+            .is_some_and(|i| doc.blocks[i].kind == Kind::Code)
+}
+
+/// Tab (`1`) ou Maj+Tab (`-1`) dans un bloc de code : indentation au
+/// curseur ou des lignes sélectionnées, sélection gardée. Vrai si le
+/// document a changé.
+pub fn indent_code(doc: &mut Document, state: &mut EditorState, delta: i32) -> bool {
+    let Some(caret) = state.current else {
+        return false;
+    };
+    let Some(index) = doc.index_of(caret.block) else {
+        return false;
+    };
+    let (start, end) = state.selection.unwrap_or((caret.at, caret.at));
+    // Le curseur reste du côté où il était.
+    let at_start = state.selection.is_some() && caret.at == start;
+    let Some((start, end)) = ops::code_indent(doc, index, (start, end), delta) else {
+        return false;
+    };
+    let (at, anchor) = if at_start { (start, end) } else { (end, start) };
+    let caret = Caret { at, ..caret };
+    state.current = Some(caret);
+    if start == end {
+        state.focus(caret);
+    } else {
+        state.focus_range(caret, anchor);
+    }
+    true
 }
 
 /// Tab : la section du bloc courant (son titre, ou le titre au-dessus)
@@ -508,11 +558,10 @@ fn block(
         .map(|s| s.in_block(block.id))
         .unwrap_or_default();
     if let Some(caret) = request {
-        let mut edit = TextEditState::load(ui.ctx(), id).unwrap_or_default();
-        let at = caret.at.min(block.text.chars().count());
-        edit.cursor
-            .set_char_range(Some(CCursorRange::one(CCursor::new(at))));
-        edit.store(ui.ctx(), id);
+        place_cursor(ui, id, caret, state.focus_anchor.take(), &block.text);
+    }
+    if kind == Kind::Code {
+        return code(ui, doc, line, id, theme, state, (request, reveal, &found));
     }
 
     ui.horizontal_top(|ui| {
@@ -632,36 +681,7 @@ fn block(
             }
         }
 
-        if let Some(caret) = request.or(reveal) {
-            if request.is_some() {
-                output.response.request_focus();
-                state.focus_request = None;
-            } else {
-                state.reveal = None;
-            }
-            // La zone qui défile suit le curseur d'un bloc à l'autre.
-            let at = CCursor::new(caret.at.min(output.galley.text().chars().count()));
-            let rect = output
-                .galley
-                .pos_from_cursor(at)
-                .translate(output.galley_pos.to_vec2());
-            let rect = rect.expand(theme.text_size);
-            let top = std::mem::take(&mut state.align_top) && !ui.clip_rect().contains_rect(rect);
-            ui.scroll_to_rect(rect, top.then_some(egui::Align::TOP));
-        }
-        state.has_focus |= output.response.has_focus();
-        if output.response.has_focus()
-            && let Some(range) = output.cursor_range
-        {
-            let row = output.galley.layout_from_cursor(range.primary).row;
-            state.rows = (output.galley.rows.len(), row);
-            state.current = Some(Caret {
-                block: block.id,
-                at: range.primary.index.0,
-            });
-            let (a, b) = (range.primary.index.0, range.secondary.index.0);
-            state.selection = (a != b).then(|| (a.min(b), a.max(b)));
-        }
+        track(ui, &output, block.id, (request, reveal), theme, state);
     });
     // Dates du titre (Ctrl+J p, Ctrl+J e), sur la ligne suivante, alignées
     // sur son texte ; elles ne se modifient que par les raccourcis.
@@ -676,6 +696,134 @@ fn block(
             ui.painter().galley(rect.min, galley, theme.text);
         });
     }
+    changed
+}
+
+/// Curseur (et sélection depuis `anchor`) du champ `id` placé avant qu'il
+/// ne s'affiche.
+fn place_cursor(ui: &Ui, id: Id, caret: Caret, anchor: Option<usize>, text: &str) {
+    let mut edit = TextEditState::load(ui.ctx(), id).unwrap_or_default();
+    let len = text.chars().count();
+    let at = CCursor::new(caret.at.min(len));
+    let range = match anchor {
+        Some(anchor) => CCursorRange::two(CCursor::new(anchor.min(len)), at),
+        None => CCursorRange::one(at),
+    };
+    edit.cursor.set_char_range(Some(range));
+    edit.store(ui.ctx(), id);
+}
+
+/// Après l'affichage d'un champ : la zone qui défile suit le curseur
+/// demandé (`request`, ou `reveal` sans donner le clavier), et l'état garde
+/// le bloc courant, son curseur, sa sélection et ses lignes.
+fn track(
+    ui: &Ui,
+    output: &egui::text_edit::TextEditOutput,
+    block: BlockId,
+    (request, reveal): (Option<Caret>, Option<Caret>),
+    theme: &DocTheme,
+    state: &mut EditorState,
+) {
+    if let Some(caret) = request.or(reveal) {
+        if request.is_some() {
+            output.response.request_focus();
+            state.focus_request = None;
+        } else {
+            state.reveal = None;
+        }
+        // La zone qui défile suit le curseur d'un bloc à l'autre.
+        let at = CCursor::new(caret.at.min(output.galley.text().chars().count()));
+        let rect = output
+            .galley
+            .pos_from_cursor(at)
+            .translate(output.galley_pos.to_vec2());
+        let rect = rect.expand(theme.text_size);
+        let top = std::mem::take(&mut state.align_top) && !ui.clip_rect().contains_rect(rect);
+        ui.scroll_to_rect(rect, top.then_some(egui::Align::TOP));
+    }
+    state.has_focus |= output.response.has_focus();
+    if output.response.has_focus()
+        && let Some(range) = output.cursor_range
+    {
+        let row = output.galley.layout_from_cursor(range.primary).row;
+        state.rows = (output.galley.rows.len(), row);
+        state.current = Some(Caret {
+            block,
+            at: range.primary.index.0,
+        });
+        let (a, b) = (range.primary.index.0, range.secondary.index.0);
+        state.selection = (a != b).then(|| (a.min(b), a.max(b)));
+    }
+}
+
+/// Curseur demandé, place à montrer, et occurrences d'une recherche dans
+/// le bloc (début, fin, courante).
+type Wanted<'a> = (Option<Caret>, Option<Caret>, &'a [(usize, usize, bool)]);
+
+/// Un bloc de code : champ en chasse fixe, coloré selon son langage, sur
+/// son fond, sur toute la largeur ; le langage en petit dans le coin. Vrai
+/// si le document a changé.
+fn code(
+    ui: &mut Ui,
+    doc: &mut Document,
+    line: &Visible,
+    id: Id,
+    theme: &DocTheme,
+    state: &mut EditorState,
+    (request, reveal, found): Wanted,
+) -> bool {
+    let block = &mut doc.blocks[line.index];
+    let block_id = block.id;
+    let mut changed = false;
+    ui.horizontal_top(|ui| {
+        ui.add_space(style::indent(
+            Kind::Code,
+            line.section,
+            ui.spacing().item_spacing.x,
+            theme,
+        ));
+        let width = (ui.available_width() - style::code_margin(theme)).max(style::MIN_TEXT_WIDTH);
+        let frame = style::code_frame(theme).show(ui, |ui| {
+            let lang = block.lang.clone();
+            let mut layouter = |ui: &Ui, text: &dyn TextBuffer, wrap_width: f32| -> Arc<Galley> {
+                let mut job = style::code_job(text.as_str(), &lang, theme, wrap_width);
+                style::highlight(&mut job, found, theme);
+                ui.ctx().fonts_mut(|f| f.layout_job(job))
+            };
+            let cursor = style::BlockCursor::before(ui);
+            let copy = if state.read_only {
+                block.text.clone()
+            } else {
+                String::new()
+            };
+            let mut fixed: &str = &copy;
+            let text: &mut dyn TextBuffer = if state.read_only {
+                &mut fixed
+            } else {
+                &mut block.text
+            };
+            let output = TextEdit::multiline(text)
+                .id(id)
+                .frame(Frame::new())
+                .margin(Margin::ZERO)
+                .desired_width(width)
+                .desired_rows(1)
+                .return_key(Some(KeyboardShortcut::new(Modifiers::NONE, Key::Enter)))
+                .hint_text(
+                    RichText::new(if state.read_only { "" } else { "Code" })
+                        .font(style::code_font(theme))
+                        .color(theme.done_text),
+                )
+                .layouter(&mut layouter)
+                .show(ui);
+            cursor.paint(ui, &output, theme.cursor, theme.code_background);
+            output
+        });
+        style::code_label(ui.painter(), frame.response.rect, &block.lang, theme);
+        let output = frame.inner;
+        changed |= output.response.changed();
+        track(ui, &output, block_id, (request, reveal), theme, state);
+    });
     changed
 }
 
@@ -869,7 +1017,13 @@ fn keyboard(
         return Some(Action::Follow(link.target.clone()));
     }
     if !read_only {
-        if take_key(ui, Key::Enter, Modifiers::NONE) {
+        // Dans le code, Entrée passe à la ligne (le champ s'en charge s'il
+        // y a une sélection à remplacer).
+        if block.kind == Kind::Code {
+            if collapsed && take_key(ui, Key::Enter, Modifiers::NONE) {
+                return Some(Action::CodeEnter(at));
+            }
+        } else if take_key(ui, Key::Enter, Modifiers::NONE) {
             return Some(Action::Split(at));
         }
         if collapsed && at == 0 && take_key(ui, Key::Backspace, Modifiers::NONE) {
@@ -915,6 +1069,7 @@ fn run(
     }
     let caret = match action {
         Action::Split(at) => ops::split(doc, index, at),
+        Action::CodeEnter(at) => ops::code_enter(doc, index, at),
         Action::Remove => ops::remove_block(doc, index),
         Action::JoinPrevious => {
             // Le bloc précédent dans le document peut être replié : on ne
@@ -943,6 +1098,17 @@ fn run(
             } else {
                 None
             }
+        }
+        // ↑ en tête d'un bloc de code tout en haut, ↓ au bas d'un bloc de
+        // code tout en bas : un paragraphe vide s'ouvre au-dessus ou
+        // au-dessous (on sort du code par les flèches, jamais par Entrée).
+        Action::FocusPrevious if position == 0 && doc.blocks[index].kind == Kind::Code => {
+            Some(ops::insert_paragraph_before(doc, index))
+        }
+        Action::FocusNext
+            if position + 1 == lines.len() && doc.blocks[index].kind == Kind::Code =>
+        {
+            ops::apply(doc, index, 0, Op::Insert(ops::NewBlock::Paragraph))
         }
         Action::FocusPrevious => {
             if position == 0 {

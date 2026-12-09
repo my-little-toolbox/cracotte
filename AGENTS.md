@@ -17,7 +17,9 @@ page par sujet. Une page courte par sujet, jamais un fourre-tout.
 - Linux seulement. `Cargo.lock` versionné.
 - Le **rendu** doit rester intégrable à Wasabi (`../wasabi`) : la
   bibliothèque (`src/lib.rs` et ses modules) ne dépend que d'`egui` (plus
-  `image` pour les images des documents), jamais d'`eframe` ni de
+  `image` pour les images des documents, `syntect` et `two-face` pour la
+  coloration du code, demandée : le plus de langages possible, assembleur
+  compris), jamais d'`eframe` ni de
   `src/app/`. Wasabi l'utilise pour l'aperçu des `.crac`
   (zone d'informations en texte réduit : `DocTheme::text_size`). Toute
   taille dans `style.rs` se déduit de `theme.text_size`, jamais de

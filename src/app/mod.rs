@@ -24,6 +24,7 @@ mod agenda_actions;
 mod buffer_list;
 mod buffers;
 mod cde;
+mod code;
 mod command;
 mod conf;
 mod crypt;
@@ -75,9 +76,9 @@ use form::FormPane;
 use help::HelpPane;
 use outline::OutlinePane;
 use prompt::{
-    ActionPrompt, AgendaPrompt, AgendaQuery, Answer, DatePrompt, DateTarget, DirectivePrompt,
-    FileNamePrompt, LinkPrompt, OutlinePrompt, PasswordPrompt, Prompt, Question, SearchPrompt,
-    Secret, TagPrompt,
+    ActionPrompt, AgendaPrompt, AgendaQuery, Answer, CodePrompt, DatePrompt, DateTarget,
+    DirectivePrompt, FileNamePrompt, LinkPrompt, OutlinePrompt, PasswordPrompt, Prompt, Question,
+    SearchPrompt, Secret, TagPrompt,
 };
 
 pub struct CracotteApp {

@@ -543,6 +543,7 @@ pub const BINDINGS: &[Binding] = &[
     ),
     // Objets (images)
     bind(('o', 'i'), "Image…", Menu::Insert, Command::AskImage),
+    bind(('o', 'c'), "Bloc de code…", Menu::Insert, Command::AskCode),
     bind(
         ('o', 'e'),
         "Intégrer l'image",
@@ -702,6 +703,10 @@ const KEYWORDS: &[((char, char), &str)] = &[
     (('r', 'g'), "tags"),
     (('r', 'r'), "chercher trouver"),
     (('o', 'i'), "photo picture insérer"),
+    (
+        ('o', 'c'),
+        "source programme langage coloration syntaxique insérer",
+    ),
     (('o', 'e'), "photo picture embarquer"),
     (('o', '+'), "photo taille grossir"),
     (('o', '-'), "photo taille"),

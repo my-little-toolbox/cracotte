@@ -24,7 +24,8 @@ Contrôles :
   anglais.
 - Ni barre d'outils, ni bouton, ni boîte de dialogue (skill
   `interaction-utilisateur`).
-- `src/lib.rs` et ses modules ne dépendent que d'egui.
+- `src/lib.rs` et ses modules ne dépendent que d'egui (plus image,
+  syntect et two-face, voir `AGENTS.md`).
 - Changement visible : essai sous Xvfb (skill `test-visuel`).
 - Ne pas committer sans demande ; `Cargo.lock` versionné.
 

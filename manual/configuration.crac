@@ -74,6 +74,20 @@ Fond des badges des étiquettes d'un titre (leur texte prend le fond du document
 Instructions affichées par Ctrl+D @, et noms des champs de leur formulaire.
 ** cracotte-link
 Liens.
+** cracotte-code
+Bloc de code (Ctrl+O c) : fond (background) et texte (color). Les couleurs du code servent aussi au site publié.
+** cracotte-code-keyword
+Code : mots-clés (fn, def, if, return…), instructions d'assembleur (mov, jmp…), balises HTML.
+** cracotte-code-type
+Code : types et classes, registres d'assembleur, variables ($HOME), clefs (JSON, YAML, propriétés CSS), attributs HTML.
+** cracotte-code-string
+Code : chaînes de caractères.
+** cracotte-code-comment
+Code : commentaires.
+** cracotte-code-number
+Code : nombres et constantes (true, None, null…).
+** cracotte-code-function
+Code : noms de fonctions, à l'appel comme à la définition ; étiquettes d'assembleur.
 ** cracotte-cursor
 Curseur (background).
 ** cracotte-selection

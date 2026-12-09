@@ -22,7 +22,22 @@ pub fn parse(source: &str) -> Document {
     // Données d'une image intégrée en cours de lecture (`@data nom type`
     // puis ses lignes de base64, jusqu'à une ligne vide).
     let mut data: Option<(String, String, String)> = None;
+    // Bloc de code en cours de lecture (`@code rust` puis ses lignes, telles
+    // quelles, jusqu'à `@end code`) : son langage et ses lignes.
+    let mut code: Option<(String, Vec<String>)> = None;
     for line in source.lines() {
+        if let Some((_, lines)) = &mut code {
+            if line.trim_end_matches('\r') == syntax::CODE_END {
+                end_code(&mut doc, code.take());
+                open = false;
+                after_heading = false;
+                after_directive = false;
+                glued = true;
+            } else {
+                lines.push(syntax::unescape_code_line(line).to_owned());
+            }
+            continue;
+        }
         if let Some((_, _, text)) = &mut data {
             if !line.trim().is_empty() {
                 text.push_str(line.trim());
@@ -83,6 +98,10 @@ pub fn parse(source: &str) -> Document {
                 name: "title",
                 value,
             } => doc.title = value.to_owned(),
+            Line::Directive {
+                name: syntax::CODE,
+                value,
+            } => code = Some((crate::code::normalize(value), Vec::new())),
             Line::Directive {
                 name: picture::DATA,
                 value,
@@ -150,8 +169,14 @@ pub fn parse(source: &str) -> Document {
         after_directive = directive;
     }
     end_data(&mut doc, data);
-    // Liens `[texte](cible)` et dates `<…>` : lus une fois les lignes réunies.
-    for block in doc.blocks.iter_mut().filter(|b| b.kind.is_text()) {
+    end_code(&mut doc, code);
+    // Liens `[texte](cible)` et dates `<…>` : lus une fois les lignes réunies
+    // (pas dans le code, pris tel quel).
+    for block in doc
+        .blocks
+        .iter_mut()
+        .filter(|b| b.kind.is_text() && b.kind != Kind::Code)
+    {
         (block.text, block.links, block.stamps) = inline::parse(&block.text);
     }
     doc.ensure_editable();
@@ -161,6 +186,16 @@ pub fn parse(source: &str) -> Document {
 /// `@image`, `@image.size`… : un bloc image.
 fn is_image(name: &str) -> bool {
     name.split('.').next() == Some(picture::IMAGE)
+}
+
+/// Fin d'un bloc de code (`@end code`, ou la fin du fichier).
+fn end_code(doc: &mut Document, code: Option<(String, Vec<String>)>) {
+    let Some((lang, lines)) = code else {
+        return;
+    };
+    let mut block = doc.new_block(Kind::Code, lines.join("\n"));
+    block.lang = lang;
+    doc.blocks.push(block);
 }
 
 /// Fin des données d'une image intégrée : gardées si elles se lisent.
@@ -244,6 +279,23 @@ fn write(doc: &Document, without_view: bool) -> String {
                 out.push_str(&" ".repeat(depth * syntax::INDENT));
                 out.push_str(if checked { "- [x] " } else { "- [ ] " });
                 out.push_str(&single_line(block));
+                out.push('\n');
+            }
+            Kind::Code => {
+                out.push('@');
+                out.push_str(syntax::CODE);
+                if !block.lang.is_empty() {
+                    out.push(' ');
+                    out.push_str(&block.lang);
+                }
+                out.push('\n');
+                if !block.text.is_empty() {
+                    for line in block.text.split('\n') {
+                        out.push_str(&syntax::escape_code_line(line));
+                        out.push('\n');
+                    }
+                }
+                out.push_str(syntax::CODE_END);
                 out.push('\n');
             }
             Kind::Directive { .. } | Kind::Image => {
@@ -510,6 +562,21 @@ mod tests {
             time: stamp("<2026-12-08 Tue>"),
         }];
         doc.blocks.push(with_stamp);
+        // Code : tel quel (ni lien, ni date, ni échappement sauf la ligne
+        // qui le fermerait), avec ou sans langage, une instruction locale,
+        // et un texte qui ressemble à un bloc de code.
+        doc.push(Kind::Heading(1), "Code".to_owned());
+        let mut code = doc.new_block(
+            Kind::Code,
+            "fn main() {\n\tlet s = \"[x](y) <2026-12-08 Tue>\";\n}\n@end code\n\\@end code\n* pas un titre\n\n"
+                .to_owned(),
+        );
+        code.lang = "rust".into();
+        doc.blocks.push(code);
+        doc.push(Kind::Directive { local: true }, "note x".to_owned());
+        doc.push(Kind::Code, String::new());
+        doc.push(Kind::Code, "  seul".to_owned());
+        doc.push(Kind::Paragraph, "@code rust\n@end code".to_owned());
         // Images : liée sous un titre, intégrée (deux fois la même, données
         // écrites une fois), une autre clef gardée, et un texte qui
         // ressemble à des données.
@@ -559,7 +626,15 @@ mod tests {
             "{text}"
         );
         assert!(text.contains("* :seul:\n"), "{text}");
+        assert!(
+            text.contains(
+                "* Code\n@code rust\nfn main() {\n\tlet s = \"[x](y) <2026-12-08 Tue>\";\n}\n\\@end code\n\\\\@end code\n* pas un titre\n\n\n@end code\n@note x\n\n@code\n@end code\n\n@code\n  seul\n@end code\n\n\\@code rust\n\\@end code\n"
+            ),
+            "{text}"
+        );
         let back = parse(&text);
+        let langs = |d: &Document| d.blocks.iter().map(|b| b.lang.clone()).collect::<Vec<_>>();
+        assert_eq!(langs(&back), langs(&doc), "{text}");
         assert_eq!(back.title, doc.title);
         assert_eq!(kinds(&back), kinds(&doc), "{text}");
         let tasks = |d: &Document| d.blocks.iter().map(|b| b.task).collect::<Vec<_>>();

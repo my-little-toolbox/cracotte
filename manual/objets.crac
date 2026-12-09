@@ -4,7 +4,7 @@
 
 Tapez Ctrl+O puis l'une de ces touches. Échap annule.
 
-Un objet est un bloc à part dans la page, entre deux paragraphes. Pour l'instant, les objets sont des images : PNG, JPEG, WebP ou GIF (sa première image).
+Un objet est un bloc à part dans la page, entre deux paragraphes : une image (PNG, JPEG, WebP ou GIF, sa première image) ou un bloc de code.
 
 * Les images
 ** Liée ou intégrée
@@ -20,7 +20,35 @@ Entrée ajoute un paragraphe après elle. Retour arrière ou Suppr la retirent d
 ** Ctrl+V — Coller une image
 Une image copiée (capture d'écran, image d'une page web…) se colle au curseur, intégrée au document. Elle s'insère après le bloc du curseur ; un paragraphe vide lui laisse sa place.
 
+* Les blocs de code
+** Écrire du code
+Un bloc de code s'écrit comme dans un éditeur de programmes : en chasse fixe, sur un fond à part, le texte tel quel (ni lien, ni date). Les couleurs suivent le langage du bloc, rappelé en petit dans son coin : mots-clés, types, chaînes, commentaires, nombres et fonctions.
+
+@code python
+def bonjour(nom):
+    # Un commentaire
+    return f"Bonjour {nom} !"
+@end code
+
+** Les touches dans le code
+Entrée passe à la ligne en gardant l'indentation de la ligne du curseur, d'un cran de plus après {, (, [ ou :. Tab insère un cran d'indentation au curseur, comme les lignes déjà indentées du bloc (tabulation ou espaces) ; dans un bloc qui n'en a pas encore, quatre espaces, deux en JavaScript, HTML ou YAML, une tabulation en Go ; sur une sélection, il indente chaque ligne touchée. Maj+Tab désindente la ligne du curseur ou les lignes sélectionnées. Dans le code, Tab et Maj+Tab ne replient donc plus les sections.
+
+Entrée ne fait jamais sortir du bloc : une ligne vide sépare deux groupes d'instructions. On en sort par les flèches : ↑ sur la première ligne et ↓ sur la dernière passent au bloc d'avant ou d'après, comme ailleurs ; s'il n'y en a pas (code tout en haut ou tout en bas du document), un paragraphe vide s'ouvre au-dessus ou au-dessous. Retour arrière au début d'un bloc de code vide en fait un paragraphe ; le code ne se mélange jamais au texte autour.
+** Les langages
+Deux cents langages environ, ceux de l'outil bat : assembleur x86_64 (asm, nasm) et ARM (arm), C, C++, C#, Rust, Go, Zig, Python, Ruby, Perl, PHP, Java, Kotlin, Swift, JavaScript, TypeScript, HTML, CSS, SQL, Shell, Makefile, Dockerfile, Haskell, OCaml, Lisp, Clojure, Elixir, Erlang, LaTeX, Markdown, JSON, YAML, TOML, VHDL, Verilog, COBOL, Fortran… Les extensions de fichier sont reconnues aussi : rs, py, js, s, sh, yml… Un nom inconnu est gardé tel quel, sans couleurs ; sans langage, le bloc reste sans couleurs lui aussi.
+
+@code asm
+section .text
+global _start
+_start:
+    mov rax, 60     ; exit
+    xor edi, edi
+    syscall
+@end code
+
 * Les raccourcis
+** Ctrl+O c — Bloc de code…
+La barre d'état demande le langage : tapez son nom, son extension ou leur début (py pour Python, assem pour l'assembleur), l'aperçu montre celui qui sera retenu et les premiers des autres qui commencent pareil ; Entrée valide, Échap renonce, une saisie vide donne un bloc sans langage. Le bloc s'insère après celui du curseur, ou prend la place d'un paragraphe vide, et le curseur y entre. Dans un bloc de code, Ctrl+O c change son langage.
 ** Ctrl+O i — Image…
 Choisit une image dans le buffer du bas, parmi les dossiers et les fichiers d'image : ↑ et ↓ puis Entrée, ou un clic ; Retour arrière remonte au dossier parent. La barre d'état demande ensuite : [l]ier, [i]ntégrer ou [o]ups (Échap renonce aussi). L'image s'insère après le bloc du curseur, à sa taille naturelle, réduite à 600 points de large au plus.
 ** Ctrl+O e — Intégrer l'image
@@ -36,5 +64,7 @@ Affiche cette page.
 
 * Dans le fichier
 Une image est une instruction @image, avec une ligne par clef : @image.file et le chemin d'une image liée, ou @image.embed et le nom d'une image intégrée ; @image.size et sa taille, largeur x hauteur, en points. Les données d'une image intégrée viennent à la fin, après @data, en base64. Ctrl+D i sur une image sélectionnée ouvre le formulaire de ces clefs, dans le buffer du bas (voir [le document](doc://document)).
+
+Un bloc de code commence par @code et son langage, et finit par @end code ; ses lignes sont entre les deux, telles quelles.
 
 [← Sommaire de l'aide](doc://index)

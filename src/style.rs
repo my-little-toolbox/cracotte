@@ -25,7 +25,7 @@ const PROGRESS_GAP: f32 = 8.0;
 
 /// Largeur la plus petite du texte d'un bloc, quand avancement et badges
 /// prennent la place.
-const MIN_TEXT_WIDTH: f32 = 40.0;
+pub const MIN_TEXT_WIDTH: f32 = 40.0;
 
 /// Largeur du texte d'un bloc : ce qui reste de la ligne une fois réservées
 /// la place de l'avancement (`progress`) et celle des badges.
@@ -48,6 +48,9 @@ pub fn font(kind: Kind, theme: &DocTheme) -> FontId {
     if let Kind::Directive { .. } = kind {
         return FontId::monospace(size * 0.85);
     }
+    if kind == Kind::Code {
+        return code_font(theme);
+    }
     let scale = match kind {
         Kind::Heading(1) => 1.5,
         Kind::Heading(2) => 1.3,
@@ -66,8 +69,62 @@ pub fn color(kind: Kind, theme: &DocTheme) -> Color32 {
         Kind::Heading(level) => theme.level(level),
         Kind::Item { checked: true, .. } => theme.done_text,
         Kind::Directive { .. } => theme.directive,
+        Kind::Code => theme.code_text,
         _ => theme.text,
     }
+}
+
+/// Police d'un bloc de code : chasse fixe, un peu plus petite que le texte.
+pub fn code_font(theme: &DocTheme) -> FontId {
+    FontId::monospace(theme.text_size * 0.9)
+}
+
+/// Mise en page d'un bloc de code, coloré selon son langage (`lang`, voir
+/// `code`).
+pub fn code_job(text: &str, lang: &str, theme: &DocTheme, wrap_width: f32) -> LayoutJob {
+    let plain = TextFormat::simple(code_font(theme), theme.code_text);
+    let mut job = LayoutJob::default();
+    let mut written = 0;
+    for (range, token) in crate::code::highlight(text, lang).iter() {
+        job.append(&text[written..range.start], 0.0, plain.clone());
+        let mut format = plain.clone();
+        format.color = theme.token(*token);
+        job.append(&text[range.clone()], 0.0, format);
+        written = range.end;
+    }
+    job.append(&text[written..], 0.0, plain);
+    job.wrap.max_width = wrap_width;
+    job
+}
+
+/// Cadre d'un bloc de code : fond à part et marges, sur toute la largeur.
+pub fn code_frame(theme: &DocTheme) -> Frame {
+    let side = |f: f32| (theme.text_size * f).round().clamp(0.0, 127.0) as i8;
+    Frame::new()
+        .fill(theme.code_background)
+        .inner_margin(egui::Margin::symmetric(side(0.6), side(0.4)))
+}
+
+/// Largeur des marges intérieures d'un bloc de code (à retirer de celle du
+/// texte).
+pub fn code_margin(theme: &DocTheme) -> f32 {
+    code_frame(theme).inner_margin.sum().x
+}
+
+/// Langage d'un bloc de code (`Rust`), en petit dans le coin haut droit de
+/// son cadre `rect`.
+pub fn code_label(painter: &Painter, rect: Rect, lang: &str, theme: &DocTheme) {
+    let label = crate::code::label(lang);
+    if label.is_empty() {
+        return;
+    }
+    let font = FontId::proportional(theme.text_size * 0.7);
+    let galley = painter
+        .ctx()
+        .fonts_mut(|f| f.layout_no_wrap(label, font, theme.done_text));
+    let gap = theme.text_size * 0.25;
+    let at = pos2(rect.right() - galley.size().x - gap, rect.top() + gap * 0.5);
+    painter.galley(at, galley, theme.done_text);
 }
 
 pub(crate) fn format(kind: Kind, theme: &DocTheme) -> TextFormat {

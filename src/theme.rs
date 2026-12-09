@@ -3,9 +3,9 @@
 //! Elles viennent d'un thème tartan (composants `cracotte-*` : voir la
 //! famille CDE, `tartan/themes/cde/`), ou, pour les thèmes « egui clair »
 //! et « egui sombre », du style d'egui (`from_visuals`). Seule exception :
-//! egui n'a ni vert « fait » ni couleurs de priorité ; celles des thèmes
-//! egui sont nommées ici (`EGUI_DONE`, `EGUI_PILLS`), et nulle part
-//! ailleurs.
+//! egui n'a ni vert « fait », ni couleurs de priorité, ni coloration
+//! syntaxique ; celles des thèmes egui sont nommées ici (`EGUI_DONE`,
+//! `EGUI_PILLS`, `EGUI_SYNTAX`), et nulle part ailleurs.
 
 use egui::ecolor::Hsva;
 use egui::{Color32, Margin, Rgba, Visuals};
@@ -52,6 +52,12 @@ pub struct DocTheme {
     pub selection: Color32,
     /// Lien (souligné de sa couleur).
     pub link: Color32,
+    /// Fond et texte d'un bloc de code.
+    pub code_background: Color32,
+    pub code_text: Color32,
+    /// Coloration syntaxique du code, dans l'ordre de `code::Token::ALL` :
+    /// mots-clés, types, chaînes, commentaires, nombres, fonctions.
+    pub syntax: [Color32; 6],
     /// Ligne de mode (barre d'état façon Emacs).
     pub mode_line: Color32,
     pub mode_line_text: Color32,
@@ -92,6 +98,27 @@ const EGUI_PILLS: [[Pill; 3]; 2] = [
     ],
 ];
 
+/// Coloration syntaxique (mots-clés, types, chaînes, commentaires,
+/// nombres, fonctions), sur egui sombre puis clair.
+const EGUI_SYNTAX: [[Color32; 6]; 2] = [
+    [
+        Color32::from_rgb(0xc6, 0x78, 0xdd),
+        Color32::from_rgb(0xe5, 0xc0, 0x7b),
+        Color32::from_rgb(0x98, 0xc3, 0x79),
+        Color32::from_rgb(0x8b, 0x91, 0x9a),
+        Color32::from_rgb(0xd1, 0x9a, 0x66),
+        Color32::from_rgb(0x61, 0xaf, 0xef),
+    ],
+    [
+        Color32::from_rgb(0xa6, 0x26, 0xa4),
+        Color32::from_rgb(0x98, 0x68, 0x01),
+        Color32::from_rgb(0x2e, 0x7d, 0x32),
+        Color32::from_rgb(0x70, 0x72, 0x78),
+        Color32::from_rgb(0xb7, 0x50, 0x0f),
+        Color32::from_rgb(0x40, 0x5e, 0xc8),
+    ],
+];
+
 impl DocTheme {
     /// Couleurs tirées du style d'egui.
     pub fn from_visuals(v: &Visuals) -> Self {
@@ -121,6 +148,9 @@ impl DocTheme {
             cursor: v.text_cursor.stroke.color,
             selection: v.selection.bg_fill,
             link: v.hyperlink_color,
+            code_background: v.code_bg_color,
+            code_text: v.text_color(),
+            syntax: EGUI_SYNTAX[variant],
             mode_line: v.widgets.inactive.weak_bg_fill,
             mode_line_text: v.text_color(),
             // Pas `faint_bg_color` : egui la définit additive (alpha nul),
@@ -188,6 +218,17 @@ impl DocTheme {
             cursor: background("cracotte-cursor").unwrap_or(f.cursor),
             selection: background("cracotte-selection").unwrap_or(f.selection),
             link: color("cracotte-link").unwrap_or(f.link),
+            code_background: background("cracotte-code").unwrap_or(f.code_background),
+            code_text: color("cracotte-code").unwrap_or(f.code_text),
+            syntax: {
+                let mut syntax = f.syntax;
+                for (slot, token) in syntax.iter_mut().zip(crate::code::Token::ALL) {
+                    if let Some(c) = color(&format!("cracotte-code-{}", token.component())) {
+                        *slot = c;
+                    }
+                }
+                syntax
+            },
             mode_line: background("cracotte-mode-line").unwrap_or(f.mode_line),
             mode_line_text: color("cracotte-mode-line").unwrap_or(f.mode_line_text),
             mode_line_inactive: state("cracotte-mode-line", "inactive")
@@ -202,6 +243,11 @@ impl DocTheme {
                 .map_or(f.padding, tartan::Sides::margin),
             text_size: f.text_size,
         }
+    }
+
+    /// Couleur d'un passage de code.
+    pub fn token(&self, token: crate::code::Token) -> Color32 {
+        self.syntax[token as usize]
     }
 
     /// Pastille d'une priorité.

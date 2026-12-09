@@ -16,6 +16,7 @@ que soit la langue du document.
 | `@title Mon document` | titre du document, **facultatif** (affiché en tête du rendu) |
 | `@name value`, `@name.key value` | instruction, cachée dans la page (voir [instructions](instructions.md)) |
 | `@image.file chemin`, `@image.embed nom` | image, affichée à sa place (voir [images](images.md)) |
+| `@code rust` … `@end code` | bloc de code, lignes prises telles quelles (voir [code](code.md)) |
 | `@data nom type` puis du base64 | données d'une image intégrée, en fin de fichier (voir [images](images.md)) |
 | `* Titre`, `** Sous-titre`, … | titre ; le nombre d'étoiles est le niveau ; une espace après les étoiles |
 | `* TODO Titre`, `* DONE Titre` | titre qui est une tâche, À FAIRE ou FAIT (voir [tâches](taches.md)) |
@@ -36,6 +37,7 @@ que soit la langue du document.
 - [Dates](dates.md)
 - [Instructions `@…`](instructions.md)
 - [Images](images.md)
+- [Blocs de code](code.md)
 - [Documents chiffrés](chiffrement.md)
 
 Le site statique tiré d'un dossier de documents (`site.crac`, `menu.crac`,

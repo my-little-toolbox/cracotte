@@ -257,6 +257,11 @@ impl CracotteApp {
         // Le plan qui a le clavier les prend pour lui (Tab, Maj+Tab,
         // Alt+flèches).
         let outline = self.pane_focus && matches!(self.pane, Some(Pane::Outline(_)));
+        // Dans un bloc de code, ils indentent.
+        let code = !self.pane_focus && !self.welcome && {
+            let buffer = self.buffer();
+            buffer.editor.has_focus && editor::in_code(&buffer.doc, &buffer.editor)
+        };
         raw_input.events.retain(|event| {
             if outline && let Some(command) = outline_key(event) {
                 self.queued.extend(command);
@@ -277,9 +282,13 @@ impl CracotteApp {
                     modifiers,
                     ..
                 } => {
-                    if *pressed && modifiers.is_none() {
+                    let shift = modifiers.matches_exact(egui::Modifiers::SHIFT);
+                    if *pressed && code && (shift || modifiers.is_none()) {
+                        self.queued
+                            .push(Command::CodeIndent(if shift { -1 } else { 1 }));
+                    } else if *pressed && modifiers.is_none() {
                         self.queued.push(Command::CycleSection);
-                    } else if *pressed && modifiers.matches_exact(egui::Modifiers::SHIFT) {
+                    } else if *pressed && shift {
                         self.queued.push(Command::CycleAll);
                     }
                     false

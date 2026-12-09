@@ -73,6 +73,9 @@ pub struct Block {
     /// `SCHEDULED: … DEADLINE: …` sous lui dans le fichier) ; vide pour les
     /// autres blocs.
     pub planning: Planning,
+    /// Langage d'un bloc de code (`rust`, voir `code`), vide sans langage
+    /// et pour les autres blocs.
+    pub lang: String,
 }
 
 /// Date posée sur les caractères `start..end` du texte d'un bloc, qui
@@ -322,6 +325,10 @@ pub enum Kind {
     /// voir `picture`). Le curseur s'y pose (sélection), sans texte où
     /// écrire.
     Image,
+    /// Bloc de code (`@code rust` … `@end code` dans le fichier) : texte
+    /// tel quel, en chasse fixe, coloré selon `Block::lang`, sans lien ni
+    /// date ; Entrée y passe à la ligne.
+    Code,
 }
 
 impl Kind {
@@ -350,6 +357,7 @@ impl Kind {
             Kind::Item { .. } => "Case à cocher",
             Kind::Directive { .. } => "Instruction",
             Kind::Image => "Image",
+            Kind::Code => "Code",
         }
     }
 }
@@ -437,6 +445,7 @@ impl Document {
             tags: Vec::new(),
             stamps: Vec::new(),
             planning: Planning::default(),
+            lang: String::new(),
         }
     }
 
