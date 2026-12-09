@@ -27,6 +27,7 @@ pub mod fold;
 pub(crate) mod inline;
 pub mod instruction;
 pub mod ops;
+pub mod outline;
 pub mod picture;
 pub mod render;
 pub mod search;

@@ -102,6 +102,7 @@ pub fn show(ui: &mut Ui, app: &CracotteApp, commands: &mut Vec<Command>) {
             }
         });
         menu(ui, "Insertion", |ui| entries(ui, Menu::Insert, commands));
+        menu(ui, "Aller", |ui| entries(ui, Menu::Go, commands));
         menu(ui, "Affichage", |ui| {
             entries(ui, Menu::View, commands);
             cde::menu_separator(ui);

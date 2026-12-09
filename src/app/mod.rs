@@ -1,7 +1,8 @@
 //! Application de bureau. De haut en bas : menus, document courant édité
 //! en WYSIWYG et sa ligne de mode, buffer du bas (`Pane` : aide, liste des
 //! documents ouverts, choix d'un fichier à ouvrir ou enregistrer, agenda ou
-//! formulaire d'une instruction, ou actions trouvées par Ctrl+Espace ;
+//! formulaire d'une instruction, actions trouvées par Ctrl+Espace, ou plan
+//! du document ;
 //! redimensionnable, fermable) et sa ligne
 //! de mode, barre d'état (buffer de raccourcis, messages, saisies). Pas
 //! d'onglets : on change de document par Ctrl+F → / ← (en anneau) ou par
@@ -13,8 +14,9 @@
 //! `layout` (mise en page), `focus` (zone qui a le clavier), `session`
 //! (ouvrir, enregistrer, fermer, quitter), `prompts` (saisies sur le
 //! document), `directives` (formulaire d'une instruction),
-//! `agenda_actions` (agenda), `images` (images du document) et `themes`
-//! (préférences et thème).
+//! `agenda_actions` (agenda), `images` (images du document), `navigation`
+//! (plan du document, d'un titre à l'autre) et `themes` (préférences et
+//! thème).
 
 mod actions;
 mod agenda;
@@ -40,6 +42,8 @@ mod list;
 mod manual;
 mod menu;
 mod mode_line;
+mod navigation;
+mod outline;
 mod preferences;
 mod prompt;
 mod prompts;
@@ -68,9 +72,10 @@ use buffers::{Buffer, BufferId};
 use file_browser::{Choice, FileBrowser, Purpose};
 use form::FormPane;
 use help::HelpPane;
+use outline::OutlinePane;
 use prompt::{
     ActionPrompt, AgendaPrompt, AgendaQuery, Answer, DatePrompt, DateTarget, FileNamePrompt,
-    LinkPrompt, PasswordPrompt, Prompt, Question, SearchPrompt, Secret, TagPrompt,
+    LinkPrompt, OutlinePrompt, PasswordPrompt, Prompt, Question, SearchPrompt, Secret, TagPrompt,
 };
 
 pub struct CracotteApp {
@@ -269,6 +274,8 @@ enum Pane {
     Form(Box<FormPane>),
     /// Actions qui correspondent à la recherche (Ctrl+Espace).
     Actions(Box<ActionPane>),
+    /// Plan du document (Ctrl+T t).
+    Outline(Box<OutlinePane>),
 }
 
 impl eframe::App for CracotteApp {
@@ -315,10 +322,11 @@ impl eframe::App for CracotteApp {
             });
         self.update_search(&ctx);
         self.update_actions();
+        self.update_outline();
         if self.pane_focus
             && matches!(
                 self.pane,
-                Some(Pane::Buffers { .. } | Pane::Files(_) | Pane::Agenda(_))
+                Some(Pane::Buffers { .. } | Pane::Files(_) | Pane::Agenda(_) | Pane::Outline(_))
             )
         {
             // La liste a le clavier : aucun champ du document ne le garde.

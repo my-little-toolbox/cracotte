@@ -86,7 +86,7 @@ fn fold(c: char) -> char {
     }
 }
 
-fn folded(text: &str) -> Vec<char> {
+pub(super) fn folded(text: &str) -> Vec<char> {
     text.chars().map(fold).collect()
 }
 
@@ -103,7 +103,11 @@ fn find(haystack: &[char], needle: &[char]) -> Option<usize> {
 
 /// Ce que vaut le mot tapé `word` pour une action : note et caractères du
 /// libellé trouvés ; `None` s'il n'y est pas.
-fn score_word(label: &[char], extra: &[char], word: &[char]) -> Option<(i32, Vec<usize>)> {
+pub(super) fn score_word(
+    label: &[char],
+    extra: &[char],
+    word: &[char],
+) -> Option<(i32, Vec<usize>)> {
     let starts = word_starts(label);
     let span = |at: usize| (at..at + word.len()).collect::<Vec<_>>();
     // Au début d'un mot du libellé ; mieux encore, du premier.

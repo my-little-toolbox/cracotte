@@ -37,6 +37,9 @@ pub struct Buffer {
     /// Défilement de la page à la dernière image : décalage, hauteur
     /// visible, hauteur du contenu (position `Top`/`Bot`/`NN%`).
     pub scroll: (f32, f32, f32),
+    /// Positions quittées par un saut du plan (Ctrl+T t), la plus récente
+    /// en dernier : Ctrl+T p y revient.
+    pub marks: Vec<Caret>,
 }
 
 /// Le document `buffer` parmi `buffers`, et l'indice de son bloc `block` :
@@ -82,6 +85,7 @@ impl Buffer {
             key_changed: false,
             editor,
             scroll: (0.0, 0.0, 0.0),
+            marks: Vec::new(),
         }
     }
 

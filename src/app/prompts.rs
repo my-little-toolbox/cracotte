@@ -309,6 +309,7 @@ impl CracotteApp {
                 };
                 return self.launch_action(selected);
             }
+            Some(Prompt::Outline(_)) => return self.outline_jump(),
             Some(Prompt::Ask(_)) | None => return,
         };
         if !prompt.submit() {

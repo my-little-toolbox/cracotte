@@ -2,6 +2,7 @@
 //! les menus et les clics, à chaque image.
 
 use super::*;
+use cracotte::outline::Step;
 
 /// Ce que l'utilisateur demande ; exécuté par `CracotteApp::run`.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -40,6 +41,24 @@ pub enum Command {
     ShowOpenTasks,
     /// Rechercher dans le document courant (saisie dans la barre d'état).
     Search,
+    /// Plan du document courant dans le buffer du bas, filtré par la
+    /// saisie de la barre d'état.
+    Outline,
+    /// Ctrl+↑, Ctrl+↓, Ctrl+←, Ctrl+→ : d'un titre à l'autre.
+    HeadingStep(Step),
+    /// Revenir à la position quittée par le dernier saut du plan.
+    JumpBack,
+    /// Lettres tapées dans le plan qui a le clavier : sa saisie s'ouvre
+    /// avec elles.
+    OutlineType(String),
+    /// Plan : Tab, replier ou déplier la branche choisie.
+    OutlineFold,
+    /// Plan : Maj+Tab, profondeur suivante.
+    OutlineDepth,
+    /// Plan : Alt+↑ (`-1`) ou Alt+↓ (`1`), déplacer la section choisie.
+    OutlineMove(i32),
+    /// Plan : Alt+← (`-1`) ou Alt+→ (`1`), niveau de la section choisie.
+    OutlineLevel(i32),
     /// Pendant la recherche : occurrence suivante (`1`) ou précédente (`-1`).
     SearchMove(i32),
     /// Thème choisi, par son identifiant (enregistré dans les préférences).
@@ -297,6 +316,11 @@ impl CracotteApp {
                     actions.move_by(delta);
                     self.list_follow = true;
                 }
+                Some(Pane::Outline(outline)) => {
+                    outline.move_by(delta);
+                    self.list_follow = true;
+                    self.preview_outline();
+                }
                 _ => {}
             },
             Command::ListPick(index) => {
@@ -312,6 +336,10 @@ impl CracotteApp {
                         self.run(Command::ListActivate);
                     }
                     Some(Pane::Actions(_)) => self.launch_action(index),
+                    Some(Pane::Outline(outline)) => {
+                        outline.pick(index);
+                        self.outline_jump();
+                    }
                     _ => {}
                 }
             }
@@ -352,6 +380,7 @@ impl CracotteApp {
                         None => self.message = "Aucune ligne à ouvrir.".to_owned(),
                     }
                 }
+                Some(Pane::Outline(_)) => self.outline_jump(),
                 _ => {}
             },
             Command::ToggleDirectives => {
@@ -402,6 +431,14 @@ impl CracotteApp {
                     &Command::Search,
                 ))));
             }
+            Command::Outline => self.show_outline(),
+            Command::HeadingStep(step) => self.heading_step(step),
+            Command::JumpBack => self.jump_back(),
+            Command::OutlineType(text) => self.outline_type(&text),
+            Command::OutlineFold => self.outline_fold(),
+            Command::OutlineDepth => self.outline_depth(),
+            Command::OutlineMove(delta) => self.outline_move(delta),
+            Command::OutlineLevel(delta) => self.outline_level(delta),
             Command::SearchMove(step) => {
                 let buffer = &mut self.buffers[self.active];
                 editor::search_step(&buffer.doc, &mut buffer.editor, step);
@@ -416,6 +453,13 @@ impl CracotteApp {
                 // avec elle.
                 if matches!(self.prompt, Some(Prompt::Action(_)))
                     && matches!(self.pane, Some(Pane::Actions(_)))
+                {
+                    self.pane = None;
+                }
+                // Plan abandonné : il se ferme, le document revient là où
+                // était le curseur.
+                if matches!(self.prompt, Some(Prompt::Outline(_)))
+                    && matches!(self.pane, Some(Pane::Outline(_)))
                 {
                     self.pane = None;
                 }

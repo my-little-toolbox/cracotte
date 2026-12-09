@@ -72,6 +72,17 @@ elle, un `.crac` aurait l'icône d'un fichier texte. Wasabi a la même.
   ou lettres dans l'ordre comme « enrsous »), sans égard aux accents ; le
   buffer du bas les propose avec leur raccourci. ↑ ↓ choisissent, Entrée
   ou un clic lance, Échap renonce.
+- **Plan du document** (`Ctrl+T t`, menu *Aller*) pour les longs
+  documents : les titres, en retrait et numérotés, dans le buffer du bas,
+  celui de la section du curseur déjà choisi. La frappe, dans la barre
+  d'état, filtre les titres (comme la recherche d'actions ; les titres
+  parents restent pour le contexte) ; ↑ ↓ choisissent et le document montre
+  le titre choisi, Entrée ou un clic y va (en dépliant), `Ctrl+T p` revient
+  où l'on était. Tab replie une branche, Maj+Tab règle la profondeur ;
+  Alt+↑ ↓ déplacent la section choisie, Alt+← → changent son niveau.
+  **Ctrl+↑ / Ctrl+↓** vont au titre précédent / suivant, **Ctrl+← /
+  Ctrl+→** à la section précédente (ou parente) / suivante de même niveau,
+  sans préfixe pour les enchaîner.
 - **Ouvrir et enregistrer sous passent par le buffer du bas**, pas par une
   boîte de dialogue : `..`, les dossiers, puis les seuls documents `.crac`.
   Un clic, ou ↑ ↓ puis Entrée, entre dans un dossier ou ouvre un document ;
@@ -206,7 +217,7 @@ touche. Le préfixe en attente s'affiche dans le buffer de raccourcis, en bas
 | Préfixe | | Suite |
 |---|---|---|
 | Ctrl+F | Fichier | `n` nouveau, `o` ouvrir, `s` enregistrer, `a` enregistrer sous, `c` chiffrer par un mot de passe, `d` retirer le chiffrement, `f` fermer le document, `→` / `←` document suivant / précédent (en boucle), `l` liste des documents, `q` quitter |
-| Ctrl+T | Titre | `d` titre du document, `n` nouveau titre, `1` `2` `3` titre 1/2/3, `+` monter d'un cran (Titre 2 → Titre 1), `-` descendre, `r` replier / déplier la section (comme Tab) |
+| Ctrl+T | Titre | `d` titre du document, `n` nouveau titre, `1` `2` `3` titre 1/2/3, `+` monter d'un cran (Titre 2 → Titre 1), `-` descendre, `r` replier / déplier la section (comme Tab), `t` plan du document, `↓` / `↑` titre suivant / précédent (comme Ctrl+↓ / Ctrl+↑), `→` / `←` section suivante / précédente ou parente (comme Ctrl+→ / Ctrl+←), `p` revenir à la position d'avant le saut |
 | Ctrl+K | Case à cocher (« checK ») | `k` cocher / décocher, `n` nouvelle case, `t` transformer en case, `+` imbriquer, `-` désimbriquer |
 | Ctrl+E | Tâche (« État ») | `e` changer d'état, `t` à faire, `f` fait, `s` sans état, `a` `b` `c` priorité A/B/C, `+` `-` monter / baisser la priorité, `p` sans priorité, `%` avancement en pourcentage / fraction, `m` montrer les tâches à faire |
 | Ctrl+P | Paragraphe | `n` nouveau paragraphe, `t` transformer en texte |
@@ -240,7 +251,11 @@ Touches de frappe (dans le texte) :
 | ↑ / ↓ en haut / en bas d'un bloc | bloc précédent / suivant |
 | Tab | section repliée → sous-titres → dépliée (comme Org) |
 | Maj+Tab | document : vue d'ensemble → tous les titres → tout déplié |
-| Ctrl+Espace | rechercher une action (seul raccourci direct) |
+| Ctrl+↑ / Ctrl+↓ | titre précédent / suivant |
+| Ctrl+← / Ctrl+→ | section précédente (ou parente) / suivante de même niveau (Alt+← / Alt+→ : mot à mot) |
+| Ctrl+Espace | rechercher une action |
+
+Ctrl+Espace et les Ctrl+flèches sont les seuls raccourcis directs.
 
 ## Manuel
 

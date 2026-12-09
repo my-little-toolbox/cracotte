@@ -30,11 +30,11 @@ Le style du bloc où se trouve le curseur.
 Se comporte comme un bouton : un clic ouvre la liste des documents ouverts (comme Ctrl+F l).
 
 * Le buffer du bas
-Sous le document, comme les fenêtres d'aide d'Emacs : il affiche l'aide, la liste des documents, celle des fichiers à ouvrir (Ctrl+F o, Ctrl+F a) l'agenda (Ctrl+R a) ou les actions trouvées par la recherche d'actions (Ctrl+Espace), en lecture seule. Il prend le clavier à l'ouverture (sauf pour la recherche d'actions : la frappe reste dans la barre d'état) ; Ctrl+D o, ou un clic, le rend au document. On règle sa hauteur en saisissant à la souris la ligne de mode du document, juste au-dessus de lui, et en la faisant glisser, comme dans Emacs ; Cracotte retient cette hauteur. Échap le ferme.
+Sous le document, comme les fenêtres d'aide d'Emacs : il affiche l'aide, la liste des documents, celle des fichiers à ouvrir (Ctrl+F o, Ctrl+F a) l'agenda (Ctrl+R a), les actions trouvées par la recherche d'actions (Ctrl+Espace) ou le plan du document (Ctrl+T t), en lecture seule. Il prend le clavier à l'ouverture (sauf pour la recherche d'actions et le plan : la frappe reste dans la barre d'état et les filtre) ; Ctrl+D o, ou un clic, le rend au document. On règle sa hauteur en saisissant à la souris la ligne de mode du document, juste au-dessus de lui, et en la faisant glisser, comme dans Emacs ; Cracotte retient cette hauteur. Échap le ferme.
 
 * La barre d'état
 Tout en bas. À gauche, le buffer de raccourcis montre le préfixe en attente (Ctrl+K -) ; à côté, le dernier message (fichier lu, enregistré…).
 
-Elle sert aussi de zone de saisie, comme le minibuffer d'Emacs : pour un lien (Ctrl+N n), le nom d'un fichier à enregistrer (Ctrl+F a) ou une action à chercher (Ctrl+Espace), l'invite et la frappe s'y affichent. Entrée valide, Échap abandonne.
+Elle sert aussi de zone de saisie, comme le minibuffer d'Emacs : pour un lien (Ctrl+N n), le nom d'un fichier à enregistrer (Ctrl+F a) une action à chercher (Ctrl+Espace) ou un titre où aller (Ctrl+T t), l'invite et la frappe s'y affichent. Entrée valide, Échap abandonne.
 
 [← Sommaire de l'aide](doc://index)

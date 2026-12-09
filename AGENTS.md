@@ -40,7 +40,8 @@ le clavier, `docs/format.md` le format d'enregistrement `.crac`.
   `HelpPane` ; liste des documents, `buffer_list.rs` ; ou choix d'un fichier, `file_browser.rs` :
   Ouvrir et Enregistrer sous ne passent **jamais** par une boîte de
   dialogue, le nom à enregistrer se saisit dans la barre d'état ; ou agenda,
-  `app/agenda.rs`, calcul dans `agenda.rs` ; ou formulaire d'une
+  `app/agenda.rs`, calcul dans `agenda.rs` ; ou plan du document,
+  `app/outline.rs`, calcul dans `outline.rs`, filtré par la barre d'état ; ou formulaire d'une
   instruction, `app/form.rs`, seul modifiable) : texte riche en lecture seule,
   redimensionnable, fermable par Échap. L'aide passe par l'éditeur en
   **lecture seule** (`EditorState::read_only` : champs sur un `&str`,
@@ -62,8 +63,10 @@ le clavier, `docs/format.md` le format d'enregistrement `.crac`.
   préfixe peut prendre une touche d'édition d'egui (Ctrl+K efface jusqu'à
   la fin de ligne) : l'interception passe avant.
   Pas de raccourci direct (Ctrl+S, Alt+flèches…) en dehors des touches de
-  frappe de l'éditeur (Entrée, Retour arrière, Suppr, ↑/↓) et de
-  **Ctrl+Espace**, la recherche d'actions (demandée ; `app/actions.rs`,
+  frappe de l'éditeur (Entrée, Retour arrière, Suppr, ↑/↓), des
+  **Ctrl+flèches** (d'un titre à l'autre, demandées pour les enchaîner sans
+  préfixe ; entrées de menu `Ctrl+T` + flèche ; Alt+←/→ gardent le mot à
+  mot d'egui) et de **Ctrl+Espace**, la recherche d'actions (demandée ; `app/actions.rs`,
   entrée de menu `Ctrl+H r`) : la frappe dans la barre d'état filtre
   toutes les actions (début de mot, mots clefs `keymap::KEYWORDS`, flou),
   proposées dans le buffer du bas avec leur raccourci. Le préfixe en
