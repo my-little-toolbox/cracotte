@@ -8,6 +8,9 @@ use crate::document::{
 };
 use crate::{inline, picture};
 
+mod tables;
+pub use tables::*;
+
 /// Où placer le curseur après une opération.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Caret {
@@ -84,6 +87,13 @@ pub fn apply(doc: &mut Document, index: usize, at: usize, op: Op) -> Option<Care
     // Une image se déplace et reçoit un bloc après elle, rien d'autre.
     let image_op = matches!(op, Op::Move(_) | Op::Insert(_));
     if !(block.kind.is_text() || block.kind == Kind::Image && image_op) {
+        return None;
+    }
+    // Un tableau se déplace, reçoit un bloc après lui, et ses dates
+    // changent ; il ne se transforme pas (ses cellules ne sont pas du
+    // texte suivi).
+    let stamp_op = matches!(op, Op::ShiftDate(_) | Op::ToggleStampActive);
+    if block.kind == Kind::Table && !(image_op || stamp_op) {
         return None;
     }
     let here = Caret {
@@ -648,15 +658,20 @@ pub fn split(doc: &mut Document, index: usize, at: usize) -> Option<Caret> {
 /// un paragraphe rejoint le bloc de texte précédent. Le code ne se mélange
 /// pas au texte : un bloc de code vide redevient un paragraphe, un
 /// paragraphe vide sous du code disparaît (le curseur va à la fin du code),
-/// rien sinon.
+/// rien sinon. Un tableau de même : vide (une cellule sans texte), il
+/// redevient un paragraphe.
 pub fn join_previous(doc: &mut Document, index: usize) -> Option<Caret> {
     let block = doc.blocks.get_mut(index)?;
     if block.kind == Kind::Code && !block.text.is_empty() {
         return None;
     }
+    if block.kind == Kind::Table && !block.text.is_empty() {
+        return None;
+    }
     if block.kind != Kind::Paragraph {
         block.kind = Kind::Paragraph;
         block.lang.clear();
+        block.table = crate::table::Table::default();
         block.clear_heading_data();
         let caret = Caret {
             block: block.id,
@@ -667,7 +682,7 @@ pub fn join_previous(doc: &mut Document, index: usize) -> Option<Caret> {
     }
     // Par-dessus les instructions du bloc précédent.
     let previous = doc.previous_text(index)?;
-    if doc.blocks[previous].kind == Kind::Code {
+    if matches!(doc.blocks[previous].kind, Kind::Code | Kind::Table) {
         if !doc.blocks[index].text.is_empty() || doc.attached_end(index) != index + 1 {
             return None;
         }
@@ -684,7 +699,7 @@ pub fn join_previous(doc: &mut Document, index: usize) -> Option<Caret> {
 pub fn join_next(doc: &mut Document, index: usize) -> Option<Caret> {
     // Par-dessus les instructions de ce bloc, qui restent les siennes.
     let next = doc.attached_end(index);
-    let joinable = |kind: Kind| kind.is_text() && kind != Kind::Code;
+    let joinable = |kind: Kind| kind.is_text() && !matches!(kind, Kind::Code | Kind::Table);
     if !joinable(doc.blocks.get(next)?.kind) || !joinable(doc.blocks[index].kind) {
         return None;
     }

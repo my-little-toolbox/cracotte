@@ -53,6 +53,7 @@ mod recent;
 mod reminders;
 mod scrollbar;
 mod session;
+mod table;
 mod themes;
 mod welcome;
 
@@ -129,6 +130,9 @@ pub struct CracotteApp {
     chords: keymap::Chords,
     /// Commandes reconnues par `raw_input_hook`, exécutées à l'image.
     queued: Vec<Command>,
+    /// Texte à copier dans le presse-papiers à l'image suivante (somme
+    /// d'une colonne, Ctrl+L +).
+    clipboard: Option<String>,
     /// Barre d'état : dernier message.
     message: String,
     allow_close: bool,
@@ -179,6 +183,7 @@ impl CracotteApp {
             start_dir: start_dir(),
             chords: keymap::Chords::default(),
             queued: Vec::new(),
+            clipboard: None,
             message: String::new(),
             allow_close: false,
             quitting: None,
@@ -291,6 +296,9 @@ impl eframe::App for CracotteApp {
         let ctx = ui.ctx().clone();
         if std::mem::take(&mut self.restyle) {
             self.apply_theme(&ctx);
+        }
+        if let Some(text) = self.clipboard.take() {
+            ctx.copy_text(text);
         }
         let mut commands = std::mem::take(&mut self.queued);
         let theme = self.doc_theme();

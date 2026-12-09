@@ -68,6 +68,19 @@ fn done(items: &[(bool, &str)]) -> usize {
 SELECT titre, echeance FROM taches WHERE etat = 'TODO' -- à faire
 @end code
 
+** DONE Tableaux :objet:
+Ctrl+L n crée un tableau comme ceux d'Org : Tab passe à la cellule suivante, Entrée à la rangée suivante, les colonnes s'ajustent d'elles-mêmes. Les formules du tableur se recalculent à chaque modification.
+
+| Course                                        | Prix | Quantité | Total |
+|-----------------------------------------------+------+----------+-------|
+| [Pommes](https://fr.wikipedia.org/wiki/Pomme) |  2,5 |        4 |    10 |
+| Poires                                        |    3 |        2 |     6 |
+| Livraison <2026-12-12 Sat>                    |    5 |        1 |     5 |
+|-----------------------------------------------+------+----------+-------|
+| Total                                         |      |          |    21 |
+@formula $4=$2*$3
+@formula @>$4=vsum(@I..@II)
+
 ** DONE Documents chiffrés :fichier:
 Ctrl+F c protège un document par un mot de passe, demandé masqué dans la barre d'état à chaque ouverture ; Ctrl+F d le remet en clair.
 ** Plus tard

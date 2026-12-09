@@ -15,4 +15,14 @@ Les blocs de code gardent leurs couleurs dans le site :
 cracotte --site exemples/site
 @end code
 
+Les tableaux deviennent des tableaux HTML, l'en-tête à part :
+
+| Étape   | Commande | Minutes |
+|---------+----------+---------|
+| Écrire  | Ctrl+L n |      10 |
+| Publier | Ctrl+F w |       1 |
+|---------+----------+---------|
+| Total   |          |      11 |
+@formula @>$3=vsum(@I..@II)
+
 Retour à [l'accueil](crac://../index.crac).

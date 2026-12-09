@@ -33,6 +33,11 @@ pub enum Line<'a> {
         name: &'a str,
         value: &'a str,
     },
+    /// `| a | b |` : rangée d'un tableau, ses cellules (`\|` : un `|` dans
+    /// une cellule ; voir `table_cells`).
+    TableRow(&'a str),
+    /// `|---+---|` : trait d'un tableau.
+    TableRule,
     /// Texte ordinaire ; `\` en tête est retiré (pour commencer une ligne de
     /// texte par `*`, `- [`, `@` ou `\`).
     Text(&'a str),
@@ -65,6 +70,56 @@ pub fn unescape_code_line(line: &str) -> &str {
     }
 }
 
+/// Cellules d'une rangée de tableau `| a | b \| c |` : `a`, `b | c`
+/// (sans les espaces autour). Le `|` final est facultatif.
+pub fn table_cells(row: &str) -> Vec<String> {
+    let row = row.trim();
+    let row = row.strip_prefix('|').unwrap_or(row);
+    let mut cells = vec![String::new()];
+    let mut chars = row.chars().peekable();
+    while let Some(c) = chars.next() {
+        match c {
+            '\\' if chars.peek() == Some(&'|') => {
+                chars.next();
+                cells.last_mut().unwrap().push('|');
+            }
+            '|' => cells.push(String::new()),
+            c => cells.last_mut().unwrap().push(c),
+        }
+    }
+    // `| a | b |` : rien après le dernier `|`.
+    if cells.len() > 1 && cells.last().is_some_and(|c| c.trim().is_empty()) {
+        cells.pop();
+    }
+    cells.iter().map(|c| c.trim().to_owned()).collect()
+}
+
+/// Une cellule telle qu'elle s'écrit dans une rangée : `|` devient `\|`.
+pub fn escape_cell(cell: &str) -> String {
+    cell.replace('|', "\\|")
+}
+
+/// `| <l> | | <r> |` : alignement imposé des colonnes d'un tableau (au
+/// moins une lettre, rien d'autre que `<l>`, `<c>`, `<r>` ou du vide).
+pub fn table_alignment(cells: &[String]) -> Option<Vec<crate::table::Align>> {
+    let mut out = Vec::new();
+    for cell in cells {
+        out.push(if cell.is_empty() {
+            crate::table::Align::Auto
+        } else {
+            let letter = cell.strip_prefix('<')?.strip_suffix('>')?;
+            let mut chars = letter.chars();
+            match (chars.next(), chars.next()) {
+                (Some(c), None) => crate::table::Align::from_letter(c)?,
+                _ => return None,
+            }
+        });
+    }
+    out.iter()
+        .any(|a| *a != crate::table::Align::Auto)
+        .then_some(out)
+}
+
 pub fn classify(line: &str) -> Line<'_> {
     let line = line.trim_end_matches(['\r', '\n']);
     if line.trim().is_empty() {
@@ -78,6 +133,13 @@ pub fn classify(line: &str) -> Line<'_> {
     }
     if let Some(item) = item(line) {
         return item;
+    }
+    if let Some(rest) = line.trim_start().strip_prefix('|') {
+        return if rest.starts_with('-') {
+            Line::TableRule
+        } else {
+            Line::TableRow(line.trim())
+        };
     }
     if let Some(planning) = planning(line) {
         return Line::Planning(planning);

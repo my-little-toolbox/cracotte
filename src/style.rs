@@ -127,6 +127,258 @@ pub fn code_label(painter: &Painter, rect: Rect, lang: &str, theme: &DocTheme) {
     painter.galley(at, galley, theme.done_text);
 }
 
+/// Géométrie d'un tableau mis en page (`table_job`) : bords des colonnes
+/// (abscisses depuis la gauche du texte, une de plus que de colonnes) et
+/// rangées d'en-tête.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct TableLayout {
+    pub edges: Vec<f32>,
+    pub header: usize,
+}
+
+impl TableLayout {
+    pub fn width(&self) -> f32 {
+        self.edges.last().copied().unwrap_or_default()
+    }
+}
+
+/// Marge d'une cellule, de chaque côté de son texte.
+fn cell_padding(theme: &DocTheme) -> f32 {
+    (theme.text_size * 0.5).round()
+}
+
+/// Hauteur d'une rangée de tableau : celle du texte, et de l'air.
+fn table_row_height(ctx: &egui::Context, theme: &DocTheme) -> f32 {
+    let font = font(Kind::Table, theme);
+    ctx.fonts_mut(|f| f.row_height(&font)) + (theme.text_size * 0.5).round()
+}
+
+/// Mise en page d'un tableau : `job` (le texte du bloc, mis en forme par
+/// `job` et `highlight`) découpé en cellules, chacune placée dans sa
+/// colonne par l'espace qui la précède (le texte ne change pas : curseur,
+/// sélection et liens restent ceux du bloc). Colonnes à la largeur de leur
+/// plus large cellule, alignées (`table::shown_align`) ; en-tête dans la
+/// couleur des titres.
+pub fn table_job(
+    ctx: &egui::Context,
+    table: &crate::table::Table,
+    mut job: LayoutJob,
+    theme: &DocTheme,
+) -> (LayoutJob, TableLayout) {
+    use crate::table::{self, Align};
+    let text = job.text.clone();
+    let grid = table::grid(&text);
+    let columns = table::columns(&grid);
+    let header = table.header_rows(grid.len());
+    // Cellules : rangée, colonne, octets (début, fin) ; séparateur après.
+    let mut cells: Vec<(usize, usize, usize, usize)> = Vec::new();
+    let (mut row, mut col, mut start) = (0, 0, 0);
+    for (i, c) in text.char_indices() {
+        if c == table::CELL || c == table::ROW {
+            cells.push((row, col, start, i));
+            start = i + c.len_utf8();
+            if c == table::ROW {
+                (row, col) = (row + 1, 0);
+            } else {
+                col += 1;
+            }
+        }
+    }
+    cells.push((row, col, start, text.len()));
+    // Sections coupées aux bornes des cellules ; l'en-tête change de
+    // couleur.
+    let mut cuts: Vec<usize> = cells.iter().flat_map(|c| [c.2, c.3]).collect();
+    cuts.sort_unstable();
+    let mut pieces: Vec<egui::text::LayoutSection> = Vec::new();
+    for section in std::mem::take(&mut job.sections) {
+        let (a, b) = (section.byte_range.start.0, section.byte_range.end.0);
+        let mut bounds: Vec<usize> = cuts.iter().copied().filter(|&c| c > a && c < b).collect();
+        bounds.insert(0, a);
+        bounds.push(b);
+        for pair in bounds.windows(2) {
+            if pair[0] == pair[1] {
+                continue;
+            }
+            let mut piece = section.clone();
+            piece.byte_range = ByteIndex(pair[0])..ByteIndex(pair[1]);
+            piece.leading_space = 0.0;
+            pieces.push(piece);
+        }
+    }
+    let header_end = cells
+        .iter()
+        .find(|c| c.0 == header)
+        .map_or(text.len(), |c| c.2);
+    let row_height = table_row_height(ctx, theme);
+    for piece in &mut pieces {
+        if piece.byte_range.start.0 < header_end && header > 0 {
+            piece.format.color = theme.level(1);
+        }
+        piece.format.line_height = Some(row_height);
+        piece.format.valign = egui::Align::Center;
+        // Avec une rangée plus haute que le texte, egui soulignerait sous
+        // la rangée : `table_grid` souligne les liens lui-même.
+        piece.format.underline = Stroke::NONE;
+    }
+    // Largeur de chaque cellule, mesurée avec ses mises en forme.
+    let measure = |range: (usize, usize)| -> f32 {
+        if range.0 == range.1 {
+            return 0.0;
+        }
+        let mut mini = LayoutJob {
+            text: text[range.0..range.1].to_owned(),
+            ..Default::default()
+        };
+        for piece in pieces
+            .iter()
+            .filter(|p| p.byte_range.start.0 >= range.0 && p.byte_range.end.0 <= range.1)
+        {
+            let mut piece = piece.clone();
+            piece.byte_range = ByteIndex(piece.byte_range.start.0 - range.0)
+                ..ByteIndex(piece.byte_range.end.0 - range.0);
+            mini.sections.push(piece);
+        }
+        ctx.fonts_mut(|f| f.layout_job(mini)).size().x
+    };
+    let widths: Vec<f32> = cells.iter().map(|c| measure((c.2, c.3))).collect();
+    let plain = TextFormat {
+        line_height: Some(row_height),
+        valign: egui::Align::Center,
+        ..TextFormat::simple(font(Kind::Table, theme), theme.text)
+    };
+    let tab = ctx
+        .fonts_mut(|f| f.layout_no_wrap("\t".to_owned(), plain.font_id.clone(), theme.text))
+        .size()
+        .x;
+    let pad = cell_padding(theme);
+    let min = theme.text_size * 1.5;
+    let mut column_widths = vec![min; columns];
+    for (cell, width) in cells.iter().zip(&widths) {
+        column_widths[cell.1] = column_widths[cell.1].max(*width);
+    }
+    let mut edges = vec![0.0];
+    for width in &column_widths {
+        edges.push(edges.last().unwrap() + width + 2.0 * pad);
+    }
+    let aligns: Vec<Align> = (0..columns)
+        .map(|c| table::shown_align(table, &grid, c))
+        .collect();
+    // Chaque cellule commence à sa place : l'espace qui la précède compte
+    // ce qu'a déjà avancé la rangée (texte et tabulation d'avant).
+    let mut sections = Vec::with_capacity(pieces.len() + cells.len());
+    let mut pieces = pieces.into_iter().peekable();
+    let mut x = 0.0;
+    for (i, &(_, col, start, end)) in cells.iter().enumerate() {
+        let free = column_widths[col] - widths[i];
+        let shift = match aligns[col] {
+            Align::Right => free,
+            Align::Center => (free * 0.5).round(),
+            _ => 0.0,
+        };
+        let target = edges[col] + pad + shift;
+        let mut first = true;
+        while let Some(piece) = pieces.next_if(|p| p.byte_range.end.0 <= end) {
+            let mut piece = piece;
+            if first {
+                piece.leading_space = target - x;
+                first = false;
+            }
+            sections.push(piece);
+        }
+        // Cellule vide : l'espace va au séparateur qui la suit (egui
+        // rattache celui d'une section vide en début de rangée à la rangée
+        // d'avant) ; à défaut, à une section vide.
+        let separator = pieces.next_if(|p| p.byte_range.start.0 == end);
+        if first && separator.is_none() {
+            sections.push(egui::text::LayoutSection {
+                leading_space: target - x,
+                byte_range: ByteIndex(start)..ByteIndex(start),
+                format: plain.clone(),
+            });
+        }
+        let leading = if first { target - x } else { 0.0 };
+        x = target + widths[i];
+        // Le séparateur qui suit (tabulation, retour à la ligne).
+        if let Some(mut separator) = separator {
+            separator.leading_space = leading;
+            let newline = text[end..].starts_with(table::ROW);
+            x = if newline { 0.0 } else { x + tab };
+            sections.push(separator);
+        }
+    }
+    sections.extend(pieces);
+    job.sections = sections;
+    job.wrap.max_width = f32::INFINITY;
+    (job, TableLayout { edges, header })
+}
+
+/// Trame d'un tableau mis en page (`galley`, posé en `origin`) : fond de
+/// l'en-tête, filets entre les cellules, traits (`Table::rules`) plus
+/// marqués, soulignement des liens (`links`). À peindre sous le texte.
+pub fn table_grid(
+    galley: &Galley,
+    origin: egui::Pos2,
+    layout: &TableLayout,
+    (table, links): (&crate::table::Table, &[Link]),
+    theme: &DocTheme,
+) -> Vec<Shape> {
+    let mut shapes = Vec::new();
+    // Liens soulignés sous leurs caractères (positions en caractères :
+    // chaque rangée compte son retour à la ligne).
+    let mut at = 0;
+    for row in &galley.rows {
+        for glyph in &row.row.glyphs {
+            if links.iter().any(|l| l.start <= at && at < l.end) {
+                let y = origin.y + row.pos.y + glyph.pos.y - glyph.font_ascent + glyph.font_height;
+                let x = origin.x + row.pos.x + glyph.pos.x;
+                shapes.push(Shape::line_segment(
+                    [pos2(x, y), pos2(x + glyph.advance_width, y)],
+                    Stroke::new(1.0, theme.link),
+                ));
+            }
+            at += 1;
+        }
+        at += usize::from(row.ends_with_newline);
+    }
+    let rows: Vec<Rect> = galley
+        .rows
+        .iter()
+        .map(|r| r.rect().translate(origin.to_vec2()))
+        .collect();
+    let (Some(first), Some(last)) = (rows.first(), rows.last()) else {
+        return shapes;
+    };
+    let (left, right) = (origin.x, origin.x + layout.width());
+    let (top, bottom) = (first.top(), last.bottom());
+    if layout.header > 0 {
+        let end = rows[layout.header.min(rows.len()) - 1].bottom();
+        shapes.push(Shape::rect_filled(
+            Rect::from_min_max(pos2(left, top), pos2(right, end)),
+            0.0,
+            theme.code_background,
+        ));
+    }
+    let thin = Stroke::new(1.0, theme.done_text.gamma_multiply(0.6));
+    let strong = Stroke::new(1.5, theme.text);
+    // Bords entre les rangées : 0 (haut) … le nombre de rangées (bas).
+    let ys: Vec<f32> = std::iter::once(top)
+        .chain(rows.iter().map(|r| r.bottom()))
+        .collect();
+    for (r, &y) in ys.iter().enumerate() {
+        let stroke = if table.rules.contains(&r) {
+            strong
+        } else {
+            thin
+        };
+        shapes.push(Shape::line_segment([pos2(left, y), pos2(right, y)], stroke));
+    }
+    for &edge in &layout.edges {
+        let x = origin.x + edge;
+        shapes.push(Shape::line_segment([pos2(x, top), pos2(x, bottom)], thin));
+    }
+    shapes
+}
+
 pub(crate) fn format(kind: Kind, theme: &DocTheme) -> TextFormat {
     let mut format = TextFormat::simple(font(kind, theme), color(kind, theme));
     if let Kind::Item { checked: true, .. } = kind {
@@ -856,7 +1108,12 @@ impl BlockCursor {
         let index = range.primary.index.0;
         let here = galley.pos_from_cursor(range.primary);
         let text = galley.text();
-        let under_cursor = text.char_indices().nth(index).filter(|(_, c)| *c != '\n');
+        // Une tabulation sépare deux cellules d'un tableau : le pavé ne
+        // s'étend pas jusqu'à la cellule suivante.
+        let under_cursor = text
+            .char_indices()
+            .nth(index)
+            .filter(|(_, c)| *c != '\n' && *c != '\t');
         // Largeur du caractère recouvert ; en fin de ligne, une demi-hauteur.
         let next = galley.pos_from_cursor(CCursor::new(index + 1));
         let width = match under_cursor {

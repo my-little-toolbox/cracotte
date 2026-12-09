@@ -159,6 +159,21 @@ pub enum Command {
     AskCode,
     /// Tab (`1`) ou Maj+Tab (`-1`) dans un bloc de code : indenter.
     CodeIndent(i32),
+    /// Tableau : convertir le paragraphe du curseur, ou en insérer un
+    /// (taille saisie dans la barre d'état).
+    AskTable,
+    /// Tab (`1`) ou Maj+Tab (`-1`) dans un tableau : cellule suivante ou
+    /// précédente.
+    TableCell(i32),
+    /// Modifier la structure du tableau du curseur.
+    Table(cracotte::ops::TableOp),
+    /// Trier les rangées du tableau (question d'une lettre).
+    TableSort,
+    /// Somme de la colonne du curseur.
+    TableSum,
+    /// Formule de la colonne (vrai) ou de la cellule du curseur, saisie
+    /// dans la barre d'état.
+    AskFormula(bool),
     /// Image collée (Ctrl+V) : l'intégrer au curseur.
     PasteImage,
     /// Intégrer au document l'image liée sous le curseur.
@@ -601,6 +616,17 @@ impl CracotteApp {
             Command::AgendaFile(add) => self.agenda_file(add),
             Command::AskImage => self.ask_image(),
             Command::AskCode => self.start_code_prompt(),
+            Command::AskTable => self.start_table(),
+            Command::TableCell(delta) => {
+                let buffer = self.buffer_mut();
+                if editor::table_step(&mut buffer.doc, &mut buffer.editor, delta) {
+                    buffer.refresh_dirty();
+                }
+            }
+            Command::Table(op) => self.table_command(op),
+            Command::TableSort => self.ask_sort(),
+            Command::TableSum => self.table_sum(),
+            Command::AskFormula(column) => self.start_formula(column),
             Command::CodeIndent(delta) => {
                 let buffer = self.buffer_mut();
                 if editor::indent_code(&mut buffer.doc, &mut buffer.editor, delta) {

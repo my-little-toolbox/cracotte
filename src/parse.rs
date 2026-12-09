@@ -25,6 +25,9 @@ pub fn parse(source: &str) -> Document {
     // Bloc de code en cours de lecture (`@code rust` puis ses lignes, telles
     // quelles, jusqu'à `@end code`) : son langage et ses lignes.
     let mut code: Option<(String, Vec<String>)> = None;
+    // Tableau en cours de lecture : ses rangées (cellules telles
+    // qu'écrites, liens compris), ses traits et son alignement.
+    let mut table: Option<(Vec<Vec<String>>, crate::table::Table)> = None;
     for line in source.lines() {
         if let Some((_, lines)) = &mut code {
             if line.trim_end_matches('\r') == syntax::CODE_END {
@@ -52,7 +55,24 @@ pub fn parse(source: &str) -> Document {
         if matches!(class, Line::Planning(_)) && !after_heading {
             class = Line::Text(line);
         }
+        if !matches!(class, Line::TableRow(_) | Line::TableRule) {
+            end_table(&mut doc, table.take());
+        }
         match class {
+            Line::TableRow(row) => {
+                glued = true;
+                let (rows, meta) = table.get_or_insert_default();
+                let cells = syntax::table_cells(row);
+                match syntax::table_alignment(&cells) {
+                    Some(align) if meta.align.is_empty() => meta.align = align,
+                    _ => rows.push(cells),
+                }
+            }
+            Line::TableRule => {
+                glued = true;
+                let (rows, meta) = table.get_or_insert_default();
+                meta.rules.push(rows.len());
+            }
             Line::Blank => glued = false,
             Line::Planning(planning) => {
                 if let Some(last) = doc.blocks.last_mut() {
@@ -170,6 +190,7 @@ pub fn parse(source: &str) -> Document {
     }
     end_data(&mut doc, data);
     end_code(&mut doc, code);
+    end_table(&mut doc, table);
     // Liens `[texte](cible)` et dates `<…>` : lus une fois les lignes réunies
     // (pas dans le code, pris tel quel).
     for block in doc
@@ -195,6 +216,20 @@ fn end_code(doc: &mut Document, code: Option<(String, Vec<String>)>) {
     };
     let mut block = doc.new_block(Kind::Code, lines.join("\n"));
     block.lang = lang;
+    doc.blocks.push(block);
+}
+
+/// Fin d'un tableau : rangées mises à la même largeur, cellules réunies
+/// dans le texte du bloc (liens et dates lus ensuite, comme ailleurs).
+fn end_table(doc: &mut Document, table: Option<(Vec<Vec<String>>, crate::table::Table)>) {
+    let Some((mut rows, mut meta)) = table else {
+        return;
+    };
+    let columns = crate::table::columns(&rows).max(meta.align.len());
+    crate::table::square(&mut rows, columns);
+    meta.fit(rows.len(), columns);
+    let mut block = doc.new_block(Kind::Table, crate::table::join(&rows));
+    block.table = meta;
     doc.blocks.push(block);
 }
 
@@ -298,6 +333,7 @@ fn write(doc: &Document, without_view: bool) -> String {
                 out.push_str(syntax::CODE_END);
                 out.push('\n');
             }
+            Kind::Table => table(&mut out, block),
             Kind::Directive { .. } | Kind::Image => {
                 for line in block.text.lines() {
                     out.push('@');
@@ -329,6 +365,77 @@ fn write(doc: &Document, without_view: bool) -> String {
         }
     }
     out
+}
+
+/// Un tableau comme dans Org, colonnes alignées : `| a | b |`,
+/// `|---+---|`, et en tête `| <l> | <r> |` si un alignement est imposé.
+fn table(out: &mut String, block: &Block) {
+    use crate::table::{self, Align};
+    let written = inline::write(&block.text, &block.links, &block.stamps);
+    let mut rows: Vec<Vec<String>> = table::grid(&written)
+        .iter()
+        .map(|row| row.iter().map(|c| syntax::escape_cell(c.trim())).collect())
+        .collect();
+    let columns = table::columns(&rows).max(block.table.align.len());
+    table::square(&mut rows, columns);
+    let cookies: Option<Vec<String>> =
+        block
+            .table
+            .align
+            .iter()
+            .any(|a| *a != Align::Auto)
+            .then(|| {
+                (0..columns)
+                    .map(|c| {
+                        block
+                            .table
+                            .align_of(c)
+                            .letter()
+                            .map_or(String::new(), |l| format!("<{l}>"))
+                    })
+                    .collect()
+            });
+    let widths: Vec<usize> = (0..columns)
+        .map(|c| {
+            rows.iter()
+                .chain(&cookies)
+                .map(|r| r[c].chars().count())
+                .max()
+                .unwrap_or(0)
+        })
+        .collect();
+    let plain = table::grid(&block.text);
+    let right: Vec<bool> = (0..columns)
+        .map(|c| table::shown_align(&block.table, &plain, c) == Align::Right)
+        .collect();
+    let line = |cells: &[String], out: &mut String| {
+        out.push('|');
+        for (c, cell) in cells.iter().enumerate() {
+            let pad = " ".repeat(widths[c] - cell.chars().count());
+            if right[c] && cookies.as_ref().is_none_or(|k| k[c] != *cell) {
+                out.push_str(&format!(" {pad}{cell} |"));
+            } else {
+                out.push_str(&format!(" {cell}{pad} |"));
+            }
+        }
+        out.push('\n');
+    };
+    let rule = |out: &mut String| {
+        let dashes: Vec<String> = widths.iter().map(|w| "-".repeat(w + 2)).collect();
+        out.push_str(&format!("|{}|\n", dashes.join("+")));
+    };
+    if let Some(cookies) = &cookies {
+        line(cookies, out);
+    }
+    for (r, row) in rows.iter().enumerate() {
+        if block.table.rules.contains(&r) {
+            rule(out);
+        }
+        line(row, out);
+    }
+    if block.table.rules.contains(&rows.len()) {
+        rule(out);
+    }
 }
 
 /// `** TODO [#A] texte [%] :a:b:`.
@@ -577,6 +684,34 @@ mod tests {
         doc.push(Kind::Code, String::new());
         doc.push(Kind::Code, "  seul".to_owned());
         doc.push(Kind::Paragraph, "@code rust\n@end code".to_owned());
+        // Tableaux : traits (en haut, au milieu, en bas), alignement imposé,
+        // `|` dans une cellule, lien et date dans une cellule, cellules
+        // vides, formule collée ; deux tableaux qui se suivent ; un texte
+        // qui ressemble à un tableau.
+        doc.push(Kind::Heading(1), "Tableaux".to_owned());
+        let mut table = doc.new_block(
+            Kind::Table,
+            "Nom\tPrix\tNote\nlien\t2\ta | b\n\t\t\\|\nle mar. 8 déc. 2026\t-3,5\t".to_owned(),
+        );
+        table.table = crate::table::Table {
+            rules: vec![0, 1, 3, 4],
+            align: vec![crate::table::Align::Auto, crate::table::Align::Center],
+        };
+        table.links = vec![crate::document::Link {
+            start: 14,
+            end: 18,
+            target: "https://exemple.fr/a|b".into(),
+        }];
+        table.stamps = vec![crate::document::Stamp {
+            start: 35,
+            end: 51,
+            time: stamp("<2026-12-08 Tue>"),
+        }];
+        doc.blocks.push(table);
+        doc.push(Kind::Directive { local: true }, "formula $2=$2".to_owned());
+        doc.push(Kind::Table, String::new());
+        doc.push(Kind::Table, "seul".to_owned());
+        doc.push(Kind::Paragraph, "| pas un tableau |\n|---|".to_owned());
         // Images : liée sous un titre, intégrée (deux fois la même, données
         // écrites une fois), une autre clef gardée, et un texte qui
         // ressemble à des données.
@@ -648,6 +783,37 @@ mod tests {
                 .collect::<Vec<_>>()
         };
         assert_eq!(dates(&back), dates(&doc), "{text}");
+        let tables = |d: &Document| {
+            d.blocks
+                .iter()
+                .map(|b| (b.table.clone(), b.links.clone()))
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(tables(&back), tables(&doc), "{text}");
+        assert!(
+            text.contains(
+                "* Tableaux
+|                                 | <c>  |        |
+|---------------------------------+------+--------|
+| Nom                             | Prix | Note   |
+|---------------------------------+------+--------|
+| [lien](https://exemple.fr/a\\|b) | 2    | a \\| b |
+|                                 |      | \\\\\\|   |
+|---------------------------------+------+--------|
+| le <2026-12-08 Tue>             | -3,5 |        |
+|---------------------------------+------+--------|
+@formula $2=$2
+
+|  |
+
+| seul |
+
+\\| pas un tableau |
+\\|---|
+"
+            ),
+            "{text}"
+        );
         assert_eq!(back.blobs, doc.blobs);
         assert_eq!(serialize(&back), text);
     }
@@ -730,7 +896,7 @@ mod tests {
         let doc = parse(include_str!("../exemples/demo.crac"));
         let dated = doc.blocks.iter().filter(|b| !b.planning.is_empty()).count();
         let stamps: usize = doc.blocks.iter().map(|b| b.stamps.len()).sum();
-        assert_eq!((dated, stamps), (4, 3));
+        assert_eq!((dated, stamps), (4, 4));
         let images = doc.blocks.iter().filter(|b| b.kind == Kind::Image).count();
         assert_eq!((images, doc.blobs.len()), (2, 1));
         assert!(crate::picture::probe(&doc.blobs["img1"].data).is_ok());

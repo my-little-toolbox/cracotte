@@ -1,7 +1,8 @@
 //! Raccourcis composés, à la manière d'Emacs : Ctrl+<préfixe> puis une
 //! touche. Le préfixe est mnémonique (f : fichier, t : titre, k : case,
 //! « checK », e : état d'une tâche, g : étiquette, « taG », j : date,
-//! « Jour », r : agenda, « Rendez-vous », o : objet (image), h : aide…). Ctrl+C, Ctrl+V, Ctrl+X restent copier, coller,
+//! « Jour », r : agenda, « Rendez-vous », o : objet (image), l : tableau,
+//! « tabLeau », h : aide…). Ctrl+C, Ctrl+V, Ctrl+X restent copier, coller,
 //! couper. Échap annule un préfixe en attente ; `h` après n'importe quel
 //! préfixe ouvre sa page du manuel (`manual/*.crac`) dans le buffer du bas.
 //!
@@ -20,7 +21,7 @@
 //! lui parviennent pas).
 
 use cracotte::document::{Kind, Plan, Priority, TodoState};
-use cracotte::ops::{NewBlock, Op};
+use cracotte::ops::{NewBlock, Op, TableOp};
 use cracotte::outline::Step;
 use eframe::egui::{Event, Key, Modifiers};
 
@@ -40,6 +41,7 @@ pub enum Menu {
     Block,
     Link,
     Object,
+    Table,
     Tag,
     Date,
     View,
@@ -62,7 +64,7 @@ const fn prefix(key: char, name: &'static str, page: &'static str) -> Prefix {
 }
 
 /// Les préfixes, dans l'ordre des menus et de l'aide.
-pub const PREFIXES: [Prefix; 13] = [
+pub const PREFIXES: [Prefix; 14] = [
     prefix('f', "Fichier", "fichier"),
     prefix('t', "Titre", "titre"),
     prefix('k', "Case à cocher", "case"),
@@ -71,6 +73,7 @@ pub const PREFIXES: [Prefix; 13] = [
     prefix('b', "Bloc", "bloc"),
     prefix('n', "Lien", "liens"),
     prefix('o', "Objet", "objets"),
+    prefix('l', "Tableau", "tableau"),
     prefix('g', "Étiquette", "etiquettes"),
     prefix('j', "Date", "dates"),
     prefix('r', "Agenda", "agenda"),
@@ -107,6 +110,10 @@ const fn bind(
 
 const fn op(op: Op) -> Command {
     Command::Block(op)
+}
+
+const fn table(op: TableOp) -> Command {
+    Command::Table(op)
 }
 
 const ITEM: Kind = Kind::Item {
@@ -403,6 +410,104 @@ pub const BINDINGS: &[Binding] = &[
         "Supprimer le lien",
         Menu::Link,
         Command::LinkRemove,
+    ),
+    // Tableau (« tabLeau »)
+    bind(('l', 'n'), "Tableau…", Menu::Insert, Command::AskTable),
+    bind(
+        ('l', 'r'),
+        "Insérer une rangée au-dessus",
+        Menu::Table,
+        table(TableOp::InsertRow(false)),
+    ),
+    bind(
+        ('l', 's'),
+        "Insérer une rangée au-dessous",
+        Menu::Table,
+        table(TableOp::InsertRow(true)),
+    ),
+    bind(
+        ('l', 'c'),
+        "Insérer une colonne à gauche",
+        Menu::Table,
+        table(TableOp::InsertColumn),
+    ),
+    bind(
+        ('l', 'd'),
+        "Supprimer la rangée",
+        Menu::Table,
+        table(TableOp::DeleteRow),
+    ),
+    bind(
+        ('l', 'x'),
+        "Supprimer la colonne",
+        Menu::Table,
+        table(TableOp::DeleteColumn),
+    ),
+    bind(
+        ('l', '↑'),
+        "Monter la rangée",
+        Menu::Table,
+        table(TableOp::MoveRow(-1)),
+    ),
+    bind(
+        ('l', '↓'),
+        "Descendre la rangée",
+        Menu::Table,
+        table(TableOp::MoveRow(1)),
+    ),
+    bind(
+        ('l', '←'),
+        "Déplacer la colonne à gauche",
+        Menu::Table,
+        table(TableOp::MoveColumn(-1)),
+    ),
+    bind(
+        ('l', '→'),
+        "Déplacer la colonne à droite",
+        Menu::Table,
+        table(TableOp::MoveColumn(1)),
+    ),
+    bind(
+        ('l', '-'),
+        "Trait sous la rangée (poser / retirer)",
+        Menu::Table,
+        table(TableOp::ToggleRule),
+    ),
+    bind(
+        ('l', 'a'),
+        "Alignement de la colonne",
+        Menu::Table,
+        table(TableOp::CycleAlign),
+    ),
+    bind(
+        ('l', 'v'),
+        "Vider la cellule",
+        Menu::Table,
+        table(TableOp::ClearCell),
+    ),
+    bind(
+        ('l', 't'),
+        "Trier les rangées…",
+        Menu::Table,
+        Command::TableSort,
+    ),
+    bind(
+        ('l', '+'),
+        "Somme de la colonne",
+        Menu::Table,
+        Command::TableSum,
+    ),
+    bind(
+        ('l', 'f'),
+        "Formule de la colonne…",
+        Menu::Table,
+        Command::AskFormula(true),
+    ),
+    bind(
+        ('l', ':'),
+        "Formule de la cellule…",
+        Menu::Table,
+        Command::AskFormula(false),
     ),
     // Étiquettes (« taG »)
     bind(
@@ -708,6 +813,18 @@ const KEYWORDS: &[((char, char), &str)] = &[
         "source programme langage coloration syntaxique insérer",
     ),
     (('o', 'e'), "photo picture embarquer"),
+    (('l', 'n'), "table grille tableur insérer convertir csv"),
+    (('l', 'r'), "ligne table ajouter"),
+    (('l', 's'), "ligne table ajouter"),
+    (('l', 'c'), "table ajouter"),
+    (('l', 'd'), "ligne table effacer retirer"),
+    (('l', 'x'), "table effacer retirer"),
+    (('l', '-'), "ligne horizontale séparateur hline table"),
+    (('l', 'a'), "aligner droite gauche centre table"),
+    (('l', 't'), "classer ordre table"),
+    (('l', '+'), "total additionner table"),
+    (('l', 'f'), "calcul tableur table"),
+    (('l', ':'), "calcul tableur table"),
     (('o', '+'), "photo taille grossir"),
     (('o', '-'), "photo taille"),
     (('h', 'h'), "manuel documentation sommaire"),

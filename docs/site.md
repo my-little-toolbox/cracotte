@@ -208,6 +208,7 @@ qui a changé.
 | cases à cocher | liste imbriquée, cases cochées ou non (non modifiables) |
 | date | texte en français, balise `<time>` |
 | image | image, à sa taille (`@image.size`), `@image.alt` comme texte de remplacement |
+| tableau | `<table class="table">` : rangées d'en-tête (au-dessus du premier trait) en `<thead>` et `<th>`, chaque groupe entre deux traits dans son `<tbody>`, colonnes alignées par les classes `r` (à droite) et `c` (au centre) ; les formules n'apparaissent pas, seulement leurs résultats (voir [tableaux](format/tableaux.md)) |
 | bloc de code | `<pre class="code"><code class="language-…">`, coloré par des `<span>` (classes `k` mots-clés, `t` types, `s` chaînes, `c` commentaires, `n` nombres, `f` fonctions) dont `style.css` donne les couleurs, celles du thème (voir [blocs de code](format/code.md)) |
 | instructions, état des tâches, priorités, étiquettes, échéances | rien |
 

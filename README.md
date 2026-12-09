@@ -169,6 +169,18 @@ elle, un `.crac` aurait l'icône d'un fichier texte. Wasabi a la même.
   Entrée garde l'indentation (et ne sort jamais du bloc), Tab et Maj+Tab
   indentent ou désindentent (la sélection aussi) ; ↑ et ↓ en sortent. Les couleurs viennent du thème et suivent dans le site
   publié (classes CSS de `style.css`).
+- **Tableaux** comme ceux d'Org (`| a | b |` dans le fichier), édités
+  dans la page : colonnes à la largeur de leur plus large cellule, nombres
+  à droite, traits entre des groupes de rangées (au-dessus du premier :
+  l'en-tête). Tab et Maj+Tab passent d'une cellule à l'autre, Entrée à la
+  rangée suivante (et en ajoutent une au bout) ; `Ctrl+L n` crée un
+  tableau (taille dans la barre d'état) ou convertit le paragraphe du
+  curseur (tableau collé, CSV) ; `Ctrl+L` insère, retire, déplace rangées
+  et colonnes, pose des traits, aligne, trie (`[a]lphabétique,
+  [n]umérique, [d]ate…`), additionne une colonne. Formules du tableur
+  d'Org (`$4=$2*$3`, `@>$2=vsum(@I..@II)`, `;%.2f`), recalculées à chaque
+  modification, rangées dans des instructions `@formula` ; liens et dates
+  dans les cellules. Dans le site : `<table>`, en-tête `<thead>`.
 - **Étiquettes** (les *tags* d'Org) sur les titres, affichées en badges
   (`:projet:bon à savoir:` en fin de ligne dans le fichier) : `Ctrl+G n` en
   ajoute (saisies dans la barre d'état, séparées par des virgules, espaces
@@ -251,6 +263,7 @@ touche. Le préfixe en attente s'affiche dans le buffer de raccourcis, en bas
 | Ctrl+B | Bloc | `↑` monter le bloc, `↓` descendre |
 | Ctrl+N | Lien | `n` créer un lien, `e` le modifier, `d` le supprimer |
 | Ctrl+O | Objet | `c` bloc de code (ou changer son langage), `i` insérer une image (liée ou intégrée), `e` intégrer l'image liée, `+` / `-` agrandir / réduire l'image, `o` taille d'origine |
+| Ctrl+L | Tableau (« tabLeau ») | `n` nouveau tableau (ou convertir le paragraphe), `r` / `s` insérer une rangée au-dessus / au-dessous, `c` insérer une colonne à gauche, `d` supprimer la rangée, `x` supprimer la colonne, `↑` / `↓` monter / descendre la rangée, `←` / `→` déplacer la colonne, `-` trait sous la rangée, `a` alignement de la colonne, `v` vider la cellule, `t` trier les rangées, `+` somme de la colonne, `f` formule de la colonne, `:` formule de la cellule |
 | Ctrl+G | Étiquette (« taG ») | `n` ajouter des étiquettes au titre, `d` en retirer une |
 | Ctrl+J | Date (« Jour ») | `.` date au curseur (ou la modifier), `!` date inactive, `p` prévoir, `e` échéance, `r` retirer la date prévue ou l'échéance, `→` / `←` jour suivant / précédent, `a` active / inactive, `m` montrer les échéances proches |
 | Ctrl+R | Agenda (« Rendez-vous ») | `a` semaine, `j` jour, `m` calendrier du mois, `→` / `←` période suivante / précédente, `.` aujourd'hui, `p` rappels du jour, `t` tâches à faire, `g` titres par étiquettes, `r` rechercher, `+` / `-` ajouter / retirer le document de l'agenda, `l` fichiers de l'agenda |
@@ -276,6 +289,8 @@ Touches de frappe (dans le texte) :
 | Retour arrière en début de bloc | titre ou case → texte ; texte → rejoint le bloc précédent |
 | Suppr en fin de bloc | rattache le bloc suivant |
 | ↑ / ↓ en haut / en bas d'un bloc | bloc précédent / suivant |
+| Tab / Maj+Tab dans un tableau | cellule suivante / précédente (Tab ajoute une rangée au bout) |
+| Entrée dans un tableau | rangée suivante (en ajoute une au bout ; sur une dernière rangée vide : sort du tableau) |
 | Tab | section repliée → sous-titres → dépliée (comme Org) |
 | Maj+Tab | document : vue d'ensemble → tous les titres → tout déplié |
 | Ctrl+↑ / Ctrl+↓ | titre précédent / suivant |
@@ -334,6 +349,9 @@ src/inline.rs           liens et dates dans le texte : [texte](cible) ↔ Link, 
 src/instruction.rs      instructions @… ; état d'affichage (@fold, @cursor)
 src/picture.rs          images (@image, données @data en base64), compression, textures
 src/code.rs             blocs de code : langages, coloration syntaxique
+src/table.rs            tableaux : cellules, alignement, tri, conversion d'un texte
+src/formula.rs          formules des tableaux (tableur d'Org) : lecture, calcul
+src/ops/tables.rs       opérations sur les tableaux (cellules, rangées, colonnes, formules)
 src/fold.rs             repli des sections
 src/search.rs           recherche dans le document
 src/date.rs             dates : calendrier, répétitions, saisie en français
@@ -357,6 +375,7 @@ src/app/prompts.rs      saisies sur le document : lien, étiquettes, dates, rech
 src/app/directives.rs   formulaire d'une instruction : ouverture et application
 src/app/images.rs       images : insérer, lier ou intégrer, coller, taille au clavier
 src/app/code.rs         blocs de code : saisie du langage (Ctrl+O c)
+src/app/table.rs        tableaux : taille, formules, tri, somme (Ctrl+L)
 src/app/agenda_actions.rs agenda : vues, entrées, fichiers de l'agenda
 src/app/themes.rs       préférences et thème
 src/app/list.rs         ce que partagent les listes du buffer du bas

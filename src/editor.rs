@@ -8,6 +8,9 @@
 //!   texte, un paragraphe rejoint le bloc précédent ; Suppr en fin de bloc
 //!   rattache le suivant ;
 //! - ↑ sur la première ligne, ↓ sur la dernière : bloc précédent, suivant ;
+//! - dans un tableau, Entrée passe à la rangée suivante (et en ajoute une
+//!   sous la dernière), Tab et Maj+Tab d'une cellule à l'autre
+//!   (`table_step`, appelé par l'application) ;
 //! - un clic sur un lien, ou Entrée quand le curseur est sur un lien, le
 //!   « suit » : sa cible est déposée dans `EditorState::followed`, que
 //!   l'application ouvre.
@@ -153,6 +156,10 @@ enum Action {
     Remove,
     /// Entrée dans un bloc de code, curseur en `at`.
     CodeEnter(usize),
+    /// Entrée dans un tableau, curseur en `at` : rangée suivante.
+    TableEnter(usize),
+    /// Touche prise sans effet (Retour arrière au début d'une cellule).
+    Stay,
 }
 
 /// Applique `op` au bloc courant (raccourcis, menus). Vrai si le document a
@@ -205,6 +212,49 @@ pub fn indent_code(doc: &mut Document, state: &mut EditorState, delta: i32) -> b
         state.focus_range(caret, anchor);
     }
     true
+}
+
+/// Le curseur est dans un tableau modifiable : Tab et Maj+Tab passent
+/// d'une cellule à l'autre au lieu de replier.
+pub fn in_table(doc: &Document, state: &EditorState) -> bool {
+    !state.read_only && table_index(doc, state).is_some()
+}
+
+/// Bloc du tableau où se trouve le curseur.
+pub fn table_index(doc: &Document, state: &EditorState) -> Option<usize> {
+    if state.in_title {
+        return None;
+    }
+    let index = doc.index_of(state.current?.block)?;
+    (doc.blocks[index].kind == Kind::Table).then_some(index)
+}
+
+/// Tab (`1`) ou Maj+Tab (`-1`) dans un tableau : cellule suivante ou
+/// précédente (Tab dans la dernière ajoute une rangée). Vrai si le
+/// document a changé.
+pub fn table_step(doc: &mut Document, state: &mut EditorState, delta: i32) -> bool {
+    let (Some(index), Some(caret)) = (table_index(doc, state), state.current) else {
+        return false;
+    };
+    let Some((caret, changed)) = ops::table_step(doc, index, caret.at, delta) else {
+        return false;
+    };
+    state.current = Some(caret);
+    state.focus(caret);
+    changed
+}
+
+/// Applique `op` au tableau du curseur (Ctrl+L …). Vrai si le document a
+/// changé ; le curseur garde sa cellule.
+pub fn apply_table(doc: &mut Document, state: &mut EditorState, op: ops::TableOp) -> bool {
+    let (Some(index), Some(caret)) = (table_index(doc, state), state.current) else {
+        return false;
+    };
+    let result = ops::table_op(doc, index, caret.at, op);
+    let caret = result.unwrap_or(caret);
+    state.current = Some(caret);
+    state.focus(caret);
+    result.is_some()
 }
 
 /// Tab : la section du bloc courant (son titre, ou le titre au-dessus)
@@ -563,6 +613,9 @@ fn block(
     if kind == Kind::Code {
         return code(ui, doc, line, id, theme, state, (request, reveal, &found));
     }
+    if kind == Kind::Table {
+        return table(ui, doc, line, id, theme, state, (request, reveal, &found));
+    }
 
     ui.horizontal_top(|ui| {
         ui.add_space(style::indent(
@@ -827,6 +880,149 @@ fn code(
     changed
 }
 
+/// Un tableau : un seul champ dont le texte (cellules séparées par des
+/// tabulations, rangées par des retours à la ligne) est mis en colonnes
+/// par `style::table_job`, sur sa trame (`style::table_grid`). Une frappe
+/// remet le tableau d'aplomb et recalcule ses formules
+/// (`ops::table_edited`). Vrai si le document a changé.
+fn table(
+    ui: &mut Ui,
+    doc: &mut Document,
+    line: &Visible,
+    id: Id,
+    theme: &DocTheme,
+    state: &mut EditorState,
+    (request, reveal, found): Wanted,
+) -> bool {
+    let index = line.index;
+    let block = &mut doc.blocks[index];
+    let block_id = block.id;
+    let mut changed = false;
+    let mut edited_at = None;
+    ui.horizontal_top(|ui| {
+        ui.add_space(style::indent(
+            Kind::Table,
+            line.section,
+            ui.spacing().item_spacing.x,
+            theme,
+        ));
+        let meta = block.table.clone();
+        let spans = (&block.links[..], &block.stamps[..]);
+        let mut geometry = style::TableLayout::default();
+        let mut layouter = |ui: &Ui, text: &dyn TextBuffer, _wrap_width: f32| -> Arc<Galley> {
+            let mut job = style::job(
+                text.as_str(),
+                Kind::Table,
+                Default::default(),
+                spans,
+                theme,
+                f32::INFINITY,
+            );
+            style::highlight(&mut job, found, theme);
+            let (job, layout) = style::table_job(ui.ctx(), &meta, job, theme);
+            geometry = layout;
+            ui.ctx().fonts_mut(|f| f.layout_job(job))
+        };
+        let before = block.text.clone();
+        // Trame sous le texte : sa place est réservée avant le champ.
+        let grid = ui.painter().add(egui::Shape::Noop);
+        let cursor = style::BlockCursor::before(ui);
+        let mut fixed: &str = &before;
+        let text: &mut dyn TextBuffer = if state.read_only {
+            &mut fixed
+        } else {
+            &mut block.text
+        };
+        let output = TextEdit::multiline(text)
+            .id(id)
+            .frame(Frame::new())
+            .margin(Margin::ZERO)
+            .desired_width(ui.available_width())
+            .desired_rows(1)
+            .return_key(None)
+            .layouter(&mut layouter)
+            .show(ui);
+        cursor.paint(ui, &output, theme.cursor, theme.background);
+        ui.painter().set(
+            grid,
+            egui::Shape::Vec(style::table_grid(
+                &output.galley,
+                output.galley_pos,
+                &geometry,
+                (&block.table, &block.links),
+                theme,
+            )),
+        );
+        if output.response.changed() {
+            changed = true;
+            block.follow_text(&before);
+            edited_at = output.cursor_range.map(|r| r.primary.index.0);
+        }
+        // Un clic dans une cellule y met le curseur : egui le mettrait
+        // parfois dans la suivante (la tabulation qui les sépare, invisible,
+        // occupe la droite d'une cellule courte).
+        if output.response.clicked()
+            && let (Some(pos), Some(range)) =
+                (output.response.interact_pointer_pos(), output.cursor_range)
+            && let Some((cell, left)) =
+                clicked_cell(&output.galley, &geometry, pos - output.galley_pos)
+            && crate::table::locate(&block.text, range.primary.index.0).0 != cell
+        {
+            let grid = crate::table::grid(&block.text);
+            let offset = if left { 0 } else { usize::MAX };
+            if cell.row < grid.len() && cell.col < grid[cell.row].len() {
+                let at = crate::table::position(&grid, cell, offset);
+                state.focus(Caret {
+                    block: block_id,
+                    at,
+                });
+            }
+        }
+        let pointed = output
+            .response
+            .hover_pos()
+            .and_then(|pos| style::link_at(&output.galley, &block.links, pos - output.galley_pos));
+        if let Some(link) = pointed {
+            ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
+            if output.response.clicked() {
+                state.followed = Some(link.target.clone());
+            }
+        }
+        track(ui, &output, block_id, (request, reveal), theme, state);
+    });
+    // Tableau remis d'aplomb (collage de plusieurs lignes…), formules
+    // recalculées : le curseur garde sa cellule.
+    if let Some(at) = edited_at
+        && let Some(caret) = ops::table_edited(doc, index, at)
+    {
+        state.current = Some(caret);
+        state.focus(caret);
+    }
+    changed
+}
+
+/// Cellule sous le point `at` (relatif au texte du tableau) : sa rangée
+/// et sa colonne, et si le point est dans sa moitié gauche.
+fn clicked_cell(
+    galley: &Galley,
+    layout: &style::TableLayout,
+    at: Vec2,
+) -> Option<(crate::table::Cell, bool)> {
+    let last = galley.rows.len().checked_sub(1)?;
+    let row = galley
+        .rows
+        .iter()
+        .position(|r| at.y < r.max_y())
+        .unwrap_or(last);
+    let edges = &layout.edges;
+    let col = edges
+        .windows(2)
+        .position(|w| at.x < w[1])
+        .unwrap_or(edges.len().checked_sub(2)?);
+    let middle = (edges[col] + edges[col + 1]) * 0.5;
+    Some((crate::table::Cell { row, col }, at.x < middle))
+}
+
 /// Une image : dessinée à sa taille, sélectionnée d'un clic (le curseur
 /// est dessus), redimensionnée par ses poignées (bord droit, bord bas, coin
 /// bas droit). La taille ne s'écrit dans le document qu'une fois la
@@ -1016,7 +1212,29 @@ fn keyboard(
     {
         return Some(Action::Follow(link.target.clone()));
     }
-    if !read_only {
+    if !read_only && block.kind == Kind::Table {
+        // Entrée : rangée suivante. Retour arrière au début d'une cellule
+        // et Suppr à sa fin ne mangent pas le séparateur (un tableau
+        // vide redevient un paragraphe).
+        let chars: Vec<char> = block.text.chars().collect();
+        let separator = |c: Option<&char>| c.is_none_or(|c| matches!(c, '\t' | '\n'));
+        if take_key(ui, Key::Enter, Modifiers::NONE) {
+            return Some(Action::TableEnter(at));
+        }
+        if collapsed
+            && separator(at.checked_sub(1).and_then(|i| chars.get(i)))
+            && take_key(ui, Key::Backspace, Modifiers::NONE)
+        {
+            return Some(if chars.is_empty() {
+                Action::JoinPrevious
+            } else {
+                Action::Stay
+            });
+        }
+        if collapsed && separator(chars.get(at)) && take_key(ui, Key::Delete, Modifiers::NONE) {
+            return Some(Action::Stay);
+        }
+    } else if !read_only {
         // Dans le code, Entrée passe à la ligne (le champ s'en charge s'il
         // y a une sélection à remplacer).
         if block.kind == Kind::Code {
@@ -1068,6 +1286,14 @@ fn run(
         return false;
     }
     let caret = match action {
+        Action::Stay => return false,
+        Action::TableEnter(at) => {
+            let Some((caret, changed)) = ops::table_enter(doc, index, at) else {
+                return false;
+            };
+            state.focus(caret);
+            return changed;
+        }
         Action::Split(at) => ops::split(doc, index, at),
         Action::CodeEnter(at) => ops::code_enter(doc, index, at),
         Action::Remove => ops::remove_block(doc, index),
@@ -1099,14 +1325,18 @@ fn run(
                 None
             }
         }
-        // ↑ en tête d'un bloc de code tout en haut, ↓ au bas d'un bloc de
-        // code tout en bas : un paragraphe vide s'ouvre au-dessus ou
-        // au-dessous (on sort du code par les flèches, jamais par Entrée).
-        Action::FocusPrevious if position == 0 && doc.blocks[index].kind == Kind::Code => {
+        // ↑ en tête d'un bloc de code (ou d'un tableau) tout en haut, ↓ au
+        // bas d'un bloc de code tout en bas : un paragraphe vide s'ouvre
+        // au-dessus ou au-dessous (on sort du code par les flèches, jamais
+        // par Entrée).
+        Action::FocusPrevious
+            if position == 0 && matches!(doc.blocks[index].kind, Kind::Code | Kind::Table) =>
+        {
             Some(ops::insert_paragraph_before(doc, index))
         }
         Action::FocusNext
-            if position + 1 == lines.len() && doc.blocks[index].kind == Kind::Code =>
+            if position + 1 == lines.len()
+                && matches!(doc.blocks[index].kind, Kind::Code | Kind::Table) =>
         {
             ops::apply(doc, index, 0, Op::Insert(ops::NewBlock::Paragraph))
         }

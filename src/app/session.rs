@@ -169,6 +169,7 @@ impl CracotteApp {
                 Question::Unplan { .. } => "Aucune date retirée.",
                 Question::Image { .. } => "Aucune image insérée.",
                 Question::Decrypt { .. } => "Le document reste chiffré.",
+                Question::Sort { .. } => "Rien n'a été trié.",
             }
             .to_owned();
             return self.give_up();
@@ -183,6 +184,12 @@ impl CracotteApp {
                 && let Some(tag) = tags.get(i)
             {
                 self.untag(*buffer, *block, tag);
+            }
+            return;
+        }
+        if let Question::Sort { buffer, block } = &question {
+            if let Answer::Sort(key, reverse) = answer {
+                self.sort_table(*buffer, *block, key, reverse);
             }
             return;
         }
@@ -207,7 +214,8 @@ impl CracotteApp {
         | Question::Untag { buffer, .. }
         | Question::Unplan { buffer, .. }
         | Question::Image { buffer, .. }
-        | Question::Decrypt { buffer, .. }) = question;
+        | Question::Decrypt { buffer, .. }
+        | Question::Sort { buffer, .. }) = question;
         let Some(index) = self.buffers.iter().position(|b| b.id == buffer) else {
             return self.continue_quit();
         };

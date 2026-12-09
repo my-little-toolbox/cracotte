@@ -1,0 +1,84 @@
+@title Ctrl+L — Tableau
+
+[← Sommaire de l'aide](doc://index)
+
+Tapez Ctrl+L (« tabLeau ») puis l'une de ces touches. Échap annule.
+
+Un tableau range du texte en rangées et en colonnes, comme ceux d'Org : on écrit dans ses cellules, il se met en colonnes de lui-même, à la largeur de la plus large cellule de chacune. Des traits séparent des groupes de rangées ; les rangées au-dessus du premier trait forment l'en-tête, sur un fond à part. De petites formules, comme dans un tableur, calculent des cellules à partir des autres.
+
+| Fruit  | Prix | Quantité | Total |
+|--------+------+----------+-------|
+| Pommes |  2,5 |        4 |    10 |
+| Poires |    3 |        2 |     6 |
+|--------+------+----------+-------|
+| Total  |      |          |    16 |
+@formula $4=$2*$3
+@formula @>$4=vsum(@I..@II)
+
+* Écrire dans un tableau
+** Passer d'une cellule à l'autre
+Tab va au début de la cellule suivante, Maj+Tab à la précédente ; dans la dernière cellule, Tab ajoute une rangée. Entrée passe à la rangée suivante, dans la même colonne ; sous la dernière, elle en ajoute une. Entrée dans une dernière rangée vide la retire et sort du tableau : un paragraphe s'ouvre sous lui. Les flèches se déplacent comme dans le texte ; ↑ sur la première rangée et ↓ sur la dernière passent au bloc d'avant ou d'après (un paragraphe vide s'ouvre si le tableau est tout en haut ou tout en bas du document). Dans un tableau, Tab et Maj+Tab ne replient donc plus les sections.
+
+Retour arrière au début d'une cellule et Suppr à sa fin ne font rien : les cellules ne se mélangent pas. Retour arrière dans un tableau vide (une seule cellule, sans texte) en fait un paragraphe.
+** Alignement
+Une colonne qui contient surtout des nombres s'aligne à droite, les autres à gauche ; Ctrl+L a impose un autre alignement. Un nombre s'écrit 12, -3,5 ou 3.5, 1 000, 2e3.
+** Liens et dates
+Une cellule peut porter des liens (Ctrl+N n) et des dates (Ctrl+J .), comme un paragraphe ; ils suivent leur cellule quand les rangées ou les colonnes bougent.
+** Coller un tableau
+Un paragraphe qui contient un tableau collé (d'Org ou de Markdown, avec ses |), ou des valeurs séparées par des tabulations, des points-virgules ou des virgules (un CSV), devient un tableau par Ctrl+L n.
+
+* Les formules
+Une formule calcule une colonne ou une cellule à partir des autres ; le résultat s'écrit dans les cellules, et tout est recalculé à chaque modification du tableau. Une cellule calculée se modifie donc par sa formule, pas à la main. Elles s'écrivent comme dans Org :
+** Désigner une cellule
+• $2 : la colonne 2 (dans la rangée qui se calcule) ; $< la première colonne, $> la dernière ; $-1 la colonne à gauche
+• @3 : la rangée 3 (dans la colonne qui se calcule), comptée sans les traits, l'en-tête compris ; @< la première, @> la dernière ; @-1 la rangée au-dessus
+• @3$2 : une cellule
+• @I, @II : le premier, le deuxième trait ; @-I le trait au-dessus de la rangée qui se calcule
+• une plage : @2..@-1 (de la rangée 2 à celle du dessus), $1..$3, @I..@II (entre les deux premiers traits)
+** Calculer
+Les quatre opérations + - * /, la puissance ^, des parenthèses ; sur une plage : vsum (somme), vmean (moyenne), vmin, vmax, vcount (nombre de cellules qui contiennent un nombre). Les cellules vides ou sans nombre d'une plage sont ignorées. Une cellule seule recopie son texte : $2=$1. Après un point-virgule, le format : ;%.2f pour deux décimales, ;%d pour un entier.
+** Formule de colonne et formule de cellule
+Une formule de colonne remplit toute la colonne, sauf l'en-tête ; une formule de cellule l'emporte sur elle. Celle de la dernière rangée, sous un trait, s'écrit @> : elle reste au bas du tableau quand on ajoute des rangées. Une formule qui ne se calcule pas écrit #ERREUR dans sa cellule, et la barre d'état dit pourquoi.
+
+* Les raccourcis
+** Ctrl+L n — Tableau…
+Dans un paragraphe qui a du texte : il devient un tableau, une rangée par ligne, coupée aux | (un tableau collé), sinon aux tabulations, aux points-virgules, aux virgules, ou aux suites de deux espaces. Ailleurs, la barre d'état demande la taille, colonnes x rangées (3x2 par défaut) : le tableau s'insère après le bloc du curseur, ou prend la place d'un paragraphe vide, avec un trait sous la première rangée (l'en-tête).
+** Ctrl+L r — Insérer une rangée au-dessus
+Une rangée vide au-dessus de celle du curseur, qui y va.
+** Ctrl+L s — Insérer une rangée au-dessous
+Une rangée vide sous celle du curseur, qui y va.
+** Ctrl+L c — Insérer une colonne à gauche
+Une colonne vide à gauche de celle du curseur.
+** Ctrl+L d — Supprimer la rangée
+La rangée du curseur disparaît (la seule rangée d'un tableau est seulement vidée).
+** Ctrl+L x — Supprimer la colonne
+La colonne du curseur disparaît ; un tableau garde au moins une colonne.
+** Ctrl+L ↑ — Monter la rangée
+La rangée du curseur échange sa place avec celle du dessus ; collée sous un trait, elle passe d'abord le trait.
+** Ctrl+L ↓ — Descendre la rangée
+De même vers le bas.
+** Ctrl+L ← — Déplacer la colonne à gauche
+La colonne du curseur échange sa place avec celle de gauche, son alignement avec elle.
+** Ctrl+L → — Déplacer la colonne à droite
+De même vers la droite.
+** Ctrl+L - — Trait sous la rangée (poser / retirer)
+Pose un trait sous la rangée du curseur, ou le retire s'il y en a un. Le premier trait sépare l'en-tête du reste.
+** Ctrl+L a — Alignement de la colonne
+Automatique (à droite pour les nombres), à gauche, au centre, à droite, puis de nouveau automatique ; la barre d'état dit lequel.
+** Ctrl+L v — Vider la cellule
+Efface le texte de la cellule du curseur.
+** Ctrl+L t — Trier les rangées…
+Trie, sur la colonne du curseur, les rangées entre les traits qui l'entourent (l'en-tête et la rangée des totaux restent en place). La barre d'état demande comment, d'une lettre : [a]lphabétique, [z] → a, [n]umérique, [9] → 1, [d]ate (la plus ancienne d'abord), [r]écentes d'abord, [o]ups. Les cellules sans nombre ou sans date vont à la fin.
+** Ctrl+L + — Somme de la colonne
+Additionne les nombres de la colonne du curseur, entre les traits qui l'entourent : la somme s'affiche dans la barre d'état et se copie dans le presse-papiers.
+** Ctrl+L f — Formule de la colonne…
+La barre d'état demande la formule de la colonne du curseur (Formule de $4 = …), l'actuelle proposée ; l'aperçu dit si elle se lit. Entrée la pose et recalcule le tableau ; une saisie vide la retire.
+** Ctrl+L : — Formule de la cellule…
+De même pour la cellule du curseur seule (@2$4, ou @>$4 dans une dernière rangée sous un trait).
+** Ctrl+L h — Aide du tableau
+Affiche cette page.
+
+* Dans le fichier
+Un tableau s'écrit comme dans Org, colonnes alignées : une rangée par ligne entre des |, | dans une cellule devient \|, un trait est une ligne |---+---|. Une rangée | <l> | <c> | <r> | en tête impose l'alignement des colonnes. Chaque formule est une instruction @formula collée sous le tableau ; Ctrl+D @ les affiche et Ctrl+D i les modifie, comme toute instruction (voir [le document](doc://document)).
+
+[← Sommaire de l'aide](doc://index)
