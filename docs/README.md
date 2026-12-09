@@ -1,0 +1,30 @@
+# Documentation de Cracotte
+
+Le [README](../README.md) présente l'application, son installation et ses
+raccourcis. Dans l'application, le manuel complet s'ouvre par `Ctrl+H h`.
+
+## Guides
+
+- **[Publier un site](site.md)** : faire d'un dossier de documents un site
+  web statique, avec sa barre de navigation (`Ctrl+F w`,
+  `cracotte --site`).
+
+## Format des documents
+
+Le format d'enregistrement des `.crac`, du texte brut : utile pour les
+lire ou les produire avec un autre outil. [Vue d'ensemble](format/README.md),
+puis une page par sujet :
+
+| Page | Sujet |
+|---|---|
+| [Liens](format/liens.md) | `[texte](cible)`, cibles `https://`, `file://`, `crac://`, `doc://`, échappements |
+| [Sections](format/sections.md) | sections, repli, avancement `[2/5]` |
+| [Tâches](format/taches.md) | `TODO`, `DONE`, priorités `[#A]`, `[%]` |
+| [Étiquettes](format/etiquettes.md) | `:projet:urgent:`, héritage |
+| [Dates](format/dates.md) | `<2026-12-08 Tue>`, répétitions, `SCHEDULED:`, `DEADLINE:` |
+| [Instructions](format/instructions.md) | lignes cachées `@nom valeur`, portée, clefs |
+| [Images](format/images.md) | `@image.file`, `@image.embed`, données `@data` |
+| [Documents chiffrés](format/chiffrement.md) | `@encrypted`, Argon2id, XChaCha20-Poly1305 |
+
+Le format du site (`site.crac`, `menu.crac`, `@site.…`, `@page.…`) est
+décrit dans [Publier un site](site.md).

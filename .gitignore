@@ -1,1 +1,3 @@
 /target
+# Site publié de l'exemple (cargo run -- --site exemples/site)
+/exemples/site/public

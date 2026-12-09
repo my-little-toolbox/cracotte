@@ -18,8 +18,8 @@ Contrôles :
 - **Manuel** (`manual/*.crac`) décrit tout changement visible, dans la même
   livraison ; une nouvelle page figure dans `index.crac` et commence et
   finit par un lien `doc://index`.
-- README (fonctionnalités, tableau des préfixes) et `docs/format.md` si le
-  format change.
+- README (fonctionnalités, tableau des préfixes) et la page de `docs/format/` si le
+  format change ; `docs/site.md` si le site change.
 - Interface en français, identifiants en anglais, mots-clés du fichier en
   anglais.
 - Ni barre d'outils, ni bouton, ni boîte de dialogue (skill

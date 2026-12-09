@@ -298,6 +298,7 @@ impl CracotteApp {
             Some(Prompt::Link(prompt)) => prompt,
             Some(Prompt::FileName(_)) => return self.submit_file_name(),
             Some(Prompt::Tag(_)) => return self.submit_tags(),
+            Some(Prompt::Directive(_)) => return self.submit_directive(),
             Some(Prompt::Date(_)) => return self.submit_date(),
             Some(Prompt::Agenda(_)) => return self.submit_agenda(),
             Some(Prompt::Search(_)) => return self.submit_search(),

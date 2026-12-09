@@ -14,9 +14,14 @@ use app::CracotteApp;
 const APP_ID: &str = "cracotte";
 
 fn main() -> eframe::Result {
+    let args: Vec<std::ffi::OsString> = std::env::args_os().skip(1).collect();
+    // `cracotte --site dossier [sortie]` : publie le site, sans fenêtre.
+    if args.first().is_some_and(|a| a == "--site") {
+        std::process::exit(publish_site(&args[1..]));
+    }
     // Documents à ouvrir : `cargo run -- a.crac b.crac` (créés s'ils
     // n'existent pas).
-    let paths: Vec<PathBuf> = std::env::args_os().skip(1).map(PathBuf::from).collect();
+    let paths: Vec<PathBuf> = args.into_iter().map(PathBuf::from).collect();
 
     let options = eframe::NativeOptions {
         viewport: eframe::egui::ViewportBuilder::default()
@@ -33,6 +38,41 @@ fn main() -> eframe::Result {
         options,
         Box::new(|cc| Ok(Box::new(CracotteApp::new(cc, paths)))),
     )
+}
+
+/// `--site dossier [sortie]` : site statique du dossier (`cracotte::site`),
+/// dans `dossier/public` par défaut. Code de sortie : 0 si tout s'est
+/// publié, 1 avec des avertissements, 2 en cas d'échec.
+fn publish_site(args: &[std::ffi::OsString]) -> i32 {
+    let (src, out) = match args {
+        [src] => (
+            PathBuf::from(src),
+            PathBuf::from(src).join(cracotte::site::OUTPUT),
+        ),
+        [src, out] => (PathBuf::from(src), PathBuf::from(out)),
+        _ => {
+            eprintln!("usage : cracotte --site dossier [sortie]");
+            return 2;
+        }
+    };
+    match cracotte::site::build(&src, &out) {
+        Ok(report) => {
+            for warning in &report.warnings {
+                eprintln!("attention : {warning}");
+            }
+            println!(
+                "{} pages publiées dans {} ({} fichiers écrits).",
+                report.pages,
+                report.out.display(),
+                report.written
+            );
+            i32::from(!report.warnings.is_empty())
+        }
+        Err(e) => {
+            eprintln!("cracotte : {e}");
+            2
+        }
+    }
 }
 
 #[cfg(test)]

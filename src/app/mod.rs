@@ -47,6 +47,7 @@ mod outline;
 mod preferences;
 mod prompt;
 mod prompts;
+mod publish;
 mod recent;
 mod reminders;
 mod scrollbar;
@@ -74,8 +75,9 @@ use form::FormPane;
 use help::HelpPane;
 use outline::OutlinePane;
 use prompt::{
-    ActionPrompt, AgendaPrompt, AgendaQuery, Answer, DatePrompt, DateTarget, FileNamePrompt,
-    LinkPrompt, OutlinePrompt, PasswordPrompt, Prompt, Question, SearchPrompt, Secret, TagPrompt,
+    ActionPrompt, AgendaPrompt, AgendaQuery, Answer, DatePrompt, DateTarget, DirectivePrompt,
+    FileNamePrompt, LinkPrompt, OutlinePrompt, PasswordPrompt, Prompt, Question, SearchPrompt,
+    Secret, TagPrompt,
 };
 
 pub struct CracotteApp {

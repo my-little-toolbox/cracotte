@@ -19,6 +19,8 @@ Un raccourci oublié ? Ctrl+Espace cherche parmi toutes les actions, par leur no
 Un clic sur une entrée ouvre sa page.
 ** [Ctrl+F h — Fichier](doc://fichier)
 Nouveau, ouvrir, enregistrer, fermer ; passer d'un document ouvert à l'autre.
+** [Ctrl+H s — Publier un site](doc://site)
+Un dossier de documents devient un site web statique, avec sa barre de navigation.
 ** [Ctrl+T h — Titre](doc://titre)
 Titres de section, titre du document, niveaux, repli.
 ** [Ctrl+K h — Case à cocher](doc://case)

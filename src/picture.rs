@@ -1,5 +1,5 @@
 //! Images d'un document : un bloc `Kind::Image`, écrit comme une
-//! instruction `@image` (voir `docs/format.md`).
+//! instruction `@image` (voir `docs/format/images.md`).
 //!
 //! ```text
 //! @image.file photos/chat.jpg      image liée : un fichier à côté du document

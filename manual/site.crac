@@ -1,0 +1,48 @@
+@title Publier un site
+
+[← Sommaire de l'aide](doc://index)
+
+Un dossier de documents peut devenir un petit site web statique, sobre : du texte, des titres, des listes, des images, une barre de navigation, sans JavaScript. Chaque document .crac devient une page HTML, au même chemin (notes/2026.crac donne notes/2026.html). On continue d'écrire dans la page, comme d'habitude ; le HTML n'est qu'un résultat.
+
+* Le dossier du site
+Le dossier du site est celui qui contient un document site.crac. Ctrl+F w, dans n'importe quel document du dossier ou de ses sous-dossiers, publie tout le site dans son dossier public. Rien n'y est jamais supprimé ; un fichier qui n'a pas changé n'est pas réécrit (une copie vers le serveur, par rsync, n'envoie que ce qui a changé).
+
+Ne sont pas publiés : site.crac et menu.crac, les documents chiffrés, les dossiers cachés, le dossier public lui-même, et les pages marquées brouillon.
+
+** site.crac
+Son titre (Ctrl+T d) est le titre du site, en tête de chaque page et lien vers l'accueil (index.html, tiré d'index.crac). Son texte est le pied de page commun. Ses instructions, cachées, s'ajoutent par Ctrl+D n : tapez site.lang fr puis Entrée (Ctrl+D @ les montre, Ctrl+D i les modifie) :
+\@site.lang fr : la langue des pages (fr par défaut).
+\@site.theme cde/emacs : les couleurs d'un thème de Cracotte (voir [la configuration](doc://configuration)) ; sans lui, celles du navigateur.
+\@site.css style.css : une feuille de style à vous, recopiée à la place de celle que produit Cracotte.
+
+** menu.crac
+La barre de navigation, écrite comme un document. Chaque titre de niveau 1 est une entrée ; s'il contient un lien (Ctrl+N n, vers un document crac://), l'entrée y mène. Sous lui, ses titres de niveau 2 et les liens de ses paragraphes et cases forment son sous-menu, qui s'ouvre au survol ou au clavier : le texte du lien en est le libellé. Un lien placé avant tout titre est une entrée à lui seul. Par exemple, un titre « Projets » suivi d'une ligne [Cracotte](crac://cracotte.crac) donne une entrée Projets avec un sous-menu Cracotte. L'entrée de la page affichée est en gras ; celle d'un dossier le reste sur toutes les pages de ce dossier.
+
+* Les pages
+Le titre du document devient le titre de la page ; ses titres de section viennent dessous, chacun avec une ancre. Les paragraphes gardent leurs retours à la ligne, les cases à cocher leur imbrication et leur état. Les dates s'affichent comme dans la page. États des tâches, priorités, étiquettes et dates d'échéance ne sont pas publiés.
+
+Trois instructions, dans une page, à ajouter par Ctrl+D n (page.toc, page.draft, page.date) :
+\@page.toc : une table des matières en tête de la page.
+\@page.draft : brouillon, la page n'est pas publiée.
+\@page.date 2026-12-08 : sa date dans la liste de son dossier (sinon, la date de modification du fichier).
+
+** Liens
+Un lien vers un document (crac://) mène à sa page ; un document absent du site est signalé.
+Un lien vers un dossier du site (crac://notes ou file://notes) mène à sa page de dossier.
+Un lien web (https://) ou un courriel (mailto:) reste tel quel.
+Un lien vers un fichier (file://) du dossier du site le recopie dans le site ; un fichier hors du dossier n'est pas publié, le lien redevient du texte.
+Un lien vers l'aide (doc://) redevient du texte.
+
+** Pages de dossier
+Un lien vers un dossier du site (crac://notes ou file://notes, dans une page ou dans le menu) mène à une page qui liste ce qu'il contient : chaque page par son titre, lien vers elle, suivi de sa date, celle de son instruction @page.date (2026-12-08, 8/12/2026…) ou, à défaut, la date de modification de son fichier. Les sous-dossiers viennent en tête et ont leur propre liste ; les pages suivent, de la plus récente à la plus ancienne. Si le dossier contient un index.crac, son titre est celui de la page et son texte le chapeau, au-dessus de la liste ; sinon la page porte le nom du dossier.
+
+** Images
+Une image liée, dans le dossier du site, est recopiée à sa place. Une image intégrée au document sort en fichier dans images/, telle quelle (un PNG reste ce PNG), sous un nom tiré de son contenu : la même image dans plusieurs pages n'est écrite qu'une fois, et garde son nom d'une publication à l'autre. Une image liée hors du dossier du site y est rangée aussi. La taille enregistrée (@image.size) devient celle de la page, @image.alt son texte de remplacement.
+
+* Ctrl+F w — Publier le site
+Publie le site du document courant. La barre d'état dit combien de pages ont été publiées ; le buffer du bas donne le compte rendu : un lien qui ouvre le site dans le navigateur, et les avertissements (lien vers une page absente, image introuvable…). Le site vient des fichiers enregistrés : un document modifié est publié tel qu'il est sur le disque, le compte rendu le rappelle. Hors d'un site (pas de site.crac dans le dossier ni au-dessus), ou pour un document jamais enregistré, la barre d'état l'explique.
+
+* Depuis un terminal
+cracotte --site dossier publie le site du dossier dans dossier/public ; cracotte --site dossier sortie, dans un autre dossier. Les avertissements s'affichent un par ligne, sans ouvrir de fenêtre.
+
+[← Sommaire de l'aide](doc://index)

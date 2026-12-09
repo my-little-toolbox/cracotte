@@ -550,6 +550,93 @@ fn append(target: &mut crate::document::Block, removed: crate::document::Block) 
     }
 }
 
+/// Instructions que Cracotte tient elle-même, ou qui ont leur commande :
+/// pas de saisie libre pour elles.
+const RESERVED_DIRECTIVES: [(&str, &str); 6] = [
+    (
+        "title",
+        "le titre du document se modifie dans la page (Ctrl+T d)",
+    ),
+    ("image", "une image s'insère par Ctrl+O i"),
+    ("data", "@data est réservée aux images intégrées"),
+    ("fold", "@fold est tenue par Cracotte (repli des sections)"),
+    (
+        "cursor",
+        "@cursor est tenue par Cracotte (place du curseur)",
+    ),
+    (
+        "encrypted",
+        "@encrypted est réservée aux documents chiffrés (Ctrl+F c)",
+    ),
+];
+
+/// Instruction saisie (`site.lang fr`, `@site.lang fr`) : son nom, clef
+/// comprise, et sa valeur. `Err` : pourquoi elle n'est pas valable.
+pub fn read_directive(input: &str) -> Result<(String, String), String> {
+    let input = input.trim();
+    let input = input.strip_prefix('@').unwrap_or(input);
+    let (name, value) = input.split_once(char::is_whitespace).unwrap_or((input, ""));
+    if name.is_empty() {
+        return Err("Aucune instruction saisie.".to_owned());
+    }
+    if !crate::syntax::is_directive_name(name) {
+        return Err(format!(
+            "« {name} » n'est pas un nom d'instruction : lettres, chiffres, _ et -, une clef après un point (site.lang)."
+        ));
+    }
+    let base = name.split('.').next().unwrap_or(name);
+    if let Some((_, why)) = RESERVED_DIRECTIVES.iter().find(|(n, _)| *n == base) {
+        return Err(format!("{why}."));
+    }
+    Ok((name.to_owned(), value.trim().to_owned()))
+}
+
+/// Donne la valeur `value` à l'instruction du document `name` (`site`,
+/// `site.lang`) : une clef s'ajoute à l'instruction de ce nom qui existe
+/// déjà en tête du document, ou y remplace sa valeur ; sinon une nouvelle
+/// instruction s'écrit en tête, après les autres instructions du document.
+/// Renvoie l'indice de son bloc et si le document a changé.
+pub fn set_document_directive(doc: &mut Document, name: &str, value: &str) -> (usize, bool) {
+    use crate::instruction::Instruction;
+    let (base, key) = match name.split_once('.') {
+        Some((base, key)) => (base, Some(key)),
+        None => (name, None),
+    };
+    let is_document = |b: &Block| b.kind == Kind::Directive { local: false };
+    let existing = doc
+        .blocks
+        .iter()
+        .position(|b| is_document(b) && Instruction::read(&b.text).name == base);
+    let mut instruction = match existing {
+        Some(index) => Instruction::read(&doc.blocks[index].text),
+        None => Instruction {
+            name: base.to_owned(),
+            ..Default::default()
+        },
+    };
+    match key {
+        Some(key) => match instruction.keys.iter_mut().find(|(k, _)| k == key) {
+            Some((_, v)) => *v = value.to_owned(),
+            None => instruction.keys.push((key.to_owned(), value.to_owned())),
+        },
+        None => instruction.value = Some(value.to_owned()),
+    }
+    let text = instruction.write();
+    match existing {
+        Some(index) => {
+            let changed = doc.blocks[index].text != text;
+            doc.blocks[index].text = text;
+            (index, changed)
+        }
+        None => {
+            let at = doc.blocks.iter().take_while(|b| is_document(b)).count();
+            let block = doc.new_block(Kind::Directive { local: false }, text);
+            doc.blocks.insert(at, block);
+            (at, true)
+        }
+    }
+}
+
 /// Étiquettes d'une saisie, séparées par des virgules (`projet, bon à
 /// savoir`), dans l'ordre, sans doublon ; espaces autour retirées, espaces
 /// répétées réduites à une. `Err` : la première qui n'est pas valide (voir
@@ -783,6 +870,55 @@ fn joinable(kind: Kind, text: &str) -> String {
 
 #[cfg(test)]
 mod tests {
+
+    #[test]
+    fn a_typed_directive_is_checked() {
+        assert_eq!(
+            read_directive(" @site.lang  fr "),
+            Ok(("site.lang".to_owned(), "fr".to_owned()))
+        );
+        assert_eq!(
+            read_directive("page.toc"),
+            Ok(("page.toc".to_owned(), String::new()))
+        );
+        assert!(read_directive("").is_err());
+        assert!(read_directive("site lang fr").is_ok_and(|(n, v)| n == "site" && v == "lang fr"));
+        assert!(read_directive("a.b.c x").is_err());
+        for reserved in [
+            "title Mon titre",
+            "image.file a.png",
+            "fold closed",
+            "cursor 1:0",
+        ] {
+            assert!(read_directive(reserved).is_err(), "{reserved}");
+        }
+    }
+
+    #[test]
+    fn document_directives_go_on_top_and_gather_their_keys() {
+        let mut doc = crate::parse("@title Mon site\n@cursor 1:0\n\nPied de page.");
+        let (at, changed) = set_document_directive(&mut doc, "site.lang", "fr");
+        assert_eq!((at, changed), (1, true));
+        set_document_directive(&mut doc, "site.theme", "cde/emacs");
+        let (_, changed) = set_document_directive(&mut doc, "site.lang", "en");
+        assert!(changed);
+        assert_eq!(
+            set_document_directive(&mut doc, "site.lang", "en"),
+            (1, false)
+        );
+        let text = crate::serialize(&doc);
+        assert_eq!(
+            text,
+            "@title Mon site\n@cursor 1:0\n@site.lang en\n@site.theme cde/emacs\n\nPied de page.\n"
+        );
+        // Relu, c'est le même document.
+        assert_eq!(crate::serialize(&crate::parse(&text)), text);
+        // Une instruction locale du même nom n'est pas celle du document.
+        let mut doc = crate::parse("* Titre\n@page.toc\n");
+        let (at, _) = set_document_directive(&mut doc, "page.toc", "");
+        assert_eq!(at, 0);
+        assert!(crate::serialize(&doc).starts_with("@page.toc\n\n* Titre\n@page.toc\n"));
+    }
     use super::*;
     use crate::document::Task;
     use crate::{parse, serialize};

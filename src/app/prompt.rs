@@ -161,6 +161,26 @@ impl TagPrompt {
     }
 }
 
+/// Instruction du document à ajouter ou changer (Ctrl+D n) : `site.lang fr`.
+#[derive(Debug, Clone)]
+pub struct DirectivePrompt {
+    pub buffer: BufferId,
+    pub input: String,
+    pub chord: String,
+    focus: bool,
+}
+
+impl DirectivePrompt {
+    pub fn new(buffer: BufferId, chord: String) -> Self {
+        Self {
+            buffer,
+            input: String::new(),
+            chord,
+            focus: true,
+        }
+    }
+}
+
 /// Ce que l'agenda demande (Ctrl+R g, Ctrl+R r).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum AgendaQuery {
@@ -617,6 +637,7 @@ pub enum Prompt {
     Link(LinkPrompt),
     FileName(FileNamePrompt),
     Tag(TagPrompt),
+    Directive(DirectivePrompt),
     Date(DatePrompt),
     Agenda(AgendaPrompt),
     Search(SearchPrompt),
@@ -641,6 +662,12 @@ impl Prompt {
             Prompt::Tag(p) => (
                 &p.chord,
                 "Étiquettes à ajouter (séparées par des virgules) : ".to_owned(),
+                &mut p.input,
+                &mut p.focus,
+            ),
+            Prompt::Directive(p) => (
+                &p.chord,
+                "Instruction du document (nom.clef valeur) : @".to_owned(),
                 &mut p.input,
                 &mut p.focus,
             ),

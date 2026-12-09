@@ -2,7 +2,9 @@
 
 Prise de notes **WYSIWYG** en Rust + egui (eframe 0.37), à la manière du mode
 Org d'Emacs, habillée façon CDE. Le `README.md` décrit les fonctionnalités et
-le clavier, `docs/format.md` le format d'enregistrement `.crac`.
+le clavier, `docs/` le reste (sommaire `docs/README.md`) : `docs/site.md`
+le site statique, `docs/format/` le format d'enregistrement `.crac`, une
+page par sujet. Une page courte par sujet, jamais un fourre-tout.
 
 ## Attentes de l'utilisateur
 
@@ -128,8 +130,9 @@ cargo build --lib --no-default-features   # la bibliothèque seule, sans eframe
    Toute zone qui défile passe par `app/scrollbar.rs` (barres de Motif
    dessinées par-dessus celles d'egui, rendues inertes ; mécanique reprise
    de Wasabi), jamais `ScrollArea::show` seul.
-8. Toute modification du format met à jour `docs/format.md` et
-   `exemples/demo.crac`.
+8. Toute modification du format met à jour sa page de `docs/format/`
+   (nouvelle page : listée dans `docs/README.md` et `docs/format/README.md`)
+   et `exemples/demo.crac` ; du site, `docs/site.md` et `exemples/site/`.
    Liens : `Block::links` (positions en caractères), jamais de balisage
    dans `Block::text`. `[texte](cible)` n'existe que dans le fichier
    (`inline.rs`). Toute modification du texte d'un bloc fait suivre ses
