@@ -17,7 +17,7 @@ Seule Échap efface la page et laisse place au nouveau document ; les autres tou
 Le document courant occupe la fenêtre d'un bord à l'autre. Les autres documents ouverts se retrouvent par Ctrl+F → et Ctrl+F ←, ou dans la liste (Ctrl+F l).
 
 * La ligne de mode
-Sous le document, comme dans Emacs : par exemple « **  notes.crac   Top L12   (Cracotte Titre 2) ».
+Sous le document, comme dans Emacs : par exemple « **  notes.crac   Top L12   (Titre 2) ».
 ** État
 -- : le document n'est pas modifié ; ** : il l'est depuis le dernier enregistrement ; %% : lecture seule (buffer du bas).
 ** Position
