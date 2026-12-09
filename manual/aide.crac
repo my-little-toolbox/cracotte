@@ -17,7 +17,7 @@ Document, buffer du bas, lignes de mode, barre d'état.
 ** Ctrl+H c — Configuration et thèmes
 Où Cracotte range ses préférences, et comment écrire un thème.
 ** Ctrl+H s — Publier un site
-Comment un dossier de documents devient un site web statique (Ctrl+F w).
+Comment un dossier de documents devient un site web statique, ou un document seul une page HTML autonome (Ctrl+F w).
 ** Ctrl+H f — Fermer le buffer du bas
 Ferme le buffer du bas, aide ou liste des documents. Échap aussi.
 ** Ctrl+H r — Rechercher une action… (Ctrl+Espace)

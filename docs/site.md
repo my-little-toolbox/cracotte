@@ -23,6 +23,7 @@ Dans l'application, la même aide est dans le manuel : `Ctrl+H s`.
 - [Liens](#liens)
 - [Images](#images)
 - [Avertissements](#avertissements)
+- [Exporter un document seul](#exporter-un-document-seul)
 
 ## En cinq minutes
 
@@ -247,3 +248,31 @@ La publication ne s'arrête pas pour un problème ; elle le signale :
 
 Ne sont pas publiés, sans avertissement : `site.crac`, `menu.crac`, les
 brouillons (`@page.draft`), les dossiers cachés et le dossier de sortie.
+
+## Exporter un document seul
+
+Hors d'un site — pas de `site.crac` dans le dossier du document ni
+au-dessus —, `Ctrl+F w` exporte **le document courant seul** :
+
+- la page porte le même nom que le document et se trouve au même endroit
+  (`~/notes/courses.crac` donne `~/notes/courses.html`) ;
+- elle est **autonome** : la feuille de style est intégrée (`<style>`),
+  les images aussi, intégrées au document ou liées (`data:`) ; aucun
+  fichier annexe, la page s'envoie ou se copie seule ;
+- le document exporté est celui de l'écran, même non enregistré (il doit
+  seulement avoir un fichier, pour savoir où écrire) ; une page déjà à jour
+  n'est pas réécrite ;
+- le document devient la page comme [dans un site](#ce-que-devient-le-document)
+  (`@page.toc` compris), sans en-tête, menu ni pied de page, en français,
+  avec les couleurs du navigateur.
+
+| Cible | Dans la page |
+|---|---|
+| `crac://autre.crac` | `autre.html`, à côté : il suffit de l'exporter à son tour |
+| `file://fichier` | le fichier, là où il est (relatif, ou `file:///…` pour un chemin absolu ou `~/…`) |
+| `https://…`, `http://…`, `mailto:…` | tel quel |
+| `doc://…` (aide de Cracotte) | du texte |
+
+Le buffer du bas donne un lien qui ouvre la page et les avertissements
+(document lié absent, image introuvable…). Un **document chiffré** ne
+s'exporte pas : la page serait en clair.

@@ -7,7 +7,8 @@ raccourcis. Dans l'application, le manuel complet s'ouvre par `Ctrl+H h`.
 
 - **[Publier un site](site.md)** : faire d'un dossier de documents un site
   web statique, avec sa barre de navigation (`Ctrl+F w`,
-  `cracotte --site`).
+  `cracotte --site`) ; ou d'un document seul une page HTML autonome
+  ([Exporter un document seul](site.md#exporter-un-document-seul)).
 
 ## Format des documents
 

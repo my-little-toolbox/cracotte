@@ -1,4 +1,5 @@
-//! Document → HTML, pour un site statique (`site`). Fonctions pures : rien
+//! Document → HTML, pour un site statique (`site`) ou une page seule
+//! (`export`). Fonctions pures : rien
 //! n'est lu ni écrit ici, les cibles des liens et des images passent par
 //! `Resolve`, que fournit l'appelant (le site les recopie, les renomme…).
 //!
@@ -163,12 +164,21 @@ pub struct Page<'a> {
     pub home: Option<&'a str>,
     /// Titre de la page (`<title>`).
     pub title: &'a str,
-    /// Feuille de style, relative à la page.
-    pub css: &'a str,
+    /// Feuille de style.
+    pub css: Css<'a>,
     /// Menu (`nav`), corps (`body`) et pied de page (`body` de `site.crac`).
     pub nav: &'a str,
     pub main: &'a str,
     pub footer: &'a str,
+}
+
+/// Feuille de style d'une page.
+#[derive(Debug, Clone, Copy)]
+pub enum Css<'a> {
+    /// Fichier, chemin relatif à la page (site).
+    Link(&'a str),
+    /// Intégrée à la page (`<style>`) : un fichier HTML autonome.
+    Inline(&'a str),
 }
 
 /// La page complète.
@@ -184,7 +194,15 @@ pub fn page(p: &Page) -> String {
     out.push_str("<head>\n<meta charset=\"utf-8\">\n");
     out.push_str("<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\n");
     let _ = writeln!(out, "<title>{}</title>", text(&title));
-    let _ = writeln!(out, "<link rel=\"stylesheet\" href=\"{}\">", attr(p.css));
+    match p.css {
+        Css::Link(href) => {
+            let _ = writeln!(out, "<link rel=\"stylesheet\" href=\"{}\">", attr(href));
+        }
+        // `</` fermerait l'élément `<style>` avant l'heure.
+        Css::Inline(css) => {
+            let _ = writeln!(out, "<style>\n{}</style>", css.replace("</", "<\\/"));
+        }
+    }
     out.push_str("<meta name=\"generator\" content=\"Cracotte\">\n</head>\n<body>\n");
     if !p.site_title.is_empty() || !p.nav.is_empty() {
         out.push_str("<header>\n");
@@ -821,7 +839,7 @@ mod tests {
             site_title: "Site",
             home: Some("index.html"),
             title: "Page",
-            css: "style.css",
+            css: Css::Link("style.css"),
             nav: "<nav></nav>\n",
             main: "<p>corps</p>\n",
             footer: "",
