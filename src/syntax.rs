@@ -1,5 +1,5 @@
 //! Reconnaissance d'une ligne du format d'enregistrement (voir
-//! `docs/format.md`). `serialize` échappe toute ligne de texte que ceci
+//! `docs/format/README.md`). `serialize` échappe toute ligne de texte que ceci
 //! prendrait pour autre chose.
 
 use crate::date::Timestamp;

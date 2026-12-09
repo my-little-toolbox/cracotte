@@ -244,6 +244,12 @@ pub fn now() -> (Date, Time) {
     )
 }
 
+/// Jour, dans le fuseau de l'utilisateur, de l'instant `seconds` (depuis
+/// 1970, comme la date de modification d'un fichier).
+pub fn local_date(seconds: i64) -> Date {
+    Date::from_days((seconds + local_offset(seconds)).div_euclid(86_400))
+}
+
 /// Décalage du fuseau local, en secondes, à l'instant `now`.
 fn local_offset(now: i64) -> i64 {
     let time = now as libc::time_t;

@@ -20,6 +20,7 @@ jamais (WYSIWYG). Mots-clés (`@title`…) **en anglais**.
 5. Apparence : tout ce qui se voit dans `style.rs` (même rendu dans
    l'éditeur et `render.rs`), couleurs dans `DocTheme` (skill
    `reglage-theme`).
-6. Même livraison : `docs/format.md`, `exemples/demo.crac`, la page du
+6. Même livraison : la page concernée de `docs/format/` (une nouvelle
+   page est listée dans `docs/README.md` et `docs/format/README.md`), `exemples/demo.crac`, la page du
    manuel concernée.
 7. La bibliothèque reste sans eframe : `cargo build --lib --no-default-features`.

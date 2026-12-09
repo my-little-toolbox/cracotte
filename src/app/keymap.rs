@@ -137,6 +137,12 @@ pub const BINDINGS: &[Binding] = &[
         Menu::File,
         Command::Decrypt,
     ),
+    bind(
+        ('f', 'w'),
+        "Publier le site",
+        Menu::File,
+        Command::PublishSite,
+    ),
     bind(('f', 'f'), "Fermer le document", Menu::File, Command::Close),
     bind(
         ('f', '→'),
@@ -378,6 +384,12 @@ pub const BINDINGS: &[Binding] = &[
         Menu::View,
         Command::EditDirective,
     ),
+    bind(
+        ('d', 'n'),
+        "Nouvelle instruction du document…",
+        Menu::View,
+        Command::AddDirective,
+    ),
     // Lien
     bind(('n', 'n'), "Lien…", Menu::Insert, Command::LinkCreate),
     bind(
@@ -587,6 +599,12 @@ pub const BINDINGS: &[Binding] = &[
         Command::Help("configuration"),
     ),
     bind(
+        ('h', 's'),
+        "Publier un site",
+        Menu::Help,
+        Command::Help("site"),
+    ),
+    bind(
         ('h', 'f'),
         "Fermer le buffer du bas",
         Menu::Help,
@@ -664,6 +682,7 @@ const KEYWORDS: &[((char, char), &str)] = &[
     (('d', 't'), "couleurs apparence sombre clair"),
     (('d', '@'), "directives"),
     (('d', 'i'), "directive formulaire"),
+    (('d', 'n'), "directive ajouter réglage site"),
     (('n', 'n'), "url adresse web hyperlien insérer"),
     (('n', 'e'), "url adresse web hyperlien"),
     (('n', 'd'), "url adresse web hyperlien retirer"),
@@ -690,6 +709,8 @@ const KEYWORDS: &[((char, char), &str)] = &[
     (('h', 'a'), "version"),
     (('h', 'e'), "manuel touches clavier"),
     (('h', 'c'), "préférences réglages couleurs"),
+    (('h', 's'), "web html statique"),
+    (('f', 'w'), "web html statique"),
     (('h', 'r'), "commande palette"),
 ];
 

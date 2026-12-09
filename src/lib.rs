@@ -24,6 +24,7 @@ pub mod date;
 pub mod document;
 pub mod editor;
 pub mod fold;
+pub mod html;
 pub(crate) mod inline;
 pub mod instruction;
 pub mod ops;
@@ -31,6 +32,7 @@ pub mod outline;
 pub mod picture;
 pub mod render;
 pub mod search;
+pub mod site;
 pub mod style;
 pub mod syntax;
 pub mod theme;
@@ -43,7 +45,7 @@ pub use parse::{parse, serialize, serialize_content};
 /// Extension des fichiers Cracotte.
 pub const EXTENSION: &str = "crac";
 
-/// Mot-clé de la première ligne d'un document chiffré (`docs/format.md`).
+/// Mot-clé de la première ligne d'un document chiffré (`docs/format/chiffrement.md`).
 /// Son contenu ne se lit qu'avec le mot de passe, dans l'application ;
 /// une autre application (Wasabi) le reconnaît par `is_encrypted` plutôt
 /// que de l'afficher.

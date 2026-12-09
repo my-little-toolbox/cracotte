@@ -1,5 +1,5 @@
 //! Instructions `@…` d'un document : lignes cachées du fichier qui disent
-//! comment l'afficher ou le configurer (voir `docs/format.md`). Une
+//! comment l'afficher ou le configurer (voir `docs/format/instructions.md`). Une
 //! instruction est un bloc `Kind::Directive` : collée sous un bloc, elle le
 //! concerne (`local`) ; en tête ou après une ligne vide, elle concerne le
 //! document.

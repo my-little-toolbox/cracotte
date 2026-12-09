@@ -42,6 +42,17 @@ impl HelpPane {
         }
     }
 
+    /// Texte riche produit par l'application (compte rendu), en lecture
+    /// seule comme une page du manuel.
+    pub fn document(name: &str, doc: Document) -> Self {
+        Self {
+            name: name.to_owned(),
+            editor: EditorState::read_only(&doc),
+            doc,
+            logo: false,
+        }
+    }
+
     /// Ligne du curseur, comme `L12` dans Emacs.
     pub fn line(&self) -> Option<usize> {
         self.editor.line(&self.doc)

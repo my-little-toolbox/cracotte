@@ -11,7 +11,7 @@
 //! dérivation. L'en-tête (paramètres, sel, nonce) est authentifié avec le
 //! texte.
 //!
-//! Le fichier reste du texte (`docs/format.md`) :
+//! Le fichier reste du texte (`docs/format/chiffrement.md`) :
 //!
 //! ```text
 //! @encrypted 1

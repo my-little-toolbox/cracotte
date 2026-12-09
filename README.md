@@ -7,7 +7,10 @@ Wasabi par [tartan](../tartan).
 
 On écrit directement dans la page, comme dans un traitement de texte : pas
 de balisage à taper. Le fichier `.crac` n'est que le format d'enregistrement
-(texte brut, voir [docs/format.md](docs/format.md)).
+(texte brut, voir [le format](docs/format/README.md)).
+
+Toute la documentation : [docs/](docs/README.md), dont le guide
+**[Publier un site](docs/site.md)**.
 
 ## Lancer
 
@@ -22,6 +25,13 @@ nom aux couleurs de l'arc-en-ciel (lisibles sur tout thème), version et les
 cinq derniers fichiers ouverts, numérotés (leur chiffre ou un clic les
 ouvre ; liste dans `$XDG_STATE_HOME/cracotte/recent-files`). Échap, et
 elle seule, l'efface et laisse place à un nouveau document.
+
+Publier un dossier de documents en site statique, sans ouvrir de fenêtre
+(dans `exemples/site/public`, ou dans le dossier donné en second) :
+
+```bash
+cargo run -- --site exemples/site
+```
 
 ## Installer
 
@@ -58,8 +68,15 @@ elle, un `.crac` aurait l'icône d'un fichier texte. Wasabi a la même.
   (`Ctrl+F l`) dans le buffer du bas : un clic, ou ↑ ↓ puis Entrée.
 - **Documents chiffrés** par un simple mot de passe (`Ctrl+F c`, retiré
   par `Ctrl+F d`) : Argon2id puis XChaCha20-Poly1305, fichier resté texte
-  (`docs/format.md`). Le mot de passe se tape à l'ouverture, masqué, dans
+  (`docs/format/chiffrement.md`). Le mot de passe se tape à l'ouverture, masqué, dans
   la barre d'état ; il n'est jamais enregistré.
+- **Site web statique** (`Ctrl+F w`, ou `cracotte --site dossier`) : le
+  dossier qui contient un `site.crac` devient un site sobre, sans
+  JavaScript, une page HTML par document, avec une barre de navigation
+  tirée de `menu.crac` (sous-menus au survol). Images intégrées sorties en
+  fichiers sous un nom tiré de leur contenu, fichiers liés recopiés, liens
+  entre documents récrits, couleurs d'un thème au choix. Exemple :
+  `exemples/site/` ; guide : [docs/site.md](docs/site.md).
 - **Buffer du bas**, sous le document, comme les fenêtres `*Help*` et
   `*Buffer List*` d'Emacs : texte riche en lecture seule, redimensionnable
   en faisant glisser la ligne de mode du document (comme dans Emacs ; hauteur retenue), fermé par Échap, `Ctrl+H f` ou le menu
@@ -216,7 +233,7 @@ touche. Le préfixe en attente s'affiche dans le buffer de raccourcis, en bas
 
 | Préfixe | | Suite |
 |---|---|---|
-| Ctrl+F | Fichier | `n` nouveau, `o` ouvrir, `s` enregistrer, `a` enregistrer sous, `c` chiffrer par un mot de passe, `d` retirer le chiffrement, `f` fermer le document, `→` / `←` document suivant / précédent (en boucle), `l` liste des documents, `q` quitter |
+| Ctrl+F | Fichier | `n` nouveau, `o` ouvrir, `s` enregistrer, `a` enregistrer sous, `c` chiffrer par un mot de passe, `d` retirer le chiffrement, `w` publier le site, `f` fermer le document, `→` / `←` document suivant / précédent (en boucle), `l` liste des documents, `q` quitter |
 | Ctrl+T | Titre | `d` titre du document, `n` nouveau titre, `1` `2` `3` titre 1/2/3, `+` monter d'un cran (Titre 2 → Titre 1), `-` descendre, `r` replier / déplier la section (comme Tab), `t` plan du document, `↓` / `↑` titre suivant / précédent (comme Ctrl+↓ / Ctrl+↑), `→` / `←` section suivante / précédente ou parente (comme Ctrl+→ / Ctrl+←), `p` revenir à la position d'avant le saut |
 | Ctrl+K | Case à cocher (« checK ») | `k` cocher / décocher, `n` nouvelle case, `t` transformer en case, `+` imbriquer, `-` désimbriquer |
 | Ctrl+E | Tâche (« État ») | `e` changer d'état, `t` à faire, `f` fait, `s` sans état, `a` `b` `c` priorité A/B/C, `+` `-` monter / baisser la priorité, `p` sans priorité, `%` avancement en pourcentage / fraction, `m` montrer les tâches à faire |
@@ -227,8 +244,8 @@ touche. Le préfixe en attente s'affiche dans le buffer de raccourcis, en bas
 | Ctrl+G | Étiquette (« taG ») | `n` ajouter des étiquettes au titre, `d` en retirer une |
 | Ctrl+J | Date (« Jour ») | `.` date au curseur (ou la modifier), `!` date inactive, `p` prévoir, `e` échéance, `r` retirer la date prévue ou l'échéance, `→` / `←` jour suivant / précédent, `a` active / inactive, `m` montrer les échéances proches |
 | Ctrl+R | Agenda (« Rendez-vous ») | `a` semaine, `j` jour, `m` calendrier du mois, `→` / `←` période suivante / précédente, `.` aujourd'hui, `p` rappels du jour, `t` tâches à faire, `g` titres par étiquettes, `r` rechercher, `+` / `-` ajouter / retirer le document de l'agenda, `l` fichiers de l'agenda |
-| Ctrl+D | Document | `f` rechercher (↑ ↓ d'une occurrence à l'autre, Entrée y va), `o` autre zone (document ↔ buffer du bas), `r` tout replier, `d` tout déplier, `c` vue d'ensemble → titres → tout (comme Maj+Tab), `t` thème suivant, `@` afficher ou cacher les instructions, `i` modifier l'instruction du curseur |
-| Ctrl+H | Aide | `h` sommaire de l'aide, `a` à propos (logo, version), `e` écrire dans la page, `z` les zones de la fenêtre, `c` configuration et thèmes, `f` fermer le buffer du bas, `r` rechercher une action (comme Ctrl+Espace) |
+| Ctrl+D | Document | `f` rechercher (↑ ↓ d'une occurrence à l'autre, Entrée y va), `o` autre zone (document ↔ buffer du bas), `r` tout replier, `d` tout déplier, `c` vue d'ensemble → titres → tout (comme Maj+Tab), `t` thème suivant, `@` afficher ou cacher les instructions, `i` modifier l'instruction du curseur, `n` nouvelle instruction du document (`site.lang fr`) |
+| Ctrl+H | Aide | `h` sommaire de l'aide, `a` à propos (logo, version), `e` écrire dans la page, `z` les zones de la fenêtre, `c` configuration et thèmes, `s` publier un site, `f` fermer le buffer du bas, `r` rechercher une action (comme Ctrl+Espace) |
 
 Après **n'importe quel** préfixe, `h` affiche ses commandes dans le buffer
 d'aide (`Ctrl+K h`). Les menus portent chaque raccourci en face de son
@@ -311,6 +328,8 @@ src/date.rs             dates : calendrier, répétitions, saisie en français
 src/agenda.rs           agenda : jours, tâches à faire, étiquettes, recherche
 src/editor.rs           éditeur WYSIWYG egui (clavier, curseur d'un bloc à l'autre)
 src/render.rs           rendu en lecture seule (aperçu dans Wasabi)
+src/html.rs             document → HTML (pages du site), feuille de style
+src/site.rs             site statique d'un dossier : menu, liens, images, sortie
 src/style.rs            apparence commune à l'éditeur et au rendu
 src/theme.rs            couleurs des documents (composants cracotte-* d'un thème tartan, egui)
 src/icon.rs             logo (fenêtre, accueil, À propos)
@@ -346,6 +365,7 @@ src/app/reminders.rs    rappels des rendez-vous du jour
 src/app/welcome.rs      page d'accueil
 src/app/recent.rs       fichiers récents ($XDG_STATE_HOME)
 src/app/conf.rs         dossiers XDG, écriture atomique
+src/app/publish.rs      publier le site (Ctrl+F w), compte rendu
 src/app/crypt.rs        documents chiffrés (Argon2id, XChaCha20-Poly1305)
 src/app/preferences.rs  preferences.conf
 manual/                 le manuel, en .crac (sommaire : index.crac)
@@ -366,5 +386,5 @@ packaging/linux/        installation : lanceur, type MIME, AppStream
 Autres objets que les images, données lues par une API (instruction `@api`,
 sur la base des instructions `@…`), annulation globale, mise en forme dans
 le texte, déplacement d'une section entière, rechercher et remplacer,
-export HTML, changer l'état d'une tâche depuis l'agenda. La liste suivie
+flux Atom et archives par étiquette pour le site, changer l'état d'une tâche depuis l'agenda. La liste suivie
 est [`todo.crac`](todo.crac).

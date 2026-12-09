@@ -1,0 +1,11 @@
+@title Décembre 2026
+@page.date 2026-12-09
+
+* Un site avec Cracotte [2026-12-09 Wed]
+On écrit dans la page, comme d'habitude ; Ctrl+F w publie le dossier dans public/.
+- [x] Une page par document
+- [x] Une barre de navigation
+  - [x] Avec un sous-menu
+- [ ] Un flux Atom
+
+Retour à [l'accueil](crac://../index.crac).

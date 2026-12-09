@@ -1,0 +1,10 @@
+@title Bienvenue
+
+Ce site est un simple dossier de documents Cracotte : chaque document devient une page, au même chemin. La barre de navigation vient de menu.crac, le titre et ce pied de page de site.crac.
+
+* Dernières notes
+- [x] [Décembre 2026](crac://notes/2026-12.crac) : un générateur de site
+- [ ] La suite, plus tard
+
+* Ailleurs
+Une source d'inspiration : [stallman.org](https://stallman.org/).

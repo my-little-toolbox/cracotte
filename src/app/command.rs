@@ -146,6 +146,9 @@ pub enum Command {
     ToggleDirectives,
     /// Formulaire de l'instruction sous le curseur, dans le buffer du bas.
     EditDirective,
+    /// Ajouter (ou changer) une instruction du document, saisie dans la
+    /// barre d'état : `site.lang fr`.
+    AddDirective,
     /// Dans le formulaire : appliquer au document.
     FormSubmit,
     /// Choisir une image à insérer (buffer du bas), puis la lier ou
@@ -164,6 +167,9 @@ pub enum Command {
     /// Image sous le curseur : plus grande (`1`), plus petite (`-1`), ou à
     /// sa taille d'origine (`0`).
     ResizeImage(i32),
+    /// Publier en site statique le dossier du site qui contient le
+    /// document courant (`site.crac`), dans son dossier `public`.
+    PublishSite,
 }
 
 /// Défilement du buffer du bas au clavier.
@@ -189,6 +195,7 @@ impl CracotteApp {
             Command::AskSaveAs => self.browse(Purpose::SaveAs),
             Command::Encrypt => self.ask_new_password(),
             Command::Decrypt => self.ask_decrypt(),
+            Command::PublishSite => self.publish_site(),
             Command::SaveAs(path) => {
                 let path = absolute(path);
                 if path.exists() && self.buffer().path.as_ref() != Some(&path) {
@@ -397,6 +404,7 @@ impl CracotteApp {
                 };
             }
             Command::EditDirective => self.edit_directive(),
+            Command::AddDirective => self.ask_directive(),
             Command::FormSubmit => self.submit_form(),
             Command::ClosePane => {
                 // Enregistrer sous abandonné : on ne quitte ni ne ferme plus.
