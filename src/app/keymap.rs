@@ -139,9 +139,9 @@ pub const BINDINGS: &[Binding] = &[
     ),
     bind(
         ('f', 'w'),
-        "Publier le site",
+        "Publier en HTML (site ou document)",
         Menu::File,
-        Command::PublishSite,
+        Command::Publish,
     ),
     bind(('f', 'f'), "Fermer le document", Menu::File, Command::Close),
     bind(
@@ -715,7 +715,7 @@ const KEYWORDS: &[((char, char), &str)] = &[
     (('h', 'e'), "manuel touches clavier"),
     (('h', 'c'), "préférences réglages couleurs"),
     (('h', 's'), "web html statique"),
-    (('f', 'w'), "web html statique"),
+    (('f', 'w'), "web html statique exporter export site page"),
     (('h', 'r'), "commande palette"),
 ];
 

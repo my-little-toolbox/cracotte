@@ -1,69 +1,150 @@
-//! Publier le site (Ctrl+F w) : le dossier du site qui contient le document
-//! courant (celui qui a un `site.crac`, en remontant) devient un site
-//! statique dans son dossier `public` (`cracotte::site`). Le compte rendu
-//! s'affiche dans le buffer du bas, avec un lien pour ouvrir le site.
+//! Publier en HTML (Ctrl+F w). Dans un site (un `site.crac` dans le
+//! dossier du document courant ou au-dessus), tout le site devient un site
+//! statique dans son dossier `public` (`cracotte::site`) ; sinon le document
+//! courant seul devient une page autonome à côté de son fichier
+//! (`cracotte::export`). Le compte rendu s'affiche dans le buffer du bas,
+//! avec un lien pour ouvrir le résultat.
 
 use cracotte::document::{Kind, Link};
+use cracotte::export::Export;
 use cracotte::site::{self, Report};
+use std::path::Path;
 
 use super::*;
 
 impl CracotteApp {
-    pub(super) fn publish_site(&mut self) {
+    pub(super) fn publish(&mut self) {
         let buffer = self.buffer();
-        let Some(dir) = buffer.path.as_ref().and_then(|p| p.parent()) else {
-            self.message = "Enregistrez d'abord le document dans le dossier du site.".to_owned();
+        let Some(path) = buffer.path.clone() else {
+            self.message =
+                "Enregistrez d'abord le document : la page HTML se place à côté de son fichier."
+                    .to_owned();
             return;
         };
-        let Some(root) = site::find_root(dir) else {
-            self.message = format!(
-                "Pas de {} dans {} ni au-dessus : créez-le pour en faire un site.",
-                site::SITE,
-                dir.display()
-            );
-            return;
-        };
-        let dirty = buffer.is_dirty();
-        match site::build(&root, &root.join(site::OUTPUT)) {
+        let dir = path.parent().unwrap_or(Path::new("."));
+        match site::find_root(dir) {
+            Some(root) => self.publish_site(&root),
+            None => self.export_document(&path),
+        }
+    }
+
+    fn publish_site(&mut self, root: &Path) {
+        let dirty = self.buffer().is_dirty();
+        match site::build(root, &root.join(site::OUTPUT)) {
             Ok(report) => {
                 self.message = format!(
                     "Site publié : {} pages dans {}{}.",
                     report.pages,
                     report.out.display(),
-                    match report.warnings.len() {
-                        0 => String::new(),
-                        1 => ", un avertissement".to_owned(),
-                        n => format!(", {n} avertissements"),
-                    }
+                    warning_count(report.warnings.len())
                 );
                 let doc = report_document(&report, dirty);
-                self.pane = Some(Pane::Help(Box::new(HelpPane::document("*Site*", doc))));
-                self.focus_pane();
-                self.pane_scroll = Some(Scroll::Top);
+                self.show_report("*Site*", doc);
             }
             Err(e) => self.message = format!("Publication impossible : {e}."),
         }
     }
+
+    /// Le document courant seul, tel qu'il est à l'écran (même non
+    /// enregistré), en page autonome.
+    fn export_document(&mut self, path: &Path) {
+        let buffer = self.buffer();
+        // La page serait en clair : un document chiffré ne s'exporte pas.
+        if buffer.is_encrypted() {
+            self.message =
+                "Document chiffré : pas d'export en HTML, qui l'écrirait en clair.".to_owned();
+            return;
+        }
+        match cracotte::export::export(&buffer.doc, path) {
+            Ok(export) => {
+                self.message = format!(
+                    "Document exporté dans {}{}.",
+                    export.out.display(),
+                    warning_count(export.warnings.len())
+                );
+                let doc = export_document(&export);
+                self.show_report("*HTML*", doc);
+            }
+            Err(e) => self.message = format!("Export impossible : {e}."),
+        }
+    }
+
+    fn show_report(&mut self, name: &str, doc: Document) {
+        self.pane = Some(Pane::Help(Box::new(HelpPane::document(name, doc))));
+        self.focus_pane();
+        self.pane_scroll = Some(Scroll::Top);
+    }
+}
+
+fn warning_count(n: usize) -> String {
+    match n {
+        0 => String::new(),
+        1 => ", un avertissement".to_owned(),
+        n => format!(", {n} avertissements"),
+    }
+}
+
+/// Paragraphe du compte rendu, `link` : les mots liés et leur cible.
+fn paragraph(doc: &mut Document, text: String, link: Option<(&str, String)>) {
+    let mut block = doc.new_block(Kind::Paragraph, text);
+    if let Some((words, target)) = link
+        && let Some(at) = block.text.find(words)
+    {
+        let start = block.text[..at].chars().count();
+        block.links.push(Link {
+            start,
+            end: start + words.chars().count(),
+            target,
+        });
+    }
+    doc.blocks.push(block);
+}
+
+/// Compte rendu de l'export d'un document seul.
+fn export_document(export: &Export) -> Document {
+    let mut doc = Document::empty();
+    doc.title = "Document exporté".to_owned();
+    paragraph(
+        &mut doc,
+        format!(
+            "Page autonome (feuille de style et images comprises) : {}{}.",
+            export.out.display(),
+            if export.written {
+                ""
+            } else {
+                ", déjà à jour"
+            }
+        ),
+        None,
+    );
+    paragraph(
+        &mut doc,
+        "Ouvrir la page dans le navigateur.".to_owned(),
+        Some(("Ouvrir la page", format!("file://{}", export.out.display()))),
+    );
+    paragraph(
+        &mut doc,
+        "Pas de site.crac dans le dossier ni au-dessus : seul ce document est exporté.".to_owned(),
+        None,
+    );
+    if !export.warnings.is_empty() {
+        doc.push(Kind::Heading(1), "Avertissements".to_owned());
+        for warning in &export.warnings {
+            paragraph(&mut doc, warning.clone(), None);
+        }
+    }
+    paragraph(
+        &mut doc,
+        "Aide : publier en HTML.".to_owned(),
+        Some(("publier en HTML", "doc://site".to_owned())),
+    );
+    doc
 }
 
 /// Compte rendu d'une publication.
 fn report_document(report: &Report, dirty: bool) -> Document {
     let mut doc = Document::empty();
     doc.title = "Site publié".to_owned();
-    let paragraph = |doc: &mut Document, text: String, link: Option<(&str, String)>| {
-        let mut block = doc.new_block(Kind::Paragraph, text);
-        if let Some((words, target)) = link
-            && let Some(at) = block.text.find(words)
-        {
-            let start = block.text[..at].chars().count();
-            block.links.push(Link {
-                start,
-                end: start + words.chars().count(),
-                target,
-            });
-        }
-        doc.blocks.push(block);
-    };
     paragraph(
         &mut doc,
         format!(
@@ -106,6 +187,23 @@ fn report_document(report: &Report, dirty: bool) -> Document {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_export_report_links_to_the_page() {
+        let export = Export {
+            out: "/tmp/notes.html".into(),
+            written: true,
+            warnings: vec!["lien non reconnu : x".to_owned()],
+        };
+        let doc = export_document(&export);
+        let open = doc
+            .blocks
+            .iter()
+            .find(|b| b.text.starts_with("Ouvrir"))
+            .unwrap();
+        assert_eq!(open.links[0].target, "file:///tmp/notes.html");
+        assert!(doc.blocks.iter().any(|b| b.text == "lien non reconnu : x"));
+    }
 
     #[test]
     fn the_report_links_to_the_site_and_lists_the_warnings() {

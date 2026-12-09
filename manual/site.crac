@@ -2,7 +2,7 @@
 
 [← Sommaire de l'aide](doc://index)
 
-Un dossier de documents peut devenir un petit site web statique, sobre : du texte, des titres, des listes, des images, une barre de navigation, sans JavaScript. Chaque document .crac devient une page HTML, au même chemin (notes/2026.crac donne notes/2026.html). On continue d'écrire dans la page, comme d'habitude ; le HTML n'est qu'un résultat.
+Un dossier de documents peut devenir un petit site web statique, sobre : du texte, des titres, des listes, des images, une barre de navigation, sans JavaScript. Chaque document .crac devient une page HTML, au même chemin (notes/2026.crac donne notes/2026.html). Un document hors d'un site s'exporte seul, en une page autonome (voir Exporter un document seul). On continue d'écrire dans la page, comme d'habitude ; le HTML n'est qu'un résultat.
 
 * Le dossier du site
 Le dossier du site est celui qui contient un document site.crac. Ctrl+F w, dans n'importe quel document du dossier ou de ses sous-dossiers, publie tout le site dans son dossier public. Rien n'y est jamais supprimé ; un fichier qui n'a pas changé n'est pas réécrit (une copie vers le serveur, par rsync, n'envoie que ce qui a changé).
@@ -39,8 +39,15 @@ Un lien vers un dossier du site (crac://notes ou file://notes, dans une page ou 
 ** Images
 Une image liée, dans le dossier du site, est recopiée à sa place. Une image intégrée au document sort en fichier dans images/, telle quelle (un PNG reste ce PNG), sous un nom tiré de son contenu : la même image dans plusieurs pages n'est écrite qu'une fois, et garde son nom d'une publication à l'autre. Une image liée hors du dossier du site y est rangée aussi. La taille enregistrée (@image.size) devient celle de la page, @image.alt son texte de remplacement.
 
-* Ctrl+F w — Publier le site
-Publie le site du document courant. La barre d'état dit combien de pages ont été publiées ; le buffer du bas donne le compte rendu : un lien qui ouvre le site dans le navigateur, et les avertissements (lien vers une page absente, image introuvable…). Le site vient des fichiers enregistrés : un document modifié est publié tel qu'il est sur le disque, le compte rendu le rappelle. Hors d'un site (pas de site.crac dans le dossier ni au-dessus), ou pour un document jamais enregistré, la barre d'état l'explique.
+* Ctrl+F w — Publier en HTML (site ou document)
+Dans un site, publie le site du document courant. La barre d'état dit combien de pages ont été publiées ; le buffer du bas donne le compte rendu : un lien qui ouvre le site dans le navigateur, et les avertissements (lien vers une page absente, image introuvable…). Le site vient des fichiers enregistrés : un document modifié est publié tel qu'il est sur le disque, le compte rendu le rappelle.
+
+Hors d'un site (pas de site.crac dans le dossier ni au-dessus), seul le document courant est exporté : voir ci-dessous. Un document jamais enregistré ne se publie pas : la barre d'état demande de l'enregistrer d'abord.
+
+* Exporter un document seul
+Sans site.crac, Ctrl+F w fait du document courant une seule page HTML, du même nom et au même endroit que son fichier : notes.crac donne notes.html, à côté. La page est autonome : sa feuille de style est dedans, ses images aussi (intégrées ou liées), elle s'envoie ou se copie seule. Le document exporté est celui de l'écran, même s'il n'est pas enregistré. Un fichier déjà à jour n'est pas réécrit.
+
+Le document devient la page comme dans un site (titre, sections, cases, code coloré, @page.toc pour une table des matières), sans en-tête, menu ni pied de page, avec les couleurs du navigateur. Un lien crac://autre.crac mène à autre.html, à côté, qu'on exporte à son tour ; un lien file:// mène au fichier, là où il est ; les liens vers l'aide (doc://) redeviennent du texte. Le buffer du bas donne un lien qui ouvre la page et les avertissements (document lié absent, image introuvable…). Un document chiffré ne s'exporte pas : la page serait en clair.
 
 * Depuis un terminal
 cracotte --site dossier publie le site du dossier dans dossier/public ; cracotte --site dossier sortie, dans un autre dossier. Les avertissements s'affichent un par ligne, sans ouvrir de fenêtre.

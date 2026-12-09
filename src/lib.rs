@@ -26,6 +26,7 @@ pub mod code;
 pub mod date;
 pub mod document;
 pub mod editor;
+pub mod export;
 pub mod fold;
 pub mod html;
 pub(crate) mod inline;

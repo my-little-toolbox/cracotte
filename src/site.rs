@@ -210,7 +210,7 @@ pub fn build(src: &Path, out: &Path) -> Result<Report, String> {
             site_title: &site.title,
             home: home.as_deref(),
             title: &title,
-            css: &css,
+            css: html::Css::Link(&css),
             nav: &nav,
             main: &main,
             footer: &footer,
@@ -422,13 +422,13 @@ impl Settings {
 
 /// `@page.toc`, `@page.draft`.
 #[derive(Default)]
-struct PageOptions {
-    toc: bool,
+pub(crate) struct PageOptions {
+    pub(crate) toc: bool,
     draft: bool,
 }
 
 impl PageOptions {
-    fn read(doc: &Document) -> Self {
+    pub(crate) fn read(doc: &Document) -> Self {
         let mut out = Self::default();
         for (key, value) in keys(doc, "page") {
             let on = !matches!(value.as_str(), "no" | "false" | "off");
@@ -727,12 +727,17 @@ fn normalize(path: &Path) -> Option<PathBuf> {
 /// Lien vers `rel` (relatif à la racine) depuis une page à `depth`
 /// dossiers de la racine, encodé pour une URL.
 fn href(depth: usize, rel: &Path) -> String {
-    let mut out = "../".repeat(depth);
     let path = rel
         .components()
         .map(|c| c.as_os_str().to_string_lossy().into_owned())
         .collect::<Vec<_>>()
         .join("/");
+    "../".repeat(depth) + &url_path(&path)
+}
+
+/// `path` encodé pour une URL (`/` gardés).
+pub(crate) fn url_path(path: &str) -> String {
+    let mut out = String::new();
     for byte in path.bytes() {
         if byte.is_ascii_alphanumeric() || b"-._~/".contains(&byte) {
             out.push(byte as char);
@@ -745,7 +750,7 @@ fn href(depth: usize, rel: &Path) -> String {
 
 /// Écrit `data` dans `path` s'il a changé (temporaire puis renommage) ;
 /// `true` s'il a été écrit.
-fn write_if_changed(path: &Path, data: &[u8]) -> io::Result<bool> {
+pub(crate) fn write_if_changed(path: &Path, data: &[u8]) -> io::Result<bool> {
     if fs::read(path).is_ok_and(|old| old == data) {
         return Ok(false);
     }
