@@ -353,6 +353,18 @@ pub fn body(doc: &Document, toc: bool, r: &mut dyn Resolve) -> String {
                     );
                 }
             }
+            Kind::Code => {
+                let class = if block.lang.is_empty() {
+                    String::new()
+                } else {
+                    format!(" class=\"language-{}\"", attr(&block.lang))
+                };
+                let _ = writeln!(
+                    out,
+                    "<pre class=\"code\"><code{class}>{}</code></pre>",
+                    code(&block.text, &block.lang)
+                );
+            }
             Kind::Directive { .. } => {}
         }
     }
@@ -477,6 +489,25 @@ fn stamped(out: &mut String, block: &Block, chars: &[char], from: usize, to: usi
     out.push_str(&slice(at, to));
 }
 
+/// Code coloré : chaque passage dans un `<span>` de sa classe
+/// (`code::Token::class`), dont la feuille de style donne la couleur.
+pub fn code(source: &str, lang: &str) -> String {
+    let mut out = String::new();
+    let mut written = 0;
+    for (range, token) in crate::code::highlight(source, lang).iter() {
+        out.push_str(&text(&source[written..range.start]));
+        let _ = write!(
+            out,
+            "<span class=\"{}\">{}</span>",
+            token.class(),
+            text(&source[range.clone()])
+        );
+        written = range.end;
+    }
+    out.push_str(&text(&source[written..]));
+    out
+}
+
 /// Texte échappé pour le contenu d'un élément.
 pub fn text(s: &str) -> String {
     s.replace('&', "&amp;")
@@ -528,13 +559,28 @@ ul.listing li {{ margin: 0.3em 0; }}
 ul.listing li.folder > a::after {{ content: ' /'; }}
 ul.listing time, ul.listing .date {{ margin-left: 0.6em; font-size: 0.9em; }}
 footer {{ border-top: 1px solid currentColor; margin-top: 2em; font-size: 0.9em; }}
+pre.code {{ padding: 0.4em 0.6em; overflow-x: auto; font-size: {code}em; line-height: 1.35;
+  background: rgba(127, 127, 127, 0.12); tab-size: 4; }}
 ",
         title = crate::style::title_font(t).size / t.text_size,
         h0 = crate::style::title_font(t).size / t.text_size,
         h1 = em(Kind::Heading(1)),
         h2 = em(Kind::Heading(2)),
         h3 = em(Kind::Heading(3)),
+        code = em(Kind::Code),
     );
+    // Coloration du code : celle du thème, ou d'egui clair sans thème
+    // (le code se lit mieux en couleurs, quel que soit le fond).
+    let hex = |c: egui::Color32| format!("#{:02x}{:02x}{:02x}", c.r(), c.g(), c.b());
+    for token in crate::code::Token::ALL {
+        let _ = writeln!(
+            css,
+            "pre.code .{} {{ color: {}; }}",
+            token.class(),
+            hex(t.token(token))
+        );
+    }
+    let _ = writeln!(css, "pre.code .c {{ font-style: italic; }}");
     if let Some(t) = theme {
         let c = |c: egui::Color32| format!("#{:02x}{:02x}{:02x}", c.r(), c.g(), c.b());
         let _ = write!(
@@ -550,6 +596,7 @@ h4 {{ color: {l3}; }}
 h5, h6 {{ color: {l4}; }}
 li.done {{ color: {done}; }}
 time {{ color: {stamp}; }}
+pre.code {{ background: {code_bg}; color: {code_fg}; }}
 ",
             bg = c(t.background),
             fg = c(t.text),
@@ -561,6 +608,8 @@ time {{ color: {stamp}; }}
             l4 = c(t.level(4)),
             done = c(t.done_text),
             stamp = c(crate::style::stamp_color(true, t)),
+            code_bg = c(t.code_background),
+            code_fg = c(t.code_text),
         );
     }
     css
@@ -601,6 +650,28 @@ mod tests {
         assert!(html.contains("<h1>A &amp; B</h1>"));
         assert!(html.contains("<p>1 &lt; 2 et \"x\" &gt; y</p>"));
         assert_eq!(attr("\"<"), "&quot;&lt;");
+    }
+
+    #[test]
+    fn code_is_colored_by_classes() {
+        let html = body_of(
+            "@code rust\nfn f() -> &str { \"<a>\" } // fin\n@end code\n\n@code\n<b>\n@end code",
+        );
+        assert!(
+            html.contains(
+                "<pre class=\"code\"><code class=\"language-rust\"><span class=\"k\">fn</span> <span class=\"f\">f</span>() -&gt; &amp;<span class=\"k\">str</span> { <span class=\"s\">\"&lt;a&gt;\"</span> } <span class=\"c\">// fin</span></code></pre>"
+            ),
+            "{html}"
+        );
+        assert!(
+            html.contains("<pre class=\"code\"><code>&lt;b&gt;</code></pre>"),
+            "{html}"
+        );
+        let css = stylesheet(Some(&DocTheme::egui_dark()));
+        for token in crate::code::Token::ALL {
+            assert!(css.contains(&format!("pre.code .{} {{ color: #", token.class())));
+        }
+        assert!(stylesheet(None).contains("pre.code .k { color: #"));
     }
 
     #[test]

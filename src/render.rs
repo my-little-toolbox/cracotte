@@ -179,6 +179,27 @@ fn image(ui: &mut Ui, doc: &Document, line: &Visible, theme: &DocTheme, state: &
     });
 }
 
+/// Un bloc de code, coloré, sur son fond, sur toute la largeur.
+fn code(ui: &mut Ui, block: &crate::document::Block, line: &Visible, theme: &DocTheme) {
+    ui.horizontal_top(|ui| {
+        ui.add_space(style::indent(
+            Kind::Code,
+            line.section,
+            ui.spacing().item_spacing.x,
+            theme,
+        ));
+        let width = (ui.available_width() - style::code_margin(theme)).max(style::MIN_TEXT_WIDTH);
+        let frame = style::code_frame(theme).show(ui, |ui| {
+            let job = style::code_job(&block.text, &block.lang, theme, width);
+            let galley = ui.ctx().fonts_mut(|f| f.layout_job(job));
+            let (rect, _) =
+                ui.allocate_exact_size(egui::vec2(width, galley.size().y), Sense::hover());
+            ui.painter().galley(rect.min, galley, theme.code_text);
+        });
+        style::code_label(ui.painter(), frame.response.rect, &block.lang, theme);
+    });
+}
+
 /// Dessine le document dans `ui` (sans défilement : à l'appelant de le
 /// placer dans une zone qui défile, et dans `style::frame`). Renvoie la
 /// cible du lien cliqué, s'il y en a un.
@@ -207,6 +228,10 @@ pub fn show(
         previous = Some(block.kind);
         if block.kind == Kind::Image {
             image(ui, doc, &line, theme, state);
+            continue;
+        }
+        if block.kind == Kind::Code {
+            code(ui, block, &line, theme);
             continue;
         }
         ui.horizontal_top(|ui| {

@@ -54,6 +54,20 @@ Celle-ci est intégrée au document :
 @image.embed img1
 @image.size 48x48
 
+** DONE Blocs de code :objet:
+Ctrl+O c insère un bloc de code et demande son langage dans la barre d'état. On y écrit comme dans un éditeur de programmes : Entrée garde l'indentation, Tab et Maj+Tab indentent, Entrée sur une dernière ligne vide sort du bloc.
+
+@code rust
+/// Compte les cases cochées.
+fn done(items: &[(bool, &str)]) -> usize {
+    items.iter().filter(|(checked, _)| *checked).count()
+}
+@end code
+
+@code sql
+SELECT titre, echeance FROM taches WHERE etat = 'TODO' -- à faire
+@end code
+
 ** DONE Documents chiffrés :fichier:
 Ctrl+F c protège un document par un mot de passe, demandé masqué dans la barre d'état à chaque ouverture ; Ctrl+F d le remet en clair.
 ** Plus tard

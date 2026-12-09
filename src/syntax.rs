@@ -41,6 +41,30 @@ pub enum Line<'a> {
 /// Largeur d'un niveau d'imbrication des listes.
 pub const INDENT: usize = 2;
 
+/// Instruction qui ouvre un bloc de code (`@code rust`) ; ses lignes sont
+/// prises telles quelles jusqu'à `CODE_END`.
+pub const CODE: &str = "code";
+/// Ligne qui ferme un bloc de code.
+pub const CODE_END: &str = "@end code";
+
+/// Ligne d'un bloc de code telle qu'elle s'écrit : une ligne qui le
+/// fermerait (`@end code`, précédée ou non de `\`) reçoit un `\` de plus.
+pub fn escape_code_line(line: &str) -> String {
+    if line.trim_start_matches('\\') == CODE_END {
+        format!("\\{line}")
+    } else {
+        line.to_owned()
+    }
+}
+
+/// Ligne lue dans un bloc de code : l'inverse de `escape_code_line`.
+pub fn unescape_code_line(line: &str) -> &str {
+    match line.strip_prefix('\\') {
+        Some(rest) if rest.trim_start_matches('\\') == CODE_END => rest,
+        _ => line,
+    }
+}
+
 pub fn classify(line: &str) -> Line<'_> {
     let line = line.trim_end_matches(['\r', '\n']);
     if line.trim().is_empty() {

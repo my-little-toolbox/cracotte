@@ -106,6 +106,9 @@ pub fn apply(doc: &mut Document, index: usize, at: usize, op: Op) -> Option<Care
             if block.kind != Kind::Paragraph {
                 block.text = block.text.replace('\n', " ");
             }
+            if block.kind != Kind::Code {
+                block.lang.clear();
+            }
         }
         Op::HeadingLevel(delta) => {
             if let Kind::Heading(level) = before.0 {
@@ -330,6 +333,155 @@ pub fn insert_image(doc: &mut Document, index: usize, text: String) -> Caret {
     caret
 }
 
+/// Bloc de code en langage `lang` (`code::normalize`) : le bloc `index`
+/// change de langage s'il est déjà du code, devient du code s'il est un
+/// paragraphe vide, sinon un bloc de code vide s'insère après lui (et ses
+/// instructions). Le curseur va dans le code ; vrai si le document a
+/// changé.
+pub fn set_code(doc: &mut Document, index: usize, lang: &str) -> Option<(Caret, bool)> {
+    let block = doc.blocks.get_mut(index)?;
+    let here = |block: &Block| Caret {
+        block: block.id,
+        at: 0,
+    };
+    if block.kind == Kind::Code {
+        let changed = block.lang != lang;
+        block.lang = lang.to_owned();
+        return Some((here(block), changed));
+    }
+    if block.kind == Kind::Paragraph && block.text.is_empty() {
+        block.kind = Kind::Code;
+        block.lang = lang.to_owned();
+        return Some((here(block), true));
+    }
+    let mut new = doc.new_block(Kind::Code, String::new());
+    new.lang = lang.to_owned();
+    let caret = here(&new);
+    let at = doc.attached_end(index);
+    doc.blocks.insert(at, new);
+    Some((caret, true))
+}
+
+/// Paragraphe vide avant le bloc `index` (sortir par ↑ d'un bloc de code
+/// en tête du document) ; le curseur y va.
+pub fn insert_paragraph_before(doc: &mut Document, index: usize) -> Caret {
+    let block = doc.new_block(Kind::Paragraph, String::new());
+    let caret = Caret {
+        block: block.id,
+        at: 0,
+    };
+    doc.blocks.insert(index.min(doc.blocks.len()), block);
+    caret
+}
+
+/// Début de la ligne du caractère `at` (en caractères) dans `chars`.
+fn line_start(chars: &[char], at: usize) -> usize {
+    chars[..at.min(chars.len())]
+        .iter()
+        .rposition(|&c| c == '\n')
+        .map_or(0, |i| i + 1)
+}
+
+/// Entrée dans le bloc de code `index`, curseur en `at` : une ligne de plus,
+/// indentée comme celle du curseur (d'un cran de plus après `{`, `(`, `[`
+/// ou `:` en fin de ligne). On sort du bloc par les flèches, jamais par
+/// Entrée : une ligne vide sépare deux groupes d'instructions.
+pub fn code_enter(doc: &mut Document, index: usize, at: usize) -> Option<Caret> {
+    let block = doc.blocks.get_mut(index).filter(|b| b.kind == Kind::Code)?;
+    let chars: Vec<char> = block.text.chars().collect();
+    let at = at.min(chars.len());
+    let start = line_start(&chars, at);
+    let line: String = chars[start..at].iter().collect();
+    let mut indent: String = line
+        .chars()
+        .take_while(|c| *c == ' ' || *c == '\t')
+        .collect();
+    if line.trim_end().ends_with(['{', '(', '[', ':']) {
+        indent.push_str(&crate::code::indent_unit(&block.text, &block.lang));
+    }
+    let insert = format!("\n{indent}");
+    block.text.insert_str(byte_at(&block.text, at), &insert);
+    Some(Caret {
+        block: block.id,
+        at: at + insert.chars().count(),
+    })
+}
+
+/// Tab (`delta` 1) ou Maj+Tab (`-1`) dans le bloc de code `index`, sur la
+/// sélection `start..end` (caractères ; vide : le curseur). Sans sélection,
+/// Tab insère une indentation au curseur ; sinon chaque ligne touchée gagne
+/// ou perd un cran (`code::indent_unit`). Renvoie la nouvelle sélection, si
+/// le texte a changé.
+pub fn code_indent(
+    doc: &mut Document,
+    index: usize,
+    (start, end): (usize, usize),
+    delta: i32,
+) -> Option<(usize, usize)> {
+    let block = doc.blocks.get_mut(index).filter(|b| b.kind == Kind::Code)?;
+    let unit = &crate::code::indent_unit(&block.text, &block.lang);
+    let width = unit.chars().count();
+    let chars: Vec<char> = block.text.chars().collect();
+    let (start, end) = (start.min(chars.len()), end.min(chars.len()));
+    if start == end && delta > 0 {
+        block.text.insert_str(byte_at(&block.text, start), unit);
+        let at = start + width;
+        return Some((at, at));
+    }
+    // Lignes touchées : de celle du début à celle de la fin ; une sélection
+    // qui finit en début de ligne ne touche pas cette ligne.
+    let first = line_start(&chars, start);
+    let last = if end > start && line_start(&chars, end) == end {
+        end - 1
+    } else {
+        end
+    };
+    let mut out = String::with_capacity(block.text.len() + width);
+    // Déplacement du début et de la fin de la sélection.
+    let mut moved = [0i64; 2];
+    let mut changed = false;
+    let mut begin = 0;
+    for (i, line) in block.text.split('\n').enumerate() {
+        if i > 0 {
+            out.push('\n');
+        }
+        let touched = begin >= first && begin <= last;
+        if touched && delta > 0 {
+            out.push_str(unit);
+            for (m, p) in moved.iter_mut().zip([start, end]) {
+                if p >= begin {
+                    *m += width as i64;
+                }
+            }
+            changed = true;
+            out.push_str(line);
+        } else if touched {
+            // Espaces et tabulation : un octet chacun.
+            let removed = if line.starts_with('\t') {
+                1
+            } else {
+                line.chars().take(width).take_while(|c| *c == ' ').count()
+            };
+            for (m, p) in moved.iter_mut().zip([start, end]) {
+                if p >= begin {
+                    *m -= (p - begin).min(removed) as i64;
+                }
+            }
+            changed |= removed > 0;
+            out.push_str(&line[removed..]);
+        } else {
+            out.push_str(line);
+        }
+        begin += line.chars().count() + 1;
+    }
+    if !changed {
+        return None;
+    }
+    block.text = out;
+    let place = |p: usize, m: i64| (p as i64 + m).max(0) as usize;
+    Some((place(start, moved[0]), place(end, moved[1])))
+}
+
 /// Taille affichée de l'image `index` (`@image.size`). Vrai si elle a
 /// changé.
 pub fn set_image_size(doc: &mut Document, index: usize, size: [u32; 2]) -> bool {
@@ -493,11 +645,18 @@ pub fn split(doc: &mut Document, index: usize, at: usize) -> Option<Caret> {
 }
 
 /// Retour arrière en début de bloc : un titre ou une case redevient du texte ;
-/// un paragraphe rejoint le bloc de texte précédent.
+/// un paragraphe rejoint le bloc de texte précédent. Le code ne se mélange
+/// pas au texte : un bloc de code vide redevient un paragraphe, un
+/// paragraphe vide sous du code disparaît (le curseur va à la fin du code),
+/// rien sinon.
 pub fn join_previous(doc: &mut Document, index: usize) -> Option<Caret> {
     let block = doc.blocks.get_mut(index)?;
+    if block.kind == Kind::Code && !block.text.is_empty() {
+        return None;
+    }
     if block.kind != Kind::Paragraph {
         block.kind = Kind::Paragraph;
+        block.lang.clear();
         block.clear_heading_data();
         let caret = Caret {
             block: block.id,
@@ -508,6 +667,13 @@ pub fn join_previous(doc: &mut Document, index: usize) -> Option<Caret> {
     }
     // Par-dessus les instructions du bloc précédent.
     let previous = doc.previous_text(index)?;
+    if doc.blocks[previous].kind == Kind::Code {
+        if !doc.blocks[index].text.is_empty() || doc.attached_end(index) != index + 1 {
+            return None;
+        }
+        doc.blocks.remove(index);
+        return Some(Caret::end_of(&doc.blocks[previous]));
+    }
     let removed = doc.blocks.remove(index);
     let caret = append(&mut doc.blocks[previous], removed);
     refresh(doc, previous);
@@ -518,7 +684,8 @@ pub fn join_previous(doc: &mut Document, index: usize) -> Option<Caret> {
 pub fn join_next(doc: &mut Document, index: usize) -> Option<Caret> {
     // Par-dessus les instructions de ce bloc, qui restent les siennes.
     let next = doc.attached_end(index);
-    if !doc.blocks.get(next)?.kind.is_text() || !doc.blocks[index].kind.is_text() {
+    let joinable = |kind: Kind| kind.is_text() && kind != Kind::Code;
+    if !joinable(doc.blocks.get(next)?.kind) || !joinable(doc.blocks[index].kind) {
         return None;
     }
     let removed = doc.blocks.remove(next);
@@ -928,6 +1095,99 @@ mod tests {
             .iter()
             .map(|b| (b.kind, b.text.as_str()))
             .collect()
+    }
+
+    #[test]
+    fn code_blocks_are_inserted_and_change_language() {
+        let mut doc = crate::parse("texte\n\n");
+        doc.push(Kind::Paragraph, String::new());
+        // Après un paragraphe non vide : un bloc de plus.
+        let (caret, changed) = set_code(&mut doc, 0, "rust").unwrap();
+        assert!(changed);
+        assert_eq!(doc.blocks[1].kind, Kind::Code);
+        assert_eq!(doc.blocks[1].id, caret.block);
+        assert_eq!(doc.blocks[1].lang, "rust");
+        // Sur du code : son langage change.
+        assert!(!set_code(&mut doc, 1, "rust").unwrap().1);
+        assert!(set_code(&mut doc, 1, "python").unwrap().1);
+        assert_eq!(doc.blocks[1].lang, "python");
+        // Un paragraphe vide devient le bloc de code.
+        set_code(&mut doc, 2, "").unwrap();
+        assert_eq!(doc.blocks.len(), 3);
+        assert_eq!(doc.blocks[2].kind, Kind::Code);
+        // Redevenu texte, il perd son langage.
+        apply(&mut doc, 1, 0, Op::SetKind(Kind::Paragraph));
+        assert!(doc.blocks[1].lang.is_empty());
+    }
+
+    #[test]
+    fn enter_in_code_keeps_the_indentation_and_never_leaves() {
+        let mut doc = Document::empty();
+        let mut code = doc.new_block(Kind::Code, "fn f() {\n    let a = 1;".to_owned());
+        code.lang = "rust".into();
+        doc.blocks.push(code);
+        // Après `{` : un cran de plus.
+        let caret = code_enter(&mut doc, 0, 8).unwrap();
+        assert_eq!(doc.blocks[0].text, "fn f() {\n    \n    let a = 1;");
+        assert_eq!(caret.at, 13);
+        // Ailleurs : l'indentation de la ligne.
+        let end = doc.blocks[0].text.chars().count();
+        let caret = code_enter(&mut doc, 0, end).unwrap();
+        assert!(doc.blocks[0].text.ends_with("let a = 1;\n    "));
+        assert_eq!(caret.at, end + 5);
+        // Entrée sur la dernière ligne vide : une ligne de plus, on reste
+        // dans le code (une ligne vide entre deux groupes d'instructions).
+        let caret = code_enter(&mut doc, 0, end + 5).unwrap();
+        assert!(doc.blocks[0].text.ends_with("let a = 1;\n    \n    "));
+        assert_eq!(caret.block, doc.blocks[0].id);
+        assert_eq!(doc.blocks.len(), 1);
+        // On en sort par les flèches : un paragraphe au-dessus du code.
+        let caret = insert_paragraph_before(&mut doc, 0);
+        assert_eq!(doc.blocks[0].id, caret.block);
+        assert_eq!(doc.blocks[1].kind, Kind::Code);
+        // Pas sur un autre bloc.
+        assert!(code_enter(&mut doc, 0, 0).is_none());
+    }
+
+    #[test]
+    fn tab_indents_the_cursor_or_the_selected_lines() {
+        let mut doc = Document::empty();
+        doc.push(Kind::Code, "a\n    b\nc".to_owned());
+        // Sans sélection : au curseur.
+        assert_eq!(code_indent(&mut doc, 0, (1, 1), 1), Some((5, 5)));
+        assert_eq!(doc.blocks[0].text, "a    \n    b\nc");
+        // Maj+Tab sans sélection : la ligne du curseur.
+        assert_eq!(code_indent(&mut doc, 0, (10, 10), -1), Some((6, 6)));
+        assert_eq!(doc.blocks[0].text, "a    \nb\nc");
+        assert_eq!(code_indent(&mut doc, 0, (6, 6), -1), None);
+        // Sélection des deux dernières lignes (de « b » à la fin).
+        assert_eq!(code_indent(&mut doc, 0, (6, 9), 1), Some((10, 17)));
+        assert_eq!(doc.blocks[0].text, "a    \n    b\n    c");
+        assert_eq!(code_indent(&mut doc, 0, (10, 17), -1), Some((6, 9)));
+        assert_eq!(doc.blocks[0].text, "a    \nb\nc");
+        // Une sélection qui finit en début de ligne ne la touche pas.
+        assert_eq!(code_indent(&mut doc, 0, (0, 6), 1), Some((4, 10)));
+        assert_eq!(doc.blocks[0].text, "    a    \nb\nc");
+    }
+
+    #[test]
+    fn code_does_not_merge_with_text() {
+        let mut doc = Document::empty();
+        doc.push(Kind::Code, "x = 1".to_owned());
+        doc.push(Kind::Paragraph, "texte".to_owned());
+        doc.push(Kind::Paragraph, String::new());
+        doc.push(Kind::Code, String::new());
+        assert!(join_previous(&mut doc, 1).is_none());
+        assert!(join_next(&mut doc, 0).is_none());
+        assert!(join_previous(&mut doc, 0).is_none(), "code non vide");
+        // Un bloc de code vide redevient du texte.
+        join_previous(&mut doc, 3).unwrap();
+        assert_eq!(doc.blocks[3].kind, Kind::Paragraph);
+        // Un paragraphe vide sous du code disparaît.
+        doc.blocks[1].text.clear();
+        let caret = join_previous(&mut doc, 1).unwrap();
+        assert_eq!(caret.at, 5);
+        assert_eq!(doc.blocks.len(), 3);
     }
 
     #[test]

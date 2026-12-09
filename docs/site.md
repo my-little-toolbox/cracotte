@@ -207,6 +207,7 @@ qui a changé.
 | cases à cocher | liste imbriquée, cases cochées ou non (non modifiables) |
 | date | texte en français, balise `<time>` |
 | image | image, à sa taille (`@image.size`), `@image.alt` comme texte de remplacement |
+| bloc de code | `<pre class="code"><code class="language-…">`, coloré par des `<span>` (classes `k` mots-clés, `t` types, `s` chaînes, `c` commentaires, `n` nombres, `f` fonctions) dont `style.css` donne les couleurs, celles du thème (voir [blocs de code](format/code.md)) |
 | instructions, état des tâches, priorités, étiquettes, échéances | rien |
 
 ## Liens

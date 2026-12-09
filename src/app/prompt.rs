@@ -181,6 +181,74 @@ impl DirectivePrompt {
     }
 }
 
+/// Langage d'un bloc de code à insérer, ou à changer (Ctrl+O c) : `rust`,
+/// `py`… Le premier langage connu qui commence par la frappe est retenu ;
+/// un nom inconnu est gardé tel quel (le code reste sans couleurs).
+#[derive(Debug, Clone)]
+pub struct CodePrompt {
+    pub buffer: BufferId,
+    pub block: BlockId,
+    pub input: String,
+    pub chord: String,
+    focus: bool,
+}
+
+impl CodePrompt {
+    /// `current` : langage du bloc de code du curseur (vide sinon).
+    pub fn new((buffer, block): (BufferId, BlockId), current: &str, chord: String) -> Self {
+        Self {
+            buffer,
+            block,
+            input: current.to_owned(),
+            chord,
+            focus: true,
+        }
+    }
+
+    /// Nom du langage retenu (`code::normalize`) ; vide : sans langage.
+    pub fn language(&self) -> String {
+        let input = self.input.trim();
+        if input.is_empty() {
+            return String::new();
+        }
+        match cracotte::code::complete(input).first() {
+            Some(language) => language.name.to_owned(),
+            None => cracotte::code::normalize(input),
+        }
+    }
+
+    /// Langage retenu, et les autres qui commencent pareil.
+    pub fn preview(&self) -> (String, bool) {
+        let input = self.input.trim();
+        let found = cracotte::code::complete(input);
+        // Les premiers seulement : la barre d'état n'a qu'une ligne.
+        let names = |list: &[&cracotte::code::Language]| {
+            let mut names: Vec<&str> = list.iter().take(6).map(|l| l.name.as_str()).collect();
+            if list.len() > 6 {
+                names.push("…");
+            }
+            names.join(", ")
+        };
+        if input.is_empty() {
+            return (
+                format!(
+                    "→ sans langage ({} langages : tapez le début d'un nom)",
+                    found.len()
+                ),
+                true,
+            );
+        }
+        match found.split_first() {
+            Some((first, [])) => (format!("→ {}", first.label), true),
+            Some((first, rest)) => (format!("→ {} (ou {})", first.label, names(rest)), true),
+            None => (
+                format!("→ « {} » : inconnu, sans couleurs", self.language()),
+                false,
+            ),
+        }
+    }
+}
+
 /// Ce que l'agenda demande (Ctrl+R g, Ctrl+R r).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum AgendaQuery {
@@ -638,6 +706,7 @@ pub enum Prompt {
     FileName(FileNamePrompt),
     Tag(TagPrompt),
     Directive(DirectivePrompt),
+    Code(CodePrompt),
     Date(DatePrompt),
     Agenda(AgendaPrompt),
     Search(SearchPrompt),
@@ -671,6 +740,12 @@ impl Prompt {
                 &mut p.input,
                 &mut p.focus,
             ),
+            Prompt::Code(p) => (
+                &p.chord,
+                "Langage du code : ".to_owned(),
+                &mut p.input,
+                &mut p.focus,
+            ),
             Prompt::Date(p) => (&p.chord, p.label().to_owned(), &mut p.input, &mut p.focus),
             Prompt::Agenda(p) => (&p.chord, p.label().to_owned(), &mut p.input, &mut p.focus),
             Prompt::Search(p) => (
@@ -695,6 +770,7 @@ impl Prompt {
     fn preview(&self) -> Option<(String, bool)> {
         match self {
             Prompt::Date(p) => Some(p.preview()),
+            Prompt::Code(p) => Some(p.preview()),
             Prompt::Agenda(p) => p.preview(),
             Prompt::Search(p) => Some(p.preview()),
             Prompt::Outline(p) if !p.note.is_empty() => Some((p.note.clone(), false)),

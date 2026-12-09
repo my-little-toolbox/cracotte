@@ -154,6 +154,11 @@ pub enum Command {
     /// Choisir une image à insérer (buffer du bas), puis la lier ou
     /// l'intégrer (question à une lettre).
     AskImage,
+    /// Bloc de code : insérer, ou changer le langage de celui du curseur
+    /// (saisie du langage dans la barre d'état).
+    AskCode,
+    /// Tab (`1`) ou Maj+Tab (`-1`) dans un bloc de code : indenter.
+    CodeIndent(i32),
     /// Image collée (Ctrl+V) : l'intégrer au curseur.
     PasteImage,
     /// Intégrer au document l'image liée sous le curseur.
@@ -594,6 +599,13 @@ impl CracotteApp {
             }
             Command::AgendaFile(add) => self.agenda_file(add),
             Command::AskImage => self.ask_image(),
+            Command::AskCode => self.start_code_prompt(),
+            Command::CodeIndent(delta) => {
+                let buffer = self.buffer_mut();
+                if editor::indent_code(&mut buffer.doc, &mut buffer.editor, delta) {
+                    buffer.refresh_dirty();
+                }
+            }
             Command::PasteImage => self.paste_image(),
             Command::EmbedImage => self.embed_image(),
             Command::ResizeImage(step) => self.resize_image(step),

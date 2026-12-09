@@ -41,6 +41,11 @@ argon2 = { version = "0.5", default-features = false, features = ["alloc", "zero
 chacha20poly1305 = { version = "0.10", default-features = false, features = ["alloc", "getrandom"], optional = true }
 zeroize = { version = "1", optional = true }
 base64 = { version = "0.22", default-features = false, features = ["alloc"], optional = true }
+# Coloration des blocs de code (`code.rs`) : grammaires de Sublime Text, jeu
+# étendu de bat (plus de deux cents langages, assembleurs compris).
+# Oniguruma : toutes les grammaires se lisent (fancy-regex en refuse).
+syntect = { version = "5", default-features = false, features = ["parsing", "dump-load", "regex-onig"] }
+two-face = { version = "0.5", default-features = false, features = ["syntect-onig"] }
 
 # Argon2 est lent sans optimisation : l'ouverture d'un document chiffré
 # prendrait plusieurs secondes avec `cargo run`.

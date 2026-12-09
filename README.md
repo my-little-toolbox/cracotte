@@ -159,6 +159,14 @@ elle, un `.crac` aurait l'icône d'un fichier texte. Wasabi a la même.
   Une image intégrée garde son fichier tel quel (une image collée est
   compressée sans perte, WebP ou PNG) ; ses données, en base64, sont
   rangées une seule fois en fin de fichier (`@data`), hors du texte.
+- **Blocs de code** colorés selon leur langage, parmi deux cents environ
+  (grammaires de Sublime Text par `syntect`, jeu de `bat` : assembleurs
+  x86_64 et ARM, C, Rust, Python, SQL, Shell…) : `Ctrl+O c` demande le
+  langage dans la barre d'état (son début ou son extension suffit : `py`,
+  `asm`), puis on écrit comme dans un éditeur de programmes : chasse fixe,
+  Entrée garde l'indentation (et ne sort jamais du bloc), Tab et Maj+Tab
+  indentent ou désindentent (la sélection aussi) ; ↑ et ↓ en sortent. Les couleurs viennent du thème et suivent dans le site
+  publié (classes CSS de `style.css`).
 - **Étiquettes** (les *tags* d'Org) sur les titres, affichées en badges
   (`:projet:bon à savoir:` en fin de ligne dans le fichier) : `Ctrl+G n` en
   ajoute (saisies dans la barre d'état, séparées par des virgules, espaces
@@ -240,7 +248,7 @@ touche. Le préfixe en attente s'affiche dans le buffer de raccourcis, en bas
 | Ctrl+P | Paragraphe | `n` nouveau paragraphe, `t` transformer en texte |
 | Ctrl+B | Bloc | `↑` monter le bloc, `↓` descendre |
 | Ctrl+N | Lien | `n` créer un lien, `e` le modifier, `d` le supprimer |
-| Ctrl+O | Objet | `i` insérer une image (liée ou intégrée), `e` intégrer l'image liée, `+` / `-` agrandir / réduire l'image, `o` taille d'origine |
+| Ctrl+O | Objet | `c` bloc de code (ou changer son langage), `i` insérer une image (liée ou intégrée), `e` intégrer l'image liée, `+` / `-` agrandir / réduire l'image, `o` taille d'origine |
 | Ctrl+G | Étiquette (« taG ») | `n` ajouter des étiquettes au titre, `d` en retirer une |
 | Ctrl+J | Date (« Jour ») | `.` date au curseur (ou la modifier), `!` date inactive, `p` prévoir, `e` échéance, `r` retirer la date prévue ou l'échéance, `→` / `←` jour suivant / précédent, `a` active / inactive, `m` montrer les échéances proches |
 | Ctrl+R | Agenda (« Rendez-vous ») | `a` semaine, `j` jour, `m` calendrier du mois, `→` / `←` période suivante / précédente, `.` aujourd'hui, `p` rappels du jour, `t` tâches à faire, `g` titres par étiquettes, `r` rechercher, `+` / `-` ajouter / retirer le document de l'agenda, `l` fichiers de l'agenda |
@@ -285,7 +293,8 @@ modifier dans Cracotte comme n'importe quel document.
 
 ## Intégrer le rendu dans Wasabi
 
-La bibliothèque `cracotte` ne dépend que d'egui (pas d'eframe) : Wasabi peut
+La bibliothèque `cracotte` ne dépend que d'egui (pas d'eframe ; plus
+`syntect` et `two-face` pour colorer le code) : Wasabi peut
 afficher un `.crac` en lecture seule, avec la même apparence que l'éditeur.
 
 ```toml
@@ -322,6 +331,7 @@ src/parse.rs            fichier ↔ document (lecture et enregistrement)
 src/inline.rs           liens et dates dans le texte : [texte](cible) ↔ Link, suivi pendant la frappe
 src/instruction.rs      instructions @… ; état d'affichage (@fold, @cursor)
 src/picture.rs          images (@image, données @data en base64), compression, textures
+src/code.rs             blocs de code : langages, coloration syntaxique
 src/fold.rs             repli des sections
 src/search.rs           recherche dans le document
 src/date.rs             dates : calendrier, répétitions, saisie en français
@@ -343,6 +353,7 @@ src/app/session.rs      ouvrir, enregistrer, fermer, quitter, suivre un lien
 src/app/prompts.rs      saisies sur le document : lien, étiquettes, dates, recherche
 src/app/directives.rs   formulaire d'une instruction : ouverture et application
 src/app/images.rs       images : insérer, lier ou intégrer, coller, taille au clavier
+src/app/code.rs         blocs de code : saisie du langage (Ctrl+O c)
 src/app/agenda_actions.rs agenda : vues, entrées, fichiers de l'agenda
 src/app/themes.rs       préférences et thème
 src/app/list.rs         ce que partagent les listes du buffer du bas
