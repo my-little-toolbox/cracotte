@@ -177,6 +177,20 @@ pub fn actions(ui: &mut Ui, scroll: (f32, f32, f32), theme: &DocTheme, active: b
     );
 }
 
+/// Ligne de mode du plan du document (`%%` : lecture seule).
+pub fn outline(ui: &mut Ui, scroll: (f32, f32, f32), theme: &DocTheme, active: bool) {
+    line(
+        ui,
+        format!(
+            "%%  {:<20} {:<4}        (Plan)--Entrée : aller · Tab : replier · Alt+flèches : réorganiser",
+            "*Plan*",
+            position(scroll)
+        ),
+        theme,
+        active,
+    );
+}
+
 /// Ligne de mode du choix d'un fichier (`%%` : lecture seule).
 pub fn file_browser(
     ui: &mut Ui,

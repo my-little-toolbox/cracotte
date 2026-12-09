@@ -6,6 +6,8 @@ Tapez Ctrl+T puis l'une de ces touches. Échap annule.
 
 Un titre ouvre une section, qui va jusqu'au titre suivant de même niveau ou de niveau supérieur. Un clic sur son triangle la replie ; Tab la replie et la déplie par étapes, comme dans le mode Org. Une section qui contient des cases ou des tâches affiche son avancement, par exemple [2/5]. Un titre peut devenir une tâche, À FAIRE ou FAIT, avec une priorité : voir [Ctrl+E — Tâche](doc://tache).
 
+Dans un long document, le plan (Ctrl+T t) et les Ctrl+flèches mènent vite au titre voulu : voir plus bas.
+
 Pour qu'on se repère d'un coup d'œil, tout ce qui suit un titre (paragraphes, cases, sous-titres) s'aligne sur son texte, après le triangle : un paragraphe sous un titre de niveau 3 commence sous le texte de ce titre, pas au bord de la page.
 
 ** Ctrl+T d — Titre du document
@@ -24,6 +26,31 @@ Rend le titre plus important : Titre 2 devient Titre 1.
 Rend le titre moins important : Titre 1 devient Titre 2, jusqu'au niveau 6.
 ** Ctrl+T r — Replier / déplier la section (Tab)
 Comme Tab : la section où se trouve le curseur passe de dépliée à repliée (le titre seul), puis à ses sous-titres (sans son texte), puis de nouveau dépliée. Le curseur va sur le titre.
+* Se déplacer dans un long document
+** Ctrl+T t — Plan du document…
+Affiche le plan du document dans le buffer du bas : tous ses titres, en retrait selon leur niveau, numérotés (1, 1.2…), avec leur état À FAIRE ou FAIT. Le titre de la section où se trouve le curseur est marqué » et déjà choisi.
+
+Tapez quelques lettres dans la barre d'état pour filtrer les titres, comme dans la recherche d'actions : sans égard aux majuscules ni aux accents, au début d'un mot (le mieux), ailleurs dans le titre, parmi ses étiquettes et son état, ou enfin « en flou », les lettres dans l'ordre. Le titre qui correspond le mieux est choisi ; les titres qui le contiennent restent affichés, en gris, pour qu'on sache où il se trouve. Ctrl+T t, « inst », Entrée : on est au titre « Installation ».
+
+↑ et ↓ choisissent un titre (les pages en sautent dix) ; le document le montre aussitôt, en haut de la page, sans que le curseur bouge. Entrée, ou un clic, y place le curseur, en dépliant ce qui le cache ; le plan reste ouvert, sans filtre, et suit le curseur. Échap referme le plan et laisse le curseur où il était. Plan resté ouvert, Ctrl+T t rouvre le filtre ; si le plan a le clavier (Ctrl+D o), il suffit de taper.
+
+Dans le plan, sans filtre :
+- Tab replie ou déplie la branche choisie (ses sous-titres) ;
+- Maj+Tab règle la profondeur : titres de niveau 1, puis jusqu'au niveau 2, puis tous ; Tab déplie ensuite une branche à la fois.
+
+Le plan réorganise aussi le document, filtré ou non :
+- Alt+↑ et Alt+↓ déplacent la section choisie, avec tout ce qu'elle contient, avant la section précédente de même niveau ou après la suivante, sans la sortir de sa section parente ;
+- Alt+← monte la section d'un niveau (Titre 2 → Titre 1), Alt+→ la descend, sous-titres compris.
+** Ctrl+T ↓ — Titre suivant (Ctrl+↓)
+Le curseur va au titre suivant, quel que soit son niveau. Ctrl+↓ fait de même sans préfixe : on l'enchaîne pour descendre de titre en titre. Les titres cachés par un repli sont sautés ; le titre atteint s'affiche en haut de la page s'il était hors de la vue.
+** Ctrl+T ↑ — Titre précédent (Ctrl+↑)
+Le curseur va au titre précédent ; dans le texte d'une section, à son titre. Aussi Ctrl+↑.
+** Ctrl+T → — Section suivante de même niveau (Ctrl+→)
+Saute la section courante et ses sous-sections : le curseur va au titre suivant de même niveau, ou au suivant de niveau supérieur s'il n'y en a plus. Aussi Ctrl+→. Le déplacement d'un mot à l'autre reste sur Alt+→.
+** Ctrl+T ← — Section précédente ou parente (Ctrl+←)
+Le curseur va au titre précédent de même niveau, ou au titre parent s'il n'y en a pas ; dans le texte d'une section, d'abord à son titre. Aussi Ctrl+←. Le déplacement d'un mot à l'autre reste sur Alt+←.
+** Ctrl+T p — Revenir à la position d'avant le saut
+Chaque saut du plan retient la position quittée ; Ctrl+T p y ramène le curseur, puis à la précédente, et ainsi de suite.
 ** Ctrl+T h — Aide
 Affiche cette page.
 

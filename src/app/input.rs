@@ -3,6 +3,7 @@
 //! buffer du bas, puis raccourcis composés (`keymap::Chords`).
 
 use super::*;
+use cracotte::outline::Step;
 
 impl CracotteApp {
     /// Lit le clavier avant qu'egui ne distribue les touches, dans cet
@@ -40,9 +41,26 @@ impl CracotteApp {
         // Saisie dans la barre d'état : Entrée et Échap lui reviennent, aucun
         // raccourci composé ne s'ouvre ; le reste va au champ.
         if self.prompt.is_some() {
+            // Lettres tapées avant que le champ ait le clavier : elles ne
+            // se perdent pas.
+            let focused = ctx.memory(|m| m.has_focus(prompt::field_id()));
+            if !focused && let Some(input) = self.prompt.as_mut().and_then(Prompt::early_input) {
+                raw_input.events.retain(|event| match event {
+                    egui::Event::Text(text) if text.chars().all(|c| !c.is_control()) => {
+                        input.push_str(text);
+                        false
+                    }
+                    _ => true,
+                });
+            }
             let searching = matches!(self.prompt, Some(Prompt::Search(_)));
-            let acting = matches!(self.prompt, Some(Prompt::Action(_)));
+            let outlining = matches!(self.prompt, Some(Prompt::Outline(_)));
+            let acting = outlining || matches!(self.prompt, Some(Prompt::Action(_)));
             raw_input.events.retain(|event| {
+                if outlining && let Some(command) = outline_key(event) {
+                    self.queued.extend(command);
+                    return false;
+                }
                 let command = match event {
                     egui::Event::Key {
                         key: key @ (egui::Key::ArrowUp | egui::Key::ArrowDown),
@@ -52,8 +70,8 @@ impl CracotteApp {
                     } if searching && modifiers.is_none() => {
                         Command::SearchMove(if *key == egui::Key::ArrowUp { -1 } else { 1 })
                     }
-                    // Recherche d'actions : ↑ ↓ choisissent la proposition,
-                    // les pages en sautent dix.
+                    // Recherche d'actions et plan : ↑ ↓ choisissent la
+                    // proposition, les pages en sautent dix.
                     egui::Event::Key {
                         key:
                             key @ (egui::Key::ArrowUp
@@ -107,6 +125,18 @@ impl CracotteApp {
         for outcome in self.chords.filter(&mut raw_input.events) {
             match outcome {
                 keymap::Outcome::Started => self.message.clear(),
+                // Le plan s'ouvre à la fin de l'image : les lettres tapées
+                // dans la même image vont à son filtre, pas au document.
+                keymap::Outcome::Run(Command::Outline) => {
+                    self.queued.push(Command::Outline);
+                    raw_input.events.retain(|event| match event {
+                        egui::Event::Text(text) => {
+                            self.queued.push(Command::OutlineType(text.clone()));
+                            false
+                        }
+                        _ => true,
+                    });
+                }
                 keymap::Outcome::Run(command) => self.queued.push(command),
                 keymap::Outcome::Cancelled => self.message = "Annulé.".to_owned(),
                 keymap::Outcome::Unknown(message) => self.message = message,
@@ -133,6 +163,35 @@ impl CracotteApp {
         if action {
             self.queued.push(Command::FindAction);
             return;
+        }
+        // Ctrl+↑, Ctrl+↓, Ctrl+←, Ctrl+→ : d'un titre à l'autre, dans le
+        // document ou l'aide (raccourcis directs, demandés : on les
+        // enchaîne sans retaper de préfixe). Alt+← et Alt+→ gardent le
+        // déplacement par mot d'egui.
+        let headings =
+            !self.welcome && (!self.pane_focus || matches!(self.pane, Some(Pane::Help(_)) | None));
+        if headings {
+            raw_input.events.retain(|event| match event {
+                egui::Event::Key {
+                    key,
+                    pressed,
+                    modifiers,
+                    ..
+                } if modifiers.matches_exact(egui::Modifiers::COMMAND) => {
+                    let step = match key {
+                        egui::Key::ArrowDown => Step::Next,
+                        egui::Key::ArrowUp => Step::Previous,
+                        egui::Key::ArrowRight => Step::Forward,
+                        egui::Key::ArrowLeft => Step::Back,
+                        _ => return true,
+                    };
+                    if *pressed {
+                        self.queued.push(Command::HeadingStep(step));
+                    }
+                    false
+                }
+                _ => true,
+            });
         }
         // Ctrl+V avec une image dans le presse-papiers (pas de texte) : elle
         // va au document, au curseur.
@@ -195,21 +254,38 @@ impl CracotteApp {
         // Tab et Maj+Tab replient et déplient (comme dans Org), dans le
         // document comme dans l'aide ; egui ne s'en sert jamais pour passer
         // d'un champ à l'autre.
-        raw_input.events.retain(|event| match event {
-            egui::Event::Key {
-                key: egui::Key::Tab,
-                pressed,
-                modifiers,
-                ..
-            } => {
-                if *pressed && modifiers.is_none() {
-                    self.queued.push(Command::CycleSection);
-                } else if *pressed && modifiers.matches_exact(egui::Modifiers::SHIFT) {
-                    self.queued.push(Command::CycleAll);
-                }
-                false
+        // Le plan qui a le clavier les prend pour lui (Tab, Maj+Tab,
+        // Alt+flèches).
+        let outline = self.pane_focus && matches!(self.pane, Some(Pane::Outline(_)));
+        raw_input.events.retain(|event| {
+            if outline && let Some(command) = outline_key(event) {
+                self.queued.extend(command);
+                return false;
             }
-            _ => true,
+            // Une lettre tapée dans le plan ouvre son filtre.
+            if outline
+                && let egui::Event::Text(text) = event
+                && text.chars().all(|c| !c.is_control())
+            {
+                self.queued.push(Command::OutlineType(text.clone()));
+                return false;
+            }
+            match event {
+                egui::Event::Key {
+                    key: egui::Key::Tab,
+                    pressed,
+                    modifiers,
+                    ..
+                } => {
+                    if *pressed && modifiers.is_none() {
+                        self.queued.push(Command::CycleSection);
+                    } else if *pressed && modifiers.matches_exact(egui::Modifiers::SHIFT) {
+                        self.queued.push(Command::CycleAll);
+                    }
+                    false
+                }
+                _ => true,
+            }
         });
         // Échap ne sert qu'à fermer le buffer du bas (et au préfixe en
         // attente, traité plus haut) : sans buffer, elle est ignorée, sans
@@ -235,7 +311,7 @@ impl CracotteApp {
         let list = focused
             && matches!(
                 self.pane,
-                Some(Pane::Buffers { .. } | Pane::Files(_) | Pane::Agenda(_))
+                Some(Pane::Buffers { .. } | Pane::Files(_) | Pane::Agenda(_) | Pane::Outline(_))
             );
         let files = focused && matches!(self.pane, Some(Pane::Files(_)));
         let days = focused
@@ -276,4 +352,39 @@ impl CracotteApp {
             false
         });
     }
+}
+
+/// Touches propres au plan (Ctrl+T t), qu'il ait le clavier ou que sa
+/// saisie soit ouverte : Tab replie la branche choisie, Maj+Tab règle la
+/// profondeur, Alt+↑ et Alt+↓ déplacent la section, Alt+← et Alt+→
+/// changent son niveau. `Some(None)` : touche du plan sans commande (Tab
+/// relâché), retirée quand même.
+fn outline_key(event: &egui::Event) -> Option<Option<Command>> {
+    let egui::Event::Key {
+        key,
+        pressed,
+        modifiers,
+        ..
+    } = event
+    else {
+        return None;
+    };
+    let command = match key {
+        egui::Key::Tab if modifiers.is_none() => Command::OutlineFold,
+        egui::Key::Tab if modifiers.matches_exact(egui::Modifiers::SHIFT) => Command::OutlineDepth,
+        egui::Key::ArrowUp if modifiers.matches_exact(egui::Modifiers::ALT) => {
+            Command::OutlineMove(-1)
+        }
+        egui::Key::ArrowDown if modifiers.matches_exact(egui::Modifiers::ALT) => {
+            Command::OutlineMove(1)
+        }
+        egui::Key::ArrowLeft if modifiers.matches_exact(egui::Modifiers::ALT) => {
+            Command::OutlineLevel(-1)
+        }
+        egui::Key::ArrowRight if modifiers.matches_exact(egui::Modifiers::ALT) => {
+            Command::OutlineLevel(1)
+        }
+        _ => return None,
+    };
+    Some(pressed.then_some(command))
 }

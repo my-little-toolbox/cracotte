@@ -7,9 +7,11 @@
 //!
 //! La table `BINDINGS` est la seule source des menus : tout raccourci y
 //! figure, avec son texte exact. Seules exceptions, les touches de frappe
-//! de l'éditeur, Tab / Maj+Tab (repli, comme dans Org) et Ctrl+Espace
-//! (recherche d'actions, demandée), lus dans `raw_input_hook` ; `Ctrl+T r`,
-//! `Ctrl+D c` et `Ctrl+H r` en sont les entrées de menu. Le manuel décrit chaque raccourci ; un
+//! de l'éditeur, Tab / Maj+Tab (repli, comme dans Org), Ctrl+Espace
+//! (recherche d'actions, demandée) et Ctrl+flèches (d'un titre à l'autre,
+//! demandé : on les enchaîne sans retaper de préfixe), lus dans
+//! `raw_input_hook` ; `Ctrl+T r`, `Ctrl+D c`, `Ctrl+H r` et `Ctrl+T` suivi
+//! d'une flèche en sont les entrées de menu. Le manuel décrit chaque raccourci ; un
 //! test vérifie qu'aucun n'y manque.
 //!
 //! L'automate (`Chords::filter`) agit sur les évènements bruts, avant
@@ -19,6 +21,7 @@
 
 use cracotte::document::{Kind, Plan, Priority, TodoState};
 use cracotte::ops::{NewBlock, Op};
+use cracotte::outline::Step;
 use eframe::egui::{Event, Key, Modifiers};
 
 use super::agenda::Span;
@@ -40,6 +43,7 @@ pub enum Menu {
     Tag,
     Date,
     View,
+    Go,
     Agenda,
     Help,
 }
@@ -214,6 +218,38 @@ pub const BINDINGS: &[Binding] = &[
         "Replier / déplier la section (Tab)",
         Menu::Title,
         Command::CycleSection,
+    ),
+    // Aller : se déplacer dans le document
+    bind(('t', 't'), "Plan du document…", Menu::Go, Command::Outline),
+    bind(
+        ('t', '↓'),
+        "Titre suivant (Ctrl+↓)",
+        Menu::Go,
+        Command::HeadingStep(Step::Next),
+    ),
+    bind(
+        ('t', '↑'),
+        "Titre précédent (Ctrl+↑)",
+        Menu::Go,
+        Command::HeadingStep(Step::Previous),
+    ),
+    bind(
+        ('t', '→'),
+        "Section suivante de même niveau (Ctrl+→)",
+        Menu::Go,
+        Command::HeadingStep(Step::Forward),
+    ),
+    bind(
+        ('t', '←'),
+        "Section précédente ou parente (Ctrl+←)",
+        Menu::Go,
+        Command::HeadingStep(Step::Back),
+    ),
+    bind(
+        ('t', 'p'),
+        "Revenir à la position d'avant le saut",
+        Menu::Go,
+        Command::JumpBack,
     ),
     // Case à cocher
     bind(
@@ -592,6 +628,15 @@ const KEYWORDS: &[((char, char), &str)] = &[
     (('t', '+'), "niveau promouvoir"),
     (('t', '-'), "niveau rétrograder"),
     (('t', 'r'), "plier déplier cacher montrer"),
+    (
+        ('t', 't'),
+        "toc table des matières sommaire structure titres aller sauter naviguer",
+    ),
+    (('t', '↓'), "aller naviguer sauter suivant"),
+    (('t', '↑'), "aller naviguer sauter précédent"),
+    (('t', '→'), "aller naviguer sauter frère"),
+    (('t', '←'), "aller naviguer sauter frère parent remonter"),
+    (('t', 'p'), "retour arrière marque position précédente"),
     (('k', 'k'), "fait coché checkbox"),
     (('k', 't'), "liste checkbox"),
     (('k', '+'), "indenter retrait niveau"),

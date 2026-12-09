@@ -30,6 +30,7 @@ use egui::{
 use crate::document::{BlockId, Document, Kind};
 use crate::fold::{Cycle, Folds, Global};
 use crate::ops::{self, Caret, Op};
+use crate::outline;
 use crate::picture::{self, Picture};
 use crate::render::{self, Visible};
 use crate::search::Search;
@@ -68,6 +69,9 @@ pub struct EditorState {
     /// Faire défiler jusqu'à cet endroit à la prochaine image, sans donner
     /// le clavier au bloc (occurrence courante d'une recherche).
     reveal: Option<Caret>,
+    /// Le bloc demandé (`focus_request` ou `reveal`) vient d'un saut de
+    /// titre en titre ou du plan : hors de la vue, il s'affiche en haut.
+    align_top: bool,
     /// Les instructions `@…` sont affichées (Ctrl+D @), en lecture seule :
     /// le curseur s'y pose, un formulaire les modifie.
     pub show_directives: bool,
@@ -219,10 +223,58 @@ pub fn go_to(doc: &Document, state: &mut EditorState, index: usize) {
         return;
     };
     state.folded.reveal(doc, index);
-    state.focus(Caret {
+    let caret = Caret {
         block: block.id,
         at: 0,
+    };
+    state.current = Some(caret);
+    state.focus(caret);
+    state.align_top = true;
+}
+
+/// Titres visibles (pas cachés par un repli) : indices.
+fn visible_headings(doc: &Document, state: &EditorState) -> Vec<usize> {
+    render::visible(doc, &state.folded, state.show_directives)
+        .into_iter()
+        .map(|l| l.index)
+        .filter(|&i| matches!(doc.blocks[i].kind, Kind::Heading(_)))
+        .collect()
+}
+
+/// Ctrl+↑, Ctrl+↓, Ctrl+←, Ctrl+→ : le curseur va au début du titre où
+/// mène `step` (titres visibles seulement), montré en haut s'il était hors
+/// de la vue. Faux s'il n'y en a pas.
+pub fn heading_step(doc: &Document, state: &mut EditorState, step: outline::Step) -> bool {
+    let from = state
+        .current
+        .filter(|_| !state.in_title)
+        .and_then(|c| doc.index_of(c.block));
+    let visible = visible_headings(doc, state);
+    let Some(target) = outline::step(doc, from, step, |i| visible.contains(&i)) else {
+        return false;
+    };
+    let caret = Caret {
+        block: doc.blocks[target].id,
+        at: 0,
+    };
+    state.current = Some(caret);
+    state.focus(caret);
+    state.align_top = true;
+    true
+}
+
+/// Plan du document : montre le titre `index` (en haut de la vue s'il en
+/// était hors), sans y mettre le curseur ni rien déplier. Rien s'il est
+/// caché par un repli.
+pub fn preview(doc: &Document, state: &mut EditorState, index: usize) {
+    if !visible_headings(doc, state).contains(&index) {
+        return;
+    }
+    state.reveal = Some(Caret {
+        block: doc.blocks[index].id,
+        at: 0,
     });
+    state.align_top = true;
 }
 
 /// Recherche `query` dans le document (Ctrl+D f, à chaque frappe) : la
@@ -593,7 +645,9 @@ fn block(
                 .galley
                 .pos_from_cursor(at)
                 .translate(output.galley_pos.to_vec2());
-            ui.scroll_to_rect(rect.expand(theme.text_size), None);
+            let rect = rect.expand(theme.text_size);
+            let top = std::mem::take(&mut state.align_top) && !ui.clip_rect().contains_rect(rect);
+            ui.scroll_to_rect(rect, top.then_some(egui::Align::TOP));
         }
         state.has_focus |= output.response.has_focus();
         if output.response.has_focus()

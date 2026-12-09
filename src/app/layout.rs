@@ -56,6 +56,8 @@ impl CracotteApp {
     pub(super) fn bottom_pane(&mut self, ui: &mut egui::Ui, commands: &mut Vec<Command>) {
         let theme = self.doc_theme();
         let active = self.pane_focus;
+        let current_heading = self.current_heading();
+        let typing = active || matches!(self.prompt, Some(Prompt::Outline(_)));
         let logo = match &self.pane {
             Some(Pane::Help(help)) if help.logo => self.logo_texture(ui.ctx()),
             _ => None,
@@ -83,6 +85,7 @@ impl CracotteApp {
                 }
                 Pane::Form(form) => mode_line::form(ui, &form.name, &theme, active),
                 Pane::Actions(_) => mode_line::actions(ui, self.pane_metrics, &theme, active),
+                Pane::Outline(_) => mode_line::outline(ui, self.pane_metrics, &theme, active),
             });
         let (offset, visible, content) = self.pane_metrics;
         let target = self.pane_scroll.take().map(|scroll| {
@@ -149,6 +152,21 @@ impl CracotteApp {
                                 Pane::Form(form) => form::show(ui, form, &theme),
                                 Pane::Actions(pane) => {
                                     if let Some(index) = actions::show(ui, pane, follow, &theme) {
+                                        commands.push(Command::ListPick(index));
+                                    }
+                                }
+                                Pane::Outline(pane) => {
+                                    let buffer = &buffers[current];
+                                    let clicked = outline::show(
+                                        ui,
+                                        pane,
+                                        &buffer.doc,
+                                        &buffer.file_name(),
+                                        current_heading,
+                                        (follow, typing),
+                                        &theme,
+                                    );
+                                    if let Some(index) = clicked {
                                         commands.push(Command::ListPick(index));
                                     }
                                 }

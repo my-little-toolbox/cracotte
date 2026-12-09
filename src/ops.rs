@@ -354,6 +354,68 @@ pub fn set_image_source(doc: &mut Document, index: usize, source: &picture::Sour
     changed
 }
 
+/// Plan du document : la section du titre `heading` (sous-sections
+/// comprises) passe avant la section précédente de même niveau (`-1`) ou
+/// après la suivante (`+1`), sans sortir de sa section parente. Renvoie
+/// le nouvel indice du titre, `None` s'il n'a pas de voisin de ce côté.
+pub fn move_section(doc: &mut Document, heading: usize, delta: i32) -> Option<usize> {
+    let section = doc.section(heading)?;
+    let Kind::Heading(level) = doc.blocks[heading].kind else {
+        return None;
+    };
+    let sibling = |doc: &Document, i: usize| doc.blocks[i].kind == Kind::Heading(level);
+    let (first, middle, last) = if delta < 0 {
+        let previous = (0..heading)
+            .rev()
+            .find(|&i| matches!(doc.blocks[i].kind, Kind::Heading(l) if l <= level))?;
+        if !sibling(doc, previous) {
+            return None;
+        }
+        (previous, heading, section.end)
+    } else {
+        let next = section.end;
+        if next >= doc.blocks.len() || !sibling(doc, next) {
+            return None;
+        }
+        (heading, next, doc.section(next)?.end)
+    };
+    let id = doc.blocks[heading].id;
+    doc.blocks[first..last].rotate_left(middle - first);
+    let moved = doc.index_of(id)?;
+    refresh(doc, first);
+    refresh(doc, moved);
+    refresh(doc, last - 1);
+    Some(moved)
+}
+
+/// Plan du document : le titre `heading` et tous ses sous-titres montent
+/// (`-1`, Titre 2 → Titre 1) ou descendent d'un niveau. Faux si l'un d'eux
+/// sortirait des niveaux 1 à `MAX_LEVEL`.
+pub fn shift_section(doc: &mut Document, heading: usize, delta: i32) -> bool {
+    let Some(section) = doc.section(heading) else {
+        return false;
+    };
+    let levels: Vec<(usize, usize)> = (heading..section.end)
+        .filter_map(|i| match doc.blocks[i].kind {
+            Kind::Heading(l) => Some((i, l)),
+            _ => None,
+        })
+        .collect();
+    let fits = |l: usize| {
+        let shifted = l as i64 + i64::from(delta);
+        (1..=MAX_LEVEL as i64).contains(&shifted)
+    };
+    if delta == 0 || !levels.iter().all(|&(_, l)| fits(l)) {
+        return false;
+    }
+    for (i, l) in levels {
+        doc.blocks[i].kind = Kind::Heading((l as i64 + i64::from(delta)) as usize);
+    }
+    refresh(doc, heading);
+    refresh(doc, section.end - 1);
+    true
+}
+
 /// Retire le bloc `index` (une image) et ses instructions locales ; le
 /// curseur va à la fin du bloc au-dessus, sinon au début de celui
 /// d'en dessous.
@@ -1099,6 +1161,53 @@ mod tests {
         // Entrée sur une case : la nouvelle case vide défait le titre.
         split(&mut doc, 2, 1).unwrap();
         assert_eq!(state(&doc, 0), todo);
+    }
+
+    #[test]
+    fn sections_move_among_their_siblings_with_their_content() {
+        let mut doc = parse("* A\na\n** A1\n* B\nb\n@fold folded\n* C\n");
+        let heads = |doc: &Document| {
+            doc.blocks
+                .iter()
+                .map(|b| b.text.as_str())
+                .collect::<Vec<_>>()
+                .join(" ")
+        };
+        // B (et son instruction locale) passe avant A et sa sous-section.
+        assert_eq!(move_section(&mut doc, 3, -1), Some(0));
+        assert_eq!(heads(&doc), "B b fold folded A a A1 C");
+        assert_eq!(move_section(&mut doc, 0, -1), None);
+        // A descend sous C.
+        assert_eq!(move_section(&mut doc, 3, 1), Some(4));
+        assert_eq!(heads(&doc), "B b fold folded C A a A1");
+        assert_eq!(move_section(&mut doc, 4, 1), None);
+        // A1 n'a pas de frère : il ne sort pas de A.
+        assert_eq!(move_section(&mut doc, 6, -1), None);
+        assert_eq!(move_section(&mut doc, 1, 1), None, "pas un titre");
+    }
+
+    #[test]
+    fn a_section_changes_level_with_its_subsections() {
+        let mut doc = parse("* A\n** A1\n*** A1x\n* B\n");
+        let levels = |doc: &Document| {
+            doc.blocks
+                .iter()
+                .map(|b| match b.kind {
+                    Kind::Heading(l) => l,
+                    _ => 0,
+                })
+                .collect::<Vec<_>>()
+        };
+        assert!(!shift_section(&mut doc, 0, -1), "déjà au niveau 1");
+        assert!(shift_section(&mut doc, 1, 1));
+        assert_eq!(levels(&doc), [1, 3, 4, 1]);
+        assert!(shift_section(&mut doc, 1, -1));
+        assert_eq!(levels(&doc), [1, 2, 3, 1]);
+        for _ in 0..3 {
+            assert!(shift_section(&mut doc, 0, 1));
+        }
+        assert_eq!(levels(&doc), [4, 5, 6, 1]);
+        assert!(!shift_section(&mut doc, 0, 1), "A1x au niveau 6");
     }
 
     #[test]

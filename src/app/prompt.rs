@@ -22,7 +22,8 @@ use std::path::PathBuf;
 use cracotte::date::{self, Date, Timestamp};
 use cracotte::document::{BlockId, Plan};
 use cracotte::theme::DocTheme;
-use eframe::egui::text::{LayoutJob, TextFormat};
+use eframe::egui::text::{CCursor, CCursorRange, LayoutJob, TextFormat};
+use eframe::egui::text_edit::TextEditState;
 use eframe::egui::{Frame, Id, Label, Margin, RichText, TextEdit, Ui};
 use zeroize::Zeroizing;
 
@@ -257,6 +258,29 @@ impl ActionPrompt {
         Self {
             input: String::new(),
             chord: "Ctrl+Esp".to_owned(),
+            focus: true,
+        }
+    }
+}
+
+/// Plan du document (Ctrl+T t) : la frappe filtre les titres, montrés dans
+/// le buffer du bas.
+#[derive(Debug, Clone)]
+pub struct OutlinePrompt {
+    pub input: String,
+    pub chord: String,
+    /// Ce qu'une touche du plan n'a pas pu faire (déplacer une section…),
+    /// montré après le champ : le message de la barre d'état est caché.
+    pub note: String,
+    focus: bool,
+}
+
+impl OutlinePrompt {
+    pub fn new(chord: String) -> Self {
+        Self {
+            input: String::new(),
+            chord,
+            note: String::new(),
             focus: true,
         }
     }
@@ -598,6 +622,7 @@ pub enum Prompt {
     Search(SearchPrompt),
     Password(PasswordPrompt),
     Action(ActionPrompt),
+    Outline(OutlinePrompt),
     Ask(Question),
 }
 
@@ -629,6 +654,12 @@ impl Prompt {
             ),
             Prompt::Password(p) => (&p.chord, p.label(), &mut *p.input, &mut p.focus),
             Prompt::Action(p) => (&p.chord, "Action : ".to_owned(), &mut p.input, &mut p.focus),
+            Prompt::Outline(p) => (
+                &p.chord,
+                "Aller au titre : ".to_owned(),
+                &mut p.input,
+                &mut p.focus,
+            ),
             Prompt::Ask(_) => return None,
         })
     }
@@ -639,6 +670,25 @@ impl Prompt {
             Prompt::Date(p) => Some(p.preview()),
             Prompt::Agenda(p) => p.preview(),
             Prompt::Search(p) => Some(p.preview()),
+            Prompt::Outline(p) if !p.note.is_empty() => Some((p.note.clone(), false)),
+            _ => None,
+        }
+    }
+}
+
+/// Champ de la saisie (sauf mot de passe).
+pub fn field_id() -> Id {
+    Id::unique("cracotte-minibuffer")
+}
+
+impl Prompt {
+    /// Frappe à ajouter à la fin de la saisie quand son champ n'a pas
+    /// encore le clavier (il le prend à l'image qui suit son ouverture) :
+    /// recherche d'actions et plan, où l'on tape tout de suite.
+    pub fn early_input(&mut self) -> Option<&mut String> {
+        match self {
+            Prompt::Action(p) => Some(&mut p.input),
+            Prompt::Outline(p) => Some(&mut p.input),
             _ => None,
         }
     }
@@ -685,11 +735,19 @@ pub fn show(ui: &mut Ui, prompt: &mut Prompt, theme: &DocTheme) {
         } else {
             f32::INFINITY
         };
-        let id = Id::unique(if hidden {
-            "cracotte-minibuffer-secret"
+        let id = if hidden {
+            Id::unique("cracotte-minibuffer-secret")
         } else {
-            "cracotte-minibuffer"
-        });
+            field_id()
+        };
+        if *focus {
+            // Saisie qui s'ouvre (déjà remplie, ou par une lettre tapée dans
+            // une liste) : le curseur se place à la fin.
+            let mut state = TextEditState::load(ui.ctx(), id).unwrap_or_default();
+            let end = CCursor::new(input.chars().count());
+            state.cursor.set_char_range(Some(CCursorRange::one(end)));
+            state.store(ui.ctx(), id);
+        }
         let output = TextEdit::singleline(input)
             .id(id)
             .password(hidden)
