@@ -172,7 +172,7 @@ elle, un `.crac` aurait l'icône d'un fichier texte. Wasabi a la même.
   les échéances du jour et dépassées, et l'agenda s'ouvre de lui-même sur
   les rappels du jour s'il y en a (`Ctrl+R p`).
 - Une ligne de mode façon Emacs sous chaque zone, en relief :
-  `**  notes.crac   Top L12   (Cracotte Titre 2)` — état (`--` non
+  `**  notes.crac   Top L12   (Titre 2)` — état (`--` non
   modifié, `**` modifié, `%%` lecture seule), nom, position dans la page
   (`All`, `Top`, `Bot`, `42%`), ligne du curseur (le titre, s'il y en a un, est la ligne 1,
   chaque bloc et chaque retour à la ligne d'un paragraphe en ajoutent

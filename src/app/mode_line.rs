@@ -1,5 +1,5 @@
 //! Lignes de mode et barre d'état, comme au bas des fenêtres Emacs :
-//! `**  notes.crac   Top L12   (Cracotte Titre 2)---` sous le document,
+//! `**  notes.crac   Top L12   (Titre 2)---` sous le document,
 //! `%%  *Aide Ctrl+K*   Top   (Aide)---` sous le buffer du bas (`%%` :
 //! lecture seule). Chaque ligne de mode est en relief, comme la barre de
 //! menus.
@@ -44,7 +44,7 @@ pub fn position((offset, visible, content): (f32, f32, f32)) -> String {
 }
 
 /// Ligne de mode du document courant :
-/// `**  notes.crac   Top L12   (Cracotte Titre 2)`.
+/// `**  notes.crac   Top L12   (Titre 2)`.
 /// `--` : non modifié, `**` : modifié depuis le dernier enregistrement.
 /// Le nom du document est un bouton (relief au survol) : vrai s'il a été
 /// cliqué, pour ouvrir la liste des documents.
@@ -86,7 +86,7 @@ pub fn document(
             text(
                 ui,
                 format!(
-                    "{}{:<4} {line_number:<6} (Cracotte {kind}){sealed}{}",
+                    "{}{:<4} {line_number:<6} ({kind}){sealed}{}",
                     " ".repeat(pad),
                     position(buffer.scroll),
                     "-".repeat(300)
