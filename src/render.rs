@@ -200,6 +200,56 @@ fn code(ui: &mut Ui, block: &crate::document::Block, line: &Visible, theme: &Doc
     });
 }
 
+/// Un tableau, en colonnes sur sa trame, comme dans l'éditeur. Renvoie la
+/// cible du lien cliqué.
+fn table(
+    ui: &mut Ui,
+    block: &crate::document::Block,
+    line: &Visible,
+    theme: &DocTheme,
+) -> Option<String> {
+    let mut followed = None;
+    ui.horizontal_top(|ui| {
+        ui.add_space(style::indent(
+            Kind::Table,
+            line.section,
+            ui.spacing().item_spacing.x,
+            theme,
+        ));
+        let job = style::job(
+            &block.text,
+            Kind::Table,
+            Default::default(),
+            (&block.links, &block.stamps),
+            theme,
+            f32::INFINITY,
+        );
+        let (job, layout) = style::table_job(ui.ctx(), &block.table, job, theme);
+        let galley = ui.ctx().fonts_mut(|f| f.layout_job(job));
+        let size = egui::vec2(layout.width(), galley.size().y);
+        let (rect, response) = ui.allocate_exact_size(size, Sense::click());
+        let painter = ui.painter();
+        painter.extend(style::table_grid(
+            &galley,
+            rect.min,
+            &layout,
+            (&block.table, &block.links),
+            theme,
+        ));
+        painter.galley(rect.min, galley.clone(), theme.text);
+        let hovered = response
+            .hover_pos()
+            .and_then(|pos| style::link_at(&galley, &block.links, pos - rect.min));
+        if let Some(link) = hovered {
+            ui.ctx().set_cursor_icon(egui::CursorIcon::PointingHand);
+            if response.clicked() {
+                followed = Some(link.target.clone());
+            }
+        }
+    });
+    followed
+}
+
 /// Dessine le document dans `ui` (sans défilement : à l'appelant de le
 /// placer dans une zone qui défile, et dans `style::frame`). Renvoie la
 /// cible du lien cliqué, s'il y en a un.
@@ -232,6 +282,12 @@ pub fn show(
         }
         if block.kind == Kind::Code {
             code(ui, block, &line, theme);
+            continue;
+        }
+        if block.kind == Kind::Table {
+            if let Some(target) = table(ui, block, &line, theme) {
+                followed = Some(target);
+            }
             continue;
         }
         ui.horizontal_top(|ui| {

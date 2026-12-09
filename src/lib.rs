@@ -28,6 +28,7 @@ pub mod document;
 pub mod editor;
 pub mod export;
 pub mod fold;
+pub mod formula;
 pub mod html;
 pub(crate) mod inline;
 pub mod instruction;
@@ -39,6 +40,7 @@ pub mod search;
 pub mod site;
 pub mod style;
 pub mod syntax;
+pub mod table;
 pub mod theme;
 
 mod parse;

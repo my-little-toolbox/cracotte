@@ -300,6 +300,7 @@ impl CracotteApp {
             Some(Prompt::Tag(_)) => return self.submit_tags(),
             Some(Prompt::Directive(_)) => return self.submit_directive(),
             Some(Prompt::Code(_)) => return self.submit_code(),
+            Some(Prompt::Table(_)) => return self.submit_table(),
             Some(Prompt::Date(_)) => return self.submit_date(),
             Some(Prompt::Agenda(_)) => return self.submit_agenda(),
             Some(Prompt::Search(_)) => return self.submit_search(),

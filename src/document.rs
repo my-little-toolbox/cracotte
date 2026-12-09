@@ -76,6 +76,9 @@ pub struct Block {
     /// Langage d'un bloc de code (`rust`, voir `code`), vide sans langage
     /// et pour les autres blocs.
     pub lang: String,
+    /// Traits et alignement d'un tableau (vide pour les autres blocs ; ses
+    /// cellules sont dans `text`, voir `table`).
+    pub table: crate::table::Table,
 }
 
 /// Date posée sur les caractères `start..end` du texte d'un bloc, qui
@@ -329,6 +332,10 @@ pub enum Kind {
     /// tel quel, en chasse fixe, coloré selon `Block::lang`, sans lien ni
     /// date ; Entrée y passe à la ligne.
     Code,
+    /// Tableau (`| a | b |` dans le fichier) : cellules dans `text`,
+    /// séparées par des tabulations, rangées par des retours à la ligne
+    /// (voir `table`) ; traits et alignement dans `Block::table`.
+    Table,
 }
 
 impl Kind {
@@ -358,6 +365,7 @@ impl Kind {
             Kind::Directive { .. } => "Instruction",
             Kind::Image => "Image",
             Kind::Code => "Code",
+            Kind::Table => "Tableau",
         }
     }
 }
@@ -446,6 +454,7 @@ impl Document {
             stamps: Vec::new(),
             planning: Planning::default(),
             lang: String::new(),
+            table: crate::table::Table::default(),
         }
     }
 
@@ -596,10 +605,21 @@ impl Document {
         let mut line = usize::from(!self.title.is_empty());
         for b in self.blocks.iter().filter(|b| b.kind.is_selectable()) {
             line += 1;
+            // Un tableau : une ligne par rangée, par trait, et pour
+            // l'alignement imposé.
+            let rules = |row: usize| {
+                usize::from(b.table.align.iter().any(|a| a.letter().is_some()))
+                    + b.table.rules.iter().filter(|&&r| r <= row).count()
+            };
+            let table = b.kind == Kind::Table;
             if b.id == block {
-                return Some(line + b.text.chars().take(at).filter(|&c| c == '\n').count());
+                let row = b.text.chars().take(at).filter(|&c| c == '\n').count();
+                return Some(line + row + if table { rules(row) } else { 0 });
             }
             line += b.text.matches('\n').count();
+            if table {
+                line += rules(usize::MAX);
+            }
         }
         None
     }

@@ -25,6 +25,7 @@ puis une page par sujet :
 | [Dates](format/dates.md) | `<2026-12-08 Tue>`, répétitions, `SCHEDULED:`, `DEADLINE:` |
 | [Instructions](format/instructions.md) | lignes cachées `@nom valeur`, portée, clefs |
 | [Images](format/images.md) | `@image.file`, `@image.embed`, données `@data` |
+| [Tableaux](format/tableaux.md) | `\| a \| b \|`, traits `\|---+---\|`, alignement `<r>`, formules `@formula` |
 | [Blocs de code](format/code.md) | `@code rust` … `@end code`, deux cents langages, coloration |
 | [Documents chiffrés](format/chiffrement.md) | `@encrypted`, Argon2id, XChaCha20-Poly1305 |
 

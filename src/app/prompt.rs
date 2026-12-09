@@ -21,6 +21,7 @@ use std::path::PathBuf;
 
 use cracotte::date::{self, Date, Timestamp};
 use cracotte::document::{BlockId, Plan};
+use cracotte::table::Sort;
 use cracotte::theme::DocTheme;
 use eframe::egui::text::{CCursor, CCursorRange, LayoutJob, TextFormat};
 use eframe::egui::text_edit::TextEditState;
@@ -29,6 +30,7 @@ use zeroize::Zeroizing;
 
 use super::buffers::BufferId;
 use super::mode_line;
+use super::table::TablePrompt;
 
 /// Ce que l'on saisit.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -534,6 +536,8 @@ pub enum Answer {
     EmbedImage,
     /// Enregistrer le document en clair (déchiffré).
     Decrypt,
+    /// Trier les rangées d'un tableau ainsi (`true` : à l'envers).
+    Sort(cracotte::table::Sort, bool),
     /// « Oups » (ou Échap) : on renonce à ce qui a posé la question.
     Cancel,
 }
@@ -569,6 +573,8 @@ pub enum Question {
     },
     /// Retirer le chiffrement du document (Ctrl+F d) ?
     Decrypt { buffer: BufferId, name: String },
+    /// Comment trier les rangées du tableau `block` (Ctrl+L t) ?
+    Sort { buffer: BufferId, block: BlockId },
 }
 
 /// Lettre, libellé qui commence par elle, réponse.
@@ -586,6 +592,15 @@ const LINK_OR_EMBED: &[(char, &str, Answer)] = &[
 ];
 const DECRYPT: &[(char, &str, Answer)] = &[
     ('e', "enregistrer en clair", Answer::Decrypt),
+    ('o', "oups", Answer::Cancel),
+];
+const SORT: &[(char, &str, Answer)] = &[
+    ('a', "alphabétique", Answer::Sort(Sort::Alpha, false)),
+    ('z', "z → a", Answer::Sort(Sort::Alpha, true)),
+    ('n', "numérique", Answer::Sort(Sort::Numeric, false)),
+    ('9', "9 → 1", Answer::Sort(Sort::Numeric, true)),
+    ('d', "date", Answer::Sort(Sort::Time, false)),
+    ('r', "récentes d'abord", Answer::Sort(Sort::Time, true)),
     ('o', "oups", Answer::Cancel),
 ];
 const REPLACE: &[(char, &str, Answer)] = &[
@@ -606,6 +621,7 @@ impl Question {
             Question::Overwrite { .. } => fixed(REPLACE),
             Question::Image { .. } => fixed(LINK_OR_EMBED),
             Question::Decrypt { .. } => fixed(DECRYPT),
+            Question::Sort { .. } => fixed(SORT),
             // `[1] projet, [2] urgent, [o]ups`.
             Question::Untag { tags, .. } => {
                 let mut choices: Vec<Choice> = tags
@@ -671,6 +687,7 @@ impl Question {
             Question::Decrypt { name, .. } => {
                 format!("Enregistrer « {name} » sans chiffrement, lisible par tous ? ")
             }
+            Question::Sort { .. } => "Trier sur cette colonne : ".to_owned(),
         }
     }
 
@@ -707,6 +724,7 @@ pub enum Prompt {
     Tag(TagPrompt),
     Directive(DirectivePrompt),
     Code(CodePrompt),
+    Table(TablePrompt),
     Date(DatePrompt),
     Agenda(AgendaPrompt),
     Search(SearchPrompt),
@@ -746,6 +764,7 @@ impl Prompt {
                 &mut p.input,
                 &mut p.focus,
             ),
+            Prompt::Table(p) => (&p.chord, p.label.clone(), &mut p.input, &mut p.focus),
             Prompt::Date(p) => (&p.chord, p.label().to_owned(), &mut p.input, &mut p.focus),
             Prompt::Agenda(p) => (&p.chord, p.label().to_owned(), &mut p.input, &mut p.focus),
             Prompt::Search(p) => (
@@ -771,6 +790,7 @@ impl Prompt {
         match self {
             Prompt::Date(p) => Some(p.preview()),
             Prompt::Code(p) => Some(p.preview()),
+            Prompt::Table(p) => Some(p.preview()),
             Prompt::Agenda(p) => p.preview(),
             Prompt::Search(p) => Some(p.preview()),
             Prompt::Outline(p) if !p.note.is_empty() => Some((p.note.clone(), false)),

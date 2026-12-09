@@ -383,6 +383,7 @@ pub fn body(doc: &Document, toc: bool, r: &mut dyn Resolve) -> String {
                     code(&block.text, &block.lang)
                 );
             }
+            Kind::Table => table(&mut out, block, r),
             Kind::Directive { .. } => {}
         }
     }
@@ -507,6 +508,52 @@ fn stamped(out: &mut String, block: &Block, chars: &[char], from: usize, to: usi
     out.push_str(&slice(at, to));
 }
 
+/// Un tableau : `<table class="table">`, les rangées au-dessus du premier
+/// trait en `<thead>`, chaque groupe de rangées entre deux traits dans son
+/// `<tbody>` (comme l'export d'Org) ; colonnes alignées par les classes `r`
+/// et `c`.
+fn table(out: &mut String, block: &Block, r: &mut dyn Resolve) {
+    use crate::table::{self, Align};
+    let html = inline(block, r);
+    let rows: Vec<Vec<&str>> = html
+        .split(table::ROW)
+        .map(|row| row.split(table::CELL).collect())
+        .collect();
+    let plain = table::grid(&block.text);
+    let classes: Vec<&str> = (0..table::columns(&plain))
+        .map(|c| match table::shown_align(&block.table, &plain, c) {
+            Align::Right => " class=\"r\"",
+            Align::Center => " class=\"c\"",
+            _ => "",
+        })
+        .collect();
+    let header = block.table.header_rows(rows.len());
+    out.push_str("<table class=\"table\">\n");
+    let mut open: Option<&str> = None;
+    for (i, row) in rows.iter().enumerate() {
+        let group = if i < header { "thead" } else { "tbody" };
+        let new_group = i == 0 || i == header || (i > header && block.table.rules.contains(&i));
+        if new_group {
+            if let Some(tag) = open {
+                let _ = writeln!(out, "</{tag}>");
+            }
+            let _ = writeln!(out, "<{group}>");
+            open = Some(group);
+        }
+        let cell = if i < header { "th" } else { "td" };
+        out.push_str("<tr>");
+        for (c, text) in row.iter().enumerate() {
+            let class = classes.get(c).copied().unwrap_or_default();
+            let _ = write!(out, "<{cell}{class}>{}</{cell}>", text.trim());
+        }
+        out.push_str("</tr>\n");
+    }
+    if let Some(tag) = open {
+        let _ = writeln!(out, "</{tag}>");
+    }
+    out.push_str("</table>\n");
+}
+
 /// Code coloré : chaque passage dans un `<span>` de sa classe
 /// (`code::Token::class`), dont la feuille de style donne la couleur.
 pub fn code(source: &str, lang: &str) -> String {
@@ -577,6 +624,13 @@ ul.listing li {{ margin: 0.3em 0; }}
 ul.listing li.folder > a::after {{ content: ' /'; }}
 ul.listing time, ul.listing .date {{ margin-left: 0.6em; font-size: 0.9em; }}
 footer {{ border-top: 1px solid currentColor; margin-top: 2em; font-size: 0.9em; }}
+table.table {{ border-collapse: collapse; margin: 0.6em 0; }}
+table.table th, table.table td {{ border: 1px solid rgba(127, 127, 127, 0.5); padding: 0.2em 0.6em; }}
+table.table th {{ text-align: left; }}
+table.table .r {{ text-align: right; }}
+table.table .c {{ text-align: center; }}
+table.table thead, table.table tbody + tbody {{ border-bottom: 2px solid currentColor; }}
+table.table tbody + tbody {{ border-top: 2px solid currentColor; }}
 pre.code {{ padding: 0.4em 0.6em; overflow-x: auto; font-size: {code}em; line-height: 1.35;
   background: rgba(127, 127, 127, 0.12); tab-size: 4; }}
 ",
@@ -668,6 +722,19 @@ mod tests {
         assert!(html.contains("<h1>A &amp; B</h1>"));
         assert!(html.contains("<p>1 &lt; 2 et \"x\" &gt; y</p>"));
         assert_eq!(attr("\"<"), "&quot;&lt;");
+    }
+
+    #[test]
+    fn tables_have_a_head_and_groups() {
+        let html = body_of(
+            "| Fruit | Prix |\n|-------+------|\n| [pomme](https://p.fr) | 2 |\n|---+---|\n| <b> | 3 |\n",
+        );
+        assert!(
+            html.contains(
+                "<table class=\"table\">\n<thead>\n<tr><th>Fruit</th><th class=\"r\">Prix</th></tr>\n</thead>\n<tbody>\n<tr><td><a href=\"https://p.fr\">pomme</a></td><td class=\"r\">2</td></tr>\n</tbody>\n<tbody>\n<tr><td>&lt;b&gt;</td><td class=\"r\">3</td></tr>\n</tbody>\n</table>"
+            ),
+            "{html}"
+        );
     }
 
     #[test]

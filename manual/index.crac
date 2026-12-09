@@ -35,6 +35,8 @@ Déplacer un bloc.
 Créer, modifier, supprimer un lien vers une page web, un fichier, un document ou une page de l'aide.
 ** [Ctrl+O h — Objet](doc://objets)
 Insérer une image, liée ou intégrée, la coller, la redimensionner.
+** [Ctrl+L h — Tableau](doc://tableau)
+Tableaux en colonnes, rangées, traits, tri, formules de tableur.
 ** [Ctrl+G h — Étiquette](doc://etiquettes)
 Étiquettes des titres (tags), héritées par les sous-titres.
 ** [Ctrl+J h — Date](doc://dates)

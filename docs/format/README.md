@@ -16,6 +16,7 @@ que soit la langue du document.
 | `@title Mon document` | titre du document, **facultatif** (affiché en tête du rendu) |
 | `@name value`, `@name.key value` | instruction, cachée dans la page (voir [instructions](instructions.md)) |
 | `@image.file chemin`, `@image.embed nom` | image, affichée à sa place (voir [images](images.md)) |
+| `\| a \| b \|`, `\|---+---\|` | rangée et trait d'un tableau (voir [tableaux](tableaux.md)) |
 | `@code rust` … `@end code` | bloc de code, lignes prises telles quelles (voir [code](code.md)) |
 | `@data nom type` puis du base64 | données d'une image intégrée, en fin de fichier (voir [images](images.md)) |
 | `* Titre`, `** Sous-titre`, … | titre ; le nombre d'étoiles est le niveau ; une espace après les étoiles |
@@ -26,7 +27,7 @@ que soit la langue du document.
 | `  - [ ] sous-élément` | deux espaces de retrait par niveau d'imbrication |
 | ligne vide | sépare deux paragraphes ou deux listes |
 | autre ligne | texte ; les lignes consécutives forment un paragraphe (retours à la ligne gardés) |
-| `\` en début de ligne | retiré : la ligne est du texte (`\* pas un titre`) ; l'enregistrement l'ajoute de lui-même |
+| `\` en début de ligne | retiré : la ligne est du texte (`\* pas un titre`, `\| pas un tableau`) ; l'enregistrement l'ajoute de lui-même |
 
 ## Pages du format
 
@@ -37,6 +38,7 @@ que soit la langue du document.
 - [Dates](dates.md)
 - [Instructions `@…`](instructions.md)
 - [Images](images.md)
+- [Tableaux](tableaux.md)
 - [Blocs de code](code.md)
 - [Documents chiffrés](chiffrement.md)
 
