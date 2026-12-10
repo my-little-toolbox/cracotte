@@ -150,6 +150,12 @@ pub const BINDINGS: &[Binding] = &[
         Menu::File,
         Command::Publish,
     ),
+    bind(
+        ('f', 'p'),
+        "Exporter en PDF",
+        Menu::File,
+        Command::ExportPdf,
+    ),
     bind(('f', 'f'), "Fermer le document", Menu::File, Command::Close),
     bind(
         ('f', '→'),
@@ -833,6 +839,7 @@ const KEYWORDS: &[((char, char), &str)] = &[
     (('h', 'c'), "préférences réglages couleurs"),
     (('h', 's'), "web html statique"),
     (('f', 'w'), "web html statique exporter export site page"),
+    (('f', 'p'), "pdf imprimer impression export papier a4"),
     (('h', 'r'), "commande palette"),
 ];
 

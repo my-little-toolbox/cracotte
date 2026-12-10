@@ -79,6 +79,11 @@ elle, un `.crac` aurait l'icône d'un fichier texte. Wasabi a la même.
   `exemples/site/` ; guide : [docs/site.md](docs/site.md). Hors d'un
   site, `Ctrl+F w` exporte le document seul : `notes.crac` donne
   `notes.html` à côté, page autonome (feuille de style et images dedans).
+- **Export en PDF** (`Ctrl+F p`) : le document seul, mêmes règles que
+  l'export en HTML, mais pleine largeur, au format A4 par défaut
+  (`pdf_paper` dans les préférences) ; `notes.crac` donne `notes.pdf` à
+  côté. Mis en page par Typst, intégré : aucun programme à installer.
+  Guide : [docs/pdf.md](docs/pdf.md).
 - **Buffer du bas**, sous le document, comme les fenêtres `*Help*` et
   `*Buffer List*` d'Emacs : texte riche en lecture seule, redimensionnable
   en faisant glisser la ligne de mode du document (comme dans Emacs ; hauteur retenue), fermé par Échap, `Ctrl+H f` ou le menu
@@ -255,7 +260,7 @@ touche. Le préfixe en attente s'affiche dans le buffer de raccourcis, en bas
 
 | Préfixe | | Suite |
 |---|---|---|
-| Ctrl+F | Fichier | `n` nouveau, `o` ouvrir, `s` enregistrer, `a` enregistrer sous, `c` chiffrer par un mot de passe, `d` retirer le chiffrement, `w` publier en HTML (le site, ou le document seul sans `site.crac`), `f` fermer le document, `→` / `←` document suivant / précédent (en boucle), `l` liste des documents, `q` quitter |
+| Ctrl+F | Fichier | `n` nouveau, `o` ouvrir, `s` enregistrer, `a` enregistrer sous, `c` chiffrer par un mot de passe, `d` retirer le chiffrement, `w` publier en HTML (le site, ou le document seul sans `site.crac`), `p` exporter en PDF, `f` fermer le document, `→` / `←` document suivant / précédent (en boucle), `l` liste des documents, `q` quitter |
 | Ctrl+T | Titre | `d` titre du document, `n` nouveau titre, `1` `2` `3` titre 1/2/3, `+` monter d'un cran (Titre 2 → Titre 1), `-` descendre, `r` replier / déplier la section (comme Tab), `t` plan du document, `↓` / `↑` titre suivant / précédent (comme Ctrl+↓ / Ctrl+↑), `→` / `←` section suivante / précédente ou parente (comme Ctrl+→ / Ctrl+←), `p` revenir à la position d'avant le saut |
 | Ctrl+K | Case à cocher (« checK ») | `k` cocher / décocher, `n` nouvelle case, `t` transformer en case, `+` imbriquer, `-` désimbriquer |
 | Ctrl+E | Tâche (« État ») | `e` changer d'état, `t` à faire, `f` fait, `s` sans état, `a` `b` `c` priorité A/B/C, `+` `-` monter / baisser la priorité, `p` sans priorité, `%` avancement en pourcentage / fraction, `m` montrer les tâches à faire |
@@ -360,7 +365,7 @@ src/editor.rs           éditeur WYSIWYG egui (clavier, curseur d'un bloc à l'a
 src/render.rs           rendu en lecture seule (aperçu dans Wasabi)
 src/html.rs             document → HTML (pages du site), feuille de style
 src/site.rs             site statique d'un dossier : menu, liens, images, sortie
-src/export.rs           un document seul → page HTML autonome (hors d'un site)
+src/export.rs           un document seul → page HTML autonome, ou à imprimer en PDF
 src/style.rs            apparence commune à l'éditeur et au rendu
 src/theme.rs            couleurs des documents (composants cracotte-* d'un thème tartan, egui)
 src/icon.rs             logo (fenêtre, accueil, À propos)
@@ -399,6 +404,9 @@ src/app/welcome.rs      page d'accueil
 src/app/recent.rs       fichiers récents ($XDG_STATE_HOME)
 src/app/conf.rs         dossiers XDG, écriture atomique
 src/app/publish.rs      publier en HTML (Ctrl+F w) : site ou document seul, compte rendu
+src/app/pdf/mod.rs      exporter en PDF (Ctrl+F p) : format du papier, mise en page dans un fil
+src/app/pdf/markup.rs   document → source Typst (comme html.rs en HTML)
+src/app/pdf/world.rs    ce que voit Typst : polices de l'éditeur, images en mémoire
 src/app/crypt.rs        documents chiffrés (Argon2id, XChaCha20-Poly1305)
 src/app/preferences.rs  preferences.conf
 manual/                 le manuel, en .crac (sommaire : index.crac)

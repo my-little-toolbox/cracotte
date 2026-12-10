@@ -422,13 +422,13 @@ impl Settings {
 
 /// `@page.toc`, `@page.draft`.
 #[derive(Default)]
-pub(crate) struct PageOptions {
-    pub(crate) toc: bool,
+pub struct PageOptions {
+    pub toc: bool,
     draft: bool,
 }
 
 impl PageOptions {
-    pub(crate) fn read(doc: &Document) -> Self {
+    pub fn read(doc: &Document) -> Self {
         let mut out = Self::default();
         for (key, value) in keys(doc, "page") {
             let on = !matches!(value.as_str(), "no" | "false" | "off");
@@ -736,7 +736,7 @@ fn href(depth: usize, rel: &Path) -> String {
 }
 
 /// `path` encodé pour une URL (`/` gardés).
-pub(crate) fn url_path(path: &str) -> String {
+pub fn url_path(path: &str) -> String {
     let mut out = String::new();
     for byte in path.bytes() {
         if byte.is_ascii_alphanumeric() || b"-._~/".contains(&byte) {
@@ -750,7 +750,7 @@ pub(crate) fn url_path(path: &str) -> String {
 
 /// Écrit `data` dans `path` s'il a changé (temporaire puis renommage) ;
 /// `true` s'il a été écrit.
-pub(crate) fn write_if_changed(path: &Path, data: &[u8]) -> io::Result<bool> {
+pub fn write_if_changed(path: &Path, data: &[u8]) -> io::Result<bool> {
     if fs::read(path).is_ok_and(|old| old == data) {
         return Ok(false);
     }

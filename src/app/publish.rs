@@ -5,6 +5,7 @@
 //! (`cracotte::export`). Le compte rendu s'affiche dans le buffer du bas,
 //! avec un lien pour ouvrir le résultat.
 
+use super::pdf::Paper;
 use cracotte::document::{Kind, Link};
 use cracotte::export::Export;
 use cracotte::site::{self, Report};
@@ -69,14 +70,14 @@ impl CracotteApp {
         }
     }
 
-    fn show_report(&mut self, name: &str, doc: Document) {
+    pub(super) fn show_report(&mut self, name: &str, doc: Document) {
         self.pane = Some(Pane::Help(Box::new(HelpPane::document(name, doc))));
         self.focus_pane();
         self.pane_scroll = Some(Scroll::Top);
     }
 }
 
-fn warning_count(n: usize) -> String {
+pub(super) fn warning_count(n: usize) -> String {
     match n {
         0 => String::new(),
         1 => ", un avertissement".to_owned(),
@@ -137,6 +138,48 @@ fn export_document(export: &Export) -> Document {
         &mut doc,
         "Aide : publier en HTML.".to_owned(),
         Some(("publier en HTML", "doc://site".to_owned())),
+    );
+    doc
+}
+
+/// Compte rendu de l'export en PDF.
+pub(super) fn pdf_document(export: &Export, paper: Paper) -> Document {
+    let mut doc = Document::empty();
+    doc.title = "Document exporté en PDF".to_owned();
+    paragraph(
+        &mut doc,
+        format!(
+            "PDF au format {}, pleine largeur : {}{}.",
+            paper.label(),
+            export.out.display(),
+            if export.written {
+                ""
+            } else {
+                ", déjà à jour"
+            }
+        ),
+        None,
+    );
+    paragraph(
+        &mut doc,
+        "Ouvrir le PDF.".to_owned(),
+        Some(("Ouvrir le PDF", format!("file://{}", export.out.display()))),
+    );
+    paragraph(
+        &mut doc,
+        "Le format du papier se règle dans les préférences : pdf_paper.".to_owned(),
+        Some(("préférences", "doc://configuration".to_owned())),
+    );
+    if !export.warnings.is_empty() {
+        doc.push(Kind::Heading(1), "Avertissements".to_owned());
+        for warning in &export.warnings {
+            paragraph(&mut doc, warning.clone(), None);
+        }
+    }
+    paragraph(
+        &mut doc,
+        "Aide : exporter en PDF.".to_owned(),
+        Some(("exporter en PDF", "doc://fichier".to_owned())),
     );
     doc
 }
@@ -203,6 +246,24 @@ mod tests {
             .unwrap();
         assert_eq!(open.links[0].target, "file:///tmp/notes.html");
         assert!(doc.blocks.iter().any(|b| b.text == "lien non reconnu : x"));
+    }
+
+    #[test]
+    fn the_pdf_report_links_to_the_file() {
+        let export = Export {
+            out: "/tmp/notes.pdf".into(),
+            written: true,
+            warnings: Vec::new(),
+        };
+        let doc = pdf_document(&export, Paper::A4);
+        assert!(doc.blocks[0].text.contains("format A4"));
+        let open = doc
+            .blocks
+            .iter()
+            .find(|b| b.text.starts_with("Ouvrir"))
+            .unwrap();
+        assert_eq!(open.links[0].target, "file:///tmp/notes.pdf");
+        assert!(!doc.blocks.iter().any(|b| b.text == "Avertissements"));
     }
 
     #[test]
