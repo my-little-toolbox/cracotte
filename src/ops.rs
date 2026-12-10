@@ -3,8 +3,8 @@
 
 use crate::date::{Date, Timestamp, Unit};
 use crate::document::{
-    Block, BlockId, Document, Kind, Link, MAX_DEPTH, MAX_LEVEL, Plan, Priority, Span, Stamp,
-    TodoState,
+    Block, BlockId, Document, Kind, Link, MAX_DEPTH, MAX_LEVEL, Mark, Marker, Plan, Priority, Span,
+    Stamp, Style, TodoState,
 };
 use crate::{inline, picture};
 
@@ -105,16 +105,29 @@ pub fn apply(doc: &mut Document, index: usize, at: usize, op: Op) -> Option<Care
     match op {
         Op::SetKind(kind) => {
             block.kind = match (before.0, kind) {
-                // Garder l'état et l'imbrication d'une case déjà case.
-                (Kind::Item { .. }, Kind::Item { .. }) => before.0,
+                // Garder l'imbrication d'un élément déjà de liste, et l'état
+                // d'une case qui reste case.
+                (
+                    Kind::Item {
+                        checked,
+                        depth,
+                        marker: old,
+                    },
+                    Kind::Item { marker, .. },
+                ) => Kind::Item {
+                    checked: checked && old == marker,
+                    depth,
+                    marker,
+                },
                 _ => kind,
             };
             // État, priorité et étiquettes n'existent que sur un titre.
             if !matches!(block.kind, Kind::Heading(_)) {
                 block.clear_heading_data();
             }
-            if block.kind != Kind::Paragraph {
+            if !(block.kind == Kind::Paragraph || block.kind.is_quoted()) {
                 block.text = block.text.replace('\n', " ");
+                block.settle_marks();
             }
             if block.kind != Kind::Code {
                 block.lang.clear();
@@ -126,10 +139,16 @@ pub fn apply(doc: &mut Document, index: usize, at: usize, op: Op) -> Option<Care
             }
         }
         Op::Nest(delta) => {
-            if let Kind::Item { checked, depth } = before.0 {
+            if let Kind::Item {
+                checked,
+                depth,
+                marker,
+            } = before.0
+            {
                 block.kind = Kind::Item {
                     checked,
                     depth: shift(depth, delta, 0, MAX_DEPTH),
+                    marker,
                 };
             }
         }
@@ -217,16 +236,20 @@ pub(crate) fn refresh(doc: &mut Document, index: usize) {
 }
 
 /// Chaque case au-dessus de la case `index` est cochée si toutes les
-/// siennes le sont, décochée sinon, de proche en proche.
+/// siennes le sont, décochée sinon, de proche en proche. Une puce ou un
+/// numéro, ou une case sans case en dessous, ne change pas.
 fn update_item_parents(doc: &mut Document, index: usize) {
     let mut child = index;
     while let Some(parent) = doc.item_parent(child) {
-        let all = doc
-            .item_children(parent)
-            .iter()
-            .all(|&c| matches!(doc.blocks[c].kind, Kind::Item { checked: true, .. }));
-        if let Kind::Item { checked, .. } = &mut doc.blocks[parent].kind {
-            *checked = all;
+        let progress = doc.item_progress(parent);
+        if progress.total > 0
+            && let Kind::Item {
+                checked,
+                marker: Marker::Check,
+                ..
+            } = &mut doc.blocks[parent].kind
+        {
+            *checked = progress.is_complete();
         }
         child = parent;
     }
@@ -273,13 +296,26 @@ pub(crate) fn update_task_states(doc: &mut Document, index: usize) {
 /// décochée sinon (comme les listes à cocher d'Org). Faux si `index` n'est
 /// pas une case.
 pub(crate) fn toggle_item(doc: &mut Document, index: usize) -> bool {
-    let Some(Kind::Item { checked, depth }) = doc.blocks.get(index).map(|b| b.kind) else {
+    let Some(Kind::Item {
+        checked,
+        depth,
+        marker: Marker::Check,
+    }) = doc.blocks.get(index).map(|b| b.kind)
+    else {
         return false;
     };
     let value = !checked;
     for (offset, block) in doc.blocks[index..].iter_mut().enumerate() {
         match &mut block.kind {
-            Kind::Item { checked, depth: d } if offset == 0 || *d > depth => *checked = value,
+            Kind::Item {
+                checked,
+                depth: d,
+                marker,
+            } if offset == 0 || *d > depth => {
+                if *marker == Marker::Check {
+                    *checked = value;
+                }
+            }
             Kind::Directive { local: true } => {}
             _ => break,
         }
@@ -302,11 +338,17 @@ fn insert(doc: &mut Document, index: usize, new: NewBlock) -> Caret {
                 });
             Kind::Heading(level.unwrap_or(1))
         }
-        NewBlock::Item => Kind::Item {
-            checked: false,
-            depth: match doc.blocks[index].kind {
-                Kind::Item { depth, .. } => depth,
-                _ => 0,
+        // Un élément de même nature que celui du curseur, sinon une case.
+        NewBlock::Item => match doc.blocks[index].kind {
+            Kind::Item { depth, marker, .. } => Kind::Item {
+                checked: false,
+                depth,
+                marker,
+            },
+            _ => Kind::Item {
+                checked: false,
+                depth: 0,
+                marker: Marker::Check,
             },
         },
     };
@@ -608,17 +650,24 @@ pub fn remove_block(doc: &mut Document, index: usize) -> Option<Caret> {
 }
 
 /// Entrée : coupe le bloc au curseur ; la fin part dans un nouveau bloc.
-/// Une case vide redevient du texte (on sort de la liste). Sur une image :
+/// Un élément de liste vide remonte d'un niveau, ou redevient du texte au
+/// premier (on sort de la liste). Sur une image :
 /// un paragraphe vide après elle.
 pub fn split(doc: &mut Document, index: usize, at: usize) -> Option<Caret> {
     if doc.blocks.get(index)?.kind == Kind::Image {
         return apply(doc, index, 0, Op::Insert(NewBlock::Paragraph));
     }
     let block = doc.blocks.get_mut(index)?;
-    if let Kind::Item { .. } = block.kind
+    if let Kind::Item { depth, .. } = &mut block.kind
         && block.text.is_empty()
     {
-        block.kind = Kind::Paragraph;
+        // Un élément vide remonte d'un niveau ; au premier, on sort de la
+        // liste.
+        if *depth > 0 {
+            *depth -= 1;
+        } else {
+            block.kind = Kind::Paragraph;
+        }
         let caret = Caret {
             block: block.id,
             at: 0,
@@ -634,16 +683,21 @@ pub fn split(doc: &mut Document, index: usize, at: usize) -> Option<Caret> {
     let mut moved_stamps = split_spans(&mut block.stamps, at);
     inline::keep_stamps(&block.text, &mut block.stamps);
     inline::keep_stamps(&rest, &mut moved_stamps);
+    let moved_marks = split_spans(&mut block.marks, at);
+    block.settle_marks();
     let kind = match block.kind {
-        Kind::Item { depth, .. } => Kind::Item {
+        Kind::Item { depth, marker, .. } => Kind::Item {
             checked: false,
             depth,
+            marker,
         },
         _ => Kind::Paragraph,
     };
     let mut new = doc.new_block(kind, rest);
     new.links = moved;
     new.stamps = moved_stamps;
+    new.marks = moved_marks;
+    new.settle_marks();
     let caret = Caret {
         block: new.id,
         at: 0,
@@ -667,6 +721,18 @@ pub fn join_previous(doc: &mut Document, index: usize) -> Option<Caret> {
     }
     if block.kind == Kind::Table && !block.text.is_empty() {
         return None;
+    }
+    // Un élément imbriqué remonte d'abord d'un niveau.
+    if let Kind::Item { depth, .. } = &mut block.kind
+        && *depth > 0
+    {
+        *depth -= 1;
+        let caret = Caret {
+            block: block.id,
+            at: 0,
+        };
+        refresh(doc, index);
+        return Some(caret);
     }
     if block.kind != Kind::Paragraph {
         block.kind = Kind::Paragraph;
@@ -726,6 +792,12 @@ fn append(target: &mut crate::document::Block, removed: crate::document::Block) 
             end: s.end + at,
             time: s.time,
         }));
+    target.marks.extend(removed.marks.into_iter().map(|m| Mark {
+        start: m.start + at,
+        end: m.end + at,
+        ..m
+    }));
+    target.settle_marks();
     Caret {
         block: target.id,
         at,
@@ -920,6 +992,63 @@ fn replace_range(block: &mut Block, (start, end): (usize, usize), text: &str) ->
     start + text.chars().count()
 }
 
+/// Mise en forme `style` sur les caractères `start..end` du bloc `index`
+/// (sans sélection, `start == end` : le mot sous le curseur) : posée, ou
+/// retirée si tout le passage l'a déjà. Renvoie le passage touché, `None`
+/// si rien n'a changé (pas de mot sous le curseur, bloc sans texte mis en
+/// forme : code, instruction, image).
+pub fn toggle_style(
+    doc: &mut Document,
+    index: usize,
+    range: (usize, usize),
+    style: Style,
+) -> Option<(usize, usize)> {
+    let block = doc.blocks.get_mut(index).filter(|b| styled(b.kind))?;
+    let (start, end) = styled_range(&block.text, range)?;
+    let on = !inline::has_style(&block.text, &block.marks, (start, end), style);
+    let before = block.marks.clone();
+    inline::set_style(&block.text, &mut block.marks, (start, end), style, on);
+    block.settle_marks();
+    (block.marks != before).then_some((start, end))
+}
+
+/// Retire toute mise en forme des caractères `start..end` (sans sélection :
+/// du mot sous le curseur). Renvoie le passage touché si quelque chose a
+/// changé.
+pub fn clear_styles(
+    doc: &mut Document,
+    index: usize,
+    range: (usize, usize),
+) -> Option<(usize, usize)> {
+    let block = doc.blocks.get_mut(index).filter(|b| styled(b.kind))?;
+    let (start, end) = styled_range(&block.text, range)?;
+    let before = block.marks.clone();
+    for style in Style::ALL {
+        inline::set_style(&block.text, &mut block.marks, (start, end), style, false);
+    }
+    block.settle_marks();
+    (block.marks != before).then_some((start, end))
+}
+
+/// Bloc dont le texte se met en forme : tout bloc de texte sauf le code.
+fn styled(kind: Kind) -> bool {
+    kind.is_text() && kind != Kind::Code
+}
+
+/// Passage à mettre en forme : la sélection, ou le mot sous le curseur
+/// (lettres, chiffres, `_`, `-`, `'`), bornés au texte.
+fn styled_range(text: &str, (start, end): (usize, usize)) -> Option<(usize, usize)> {
+    let chars: Vec<char> = text.chars().collect();
+    let (start, end) = (start.min(chars.len()), end.min(chars.len()));
+    if start < end {
+        return Some((start, end));
+    }
+    let word = |c: &char| c.is_alphanumeric() || matches!(c, '_' | '-' | '\'' | '’');
+    let from = chars[..start].iter().rev().take_while(|c| word(c)).count();
+    let to = chars[start..].iter().take_while(|c| word(c)).count();
+    (from + to > 0).then_some((start - from, start + to))
+}
+
 /// Retire le lien sous le curseur `at` ; son texte reste.
 pub fn remove_link(doc: &mut Document, index: usize, at: usize) -> bool {
     let Some(block) = doc.blocks.get_mut(index) else {
@@ -1043,7 +1172,7 @@ pub(crate) fn repeat_if_done(doc: &mut Document, index: usize, today: Date) -> b
 
 /// Titres et cases tiennent sur une ligne.
 fn joinable(kind: Kind, text: &str) -> String {
-    if kind == Kind::Paragraph {
+    if kind == Kind::Paragraph || kind.is_quoted() {
         text.to_owned()
     } else {
         text.replace('\n', " ")
@@ -1251,6 +1380,7 @@ mod tests {
         let mut doc = parse("* Titré\n- [x] pommes poires\n");
         let caret = split(&mut doc, 1, 7).unwrap();
         let item = Kind::Item {
+            marker: Marker::Check,
             checked: false,
             depth: 0,
         };
@@ -1274,6 +1404,86 @@ mod tests {
         split(&mut doc, 1, 0).unwrap();
         assert_eq!(doc.blocks.len(), 2);
         assert_eq!(doc.blocks[1].kind, Kind::Paragraph);
+    }
+
+    #[test]
+    fn enter_and_backspace_on_a_nested_item_go_up_a_level() {
+        let mut doc = parse("1. un\n  - deux\n  - \n");
+        split(&mut doc, 2, 0).unwrap();
+        assert_eq!(doc.blocks.len(), 3);
+        assert!(matches!(
+            doc.blocks[2].kind,
+            Kind::Item {
+                depth: 0,
+                marker: Marker::Bullet,
+                ..
+            }
+        ));
+        join_previous(&mut doc, 1).unwrap();
+        assert!(matches!(doc.blocks[1].kind, Kind::Item { depth: 0, .. }));
+        join_previous(&mut doc, 1).unwrap();
+        assert_eq!(doc.blocks[1].kind, Kind::Paragraph);
+    }
+
+    #[test]
+    fn enter_continues_a_list_with_the_same_marker() {
+        let mut doc = parse("1. un\n  - deux\n");
+        split(&mut doc, 0, 5).unwrap();
+        split(&mut doc, 2, 4).unwrap();
+        let markers: Vec<_> = doc
+            .blocks
+            .iter()
+            .map(|b| match b.kind {
+                Kind::Item { depth, marker, .. } => (depth, marker),
+                _ => panic!(),
+            })
+            .collect();
+        assert_eq!(
+            markers,
+            [
+                (0, Marker::Number),
+                (0, Marker::Number),
+                (1, Marker::Bullet),
+                (1, Marker::Bullet)
+            ]
+        );
+        assert_eq!(doc.item_number(1), Some(2));
+    }
+
+    #[test]
+    fn a_list_changes_marker_but_keeps_its_depth_and_its_boxes() {
+        let mut doc = parse("- [x] case\n  - [x] sous\n  - puce\n");
+        // Une puce ne se coche pas ; cocher la case ne la touche pas.
+        assert_eq!(apply(&mut doc, 2, 0, Op::Toggle), None);
+        apply(&mut doc, 0, 0, Op::Toggle).unwrap();
+        assert!(matches!(
+            doc.blocks[0].kind,
+            Kind::Item { checked: false, .. }
+        ));
+        assert!(matches!(
+            doc.blocks[1].kind,
+            Kind::Item { checked: false, .. }
+        ));
+        // La case du dessus suit ses seules cases, pas la puce.
+        apply(&mut doc, 1, 0, Op::Toggle).unwrap();
+        assert!(matches!(
+            doc.blocks[0].kind,
+            Kind::Item { checked: true, .. }
+        ));
+        let number = Kind::Item {
+            checked: false,
+            depth: 0,
+            marker: Marker::Number,
+        };
+        apply(&mut doc, 1, 0, Op::SetKind(number)).unwrap();
+        assert_eq!(
+            doc.blocks[1].kind,
+            Kind::Item {
+                checked: false,
+                depth: 1,
+                marker: Marker::Number
+            }
+        );
     }
 
     #[test]
@@ -1315,6 +1525,7 @@ mod tests {
         assert_eq!(
             doc.blocks[1].kind,
             Kind::Item {
+                marker: Marker::Check,
                 checked: false,
                 depth: 1
             }
@@ -1340,6 +1551,7 @@ mod tests {
         assert_eq!(
             doc.blocks[4].kind,
             Kind::Item {
+                marker: Marker::Check,
                 checked: false,
                 depth: 1
             }
@@ -1552,9 +1764,12 @@ mod tests {
         assert!(!checked(&doc, 2));
         assert_eq!((state(&doc, 0), state(&doc, 1)), (todo, todo));
         assert_eq!(state(&doc, 5), todo);
-        // Retirée (redevenue texte) : tout redevient fait.
+        // Remontée d'un niveau (Retour arrière) : a ne dépend plus d'elle.
         join_previous(&mut doc, 4).unwrap();
         assert!(checked(&doc, 2));
+        assert_eq!(state(&doc, 1), todo);
+        // Retirée (redevenue texte) : tout redevient fait.
+        join_previous(&mut doc, 4).unwrap();
         assert_eq!((state(&doc, 0), state(&doc, 1)), (done, done));
         // Une case non cochée imbriquée sous a : a se décoche, et au-dessus.
         let mut doc = parse("* DONE P\n- [x] a\n- [ ] b\n");
@@ -1672,5 +1887,72 @@ mod tests {
         let mut doc = parse("a\nb\n");
         apply(&mut doc, 0, 0, Op::SetKind(Kind::Heading(2)));
         assert_eq!(texts(&doc), vec![(Kind::Heading(2), "a b")]);
+    }
+    #[test]
+    fn a_style_is_set_on_the_word_or_selection_then_removed() {
+        use crate::document::{Mark, Style};
+        let mut doc = Document::empty();
+        doc.push(Kind::Paragraph, "un mot ici".to_owned());
+        // Sans sélection : le mot sous le curseur.
+        assert_eq!(toggle_style(&mut doc, 0, (4, 4), Style::Bold), Some((3, 6)));
+        let bold = Mark {
+            start: 3,
+            end: 6,
+            style: Style::Bold,
+        };
+        assert_eq!(doc.blocks[0].marks, vec![bold]);
+        assert_eq!(crate::serialize(&doc), "un **mot** ici\n");
+        // Sur une sélection qui couvre le gras : posé sur toute la
+        // sélection, puis retiré.
+        assert!(toggle_style(&mut doc, 0, (0, 10), Style::Bold).is_some());
+        assert_eq!(crate::serialize(&doc), "**un mot ici**\n");
+        assert!(toggle_style(&mut doc, 0, (0, 10), Style::Bold).is_some());
+        assert!(doc.blocks[0].marks.is_empty());
+        // Entre deux mots, rien.
+        assert_eq!(
+            toggle_style(&mut doc, 0, (6, 6), Style::Italic),
+            Some((3, 6))
+        );
+        assert_eq!(
+            toggle_style(&mut doc, 0, (2, 2), Style::Italic),
+            Some((0, 2))
+        );
+        assert_eq!(clear_styles(&mut doc, 0, (0, 10)), Some((0, 10)));
+        assert!(doc.blocks[0].marks.is_empty());
+        doc.blocks[0].text = "a  b".to_owned();
+        assert_eq!(toggle_style(&mut doc, 0, (2, 2), Style::Italic), None);
+        // Pas de mise en forme dans le code.
+        doc.push(Kind::Code, "let x".to_owned());
+        assert_eq!(toggle_style(&mut doc, 1, (0, 3), Style::Bold), None);
+    }
+
+    #[test]
+    fn styles_follow_splits_and_joins() {
+        use crate::document::{Mark, Style};
+        let mut doc = Document::empty();
+        doc.push(Kind::Paragraph, "abcdef".to_owned());
+        doc.blocks[0].marks = vec![Mark {
+            start: 1,
+            end: 5,
+            style: Style::Italic,
+        }];
+        split(&mut doc, 0, 3);
+        assert_eq!(crate::serialize(&doc), "a*bc*\n\n*de*f\n");
+        join_previous(&mut doc, 1);
+        assert_eq!(crate::serialize(&doc), "a*bcde*f\n");
+    }
+
+    #[test]
+    fn a_quote_keeps_its_lines() {
+        use crate::document::Callout;
+        let mut doc = Document::empty();
+        doc.push(Kind::Paragraph, "une\ndeux".to_owned());
+        apply(&mut doc, 0, 0, Op::SetKind(Kind::Quote));
+        assert_eq!(crate::serialize(&doc), "> une\n> deux\n");
+        apply(&mut doc, 0, 0, Op::SetKind(Kind::Callout(Callout::Danger)));
+        assert_eq!(crate::serialize(&doc), "> [danger]\n> une\n> deux\n");
+        // Retour arrière au début : du texte.
+        join_previous(&mut doc, 0);
+        assert_eq!(crate::serialize(&doc), "une\ndeux\n");
     }
 }

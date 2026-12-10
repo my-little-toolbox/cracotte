@@ -90,7 +90,7 @@ mod tests {
             Ok(Target::Crac(dir.join("notes.crac")))
         );
         assert_eq!(resolve("doc://index", None), Ok(Target::Doc("index")));
-        assert_eq!(resolve("doc://case.crac", None), Ok(Target::Doc("case")));
+        assert_eq!(resolve("doc://liste.crac", None), Ok(Target::Doc("liste")));
         assert!(resolve("doc://absente", None).is_err());
         assert!(resolve("file:///n/existe/pas", None).is_err());
         assert_eq!(

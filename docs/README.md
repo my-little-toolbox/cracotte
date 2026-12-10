@@ -20,6 +20,9 @@ puis une page par sujet :
 
 | Page | Sujet |
 |---|---|
+| [Mise en forme](format/mise-en-forme.md) | `**gras**`, `*italique*`, `++souligné++`, `~~barré~~`, `` `code` `` |
+| [Listes](format/listes.md) | `- [ ]` cases, `-` puces, `1.` numéros, `—` dialogues, sous-listes |
+| [Citations et boîtes](format/citations.md) | `> texte`, `> [info]`, `> [warning]`, `> [danger]` |
 | [Liens](format/liens.md) | `[texte](cible)`, cibles `https://`, `file://`, `crac://`, `doc://`, échappements |
 | [Sections](format/sections.md) | sections, repli, avancement `[2/5]` |
 | [Tâches](format/taches.md) | `TODO`, `DONE`, priorités `[#A]`, `[%]` |

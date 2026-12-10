@@ -10,7 +10,9 @@ use egui::{
 };
 
 use crate::date::{self, Date, Timestamp};
-use crate::document::{Block, Kind, Link, Planning, Progress, Stamp, Task, TodoState};
+use crate::document::{
+    Block, Callout, Kind, Link, Mark, Marker, Planning, Progress, Stamp, Style, Task, TodoState,
+};
 use crate::theme::DocTheme;
 
 /// Taille du texte courant ; les titres en sont proportionnels.
@@ -398,13 +400,15 @@ pub fn stamp_color(active: bool, theme: &DocTheme) -> Color32 {
 }
 
 /// Mise en page d'un bloc ; les liens sont soulignés, couleur `link`, les
-/// dates en couleur (`stamp_color`). Un titre FAIT est éteint, comme une
-/// case cochée.
+/// dates en couleur (`stamp_color`), la mise en forme appliquée : italique,
+/// souligné, barré, code en chasse fixe sur le fond du code. Le gras, qu'egui
+/// ne sait pas dessiner, est repassé par `bold_galley`. Un titre FAIT est
+/// éteint, comme une case cochée.
 pub fn job(
     text: &str,
     kind: Kind,
     task: Task,
-    (links, stamps): (&[Link], &[Stamp]),
+    (links, stamps, marks): (&[Link], &[Stamp], &[Mark]),
     theme: &DocTheme,
     wrap_width: f32,
 ) -> LayoutJob {
@@ -413,44 +417,182 @@ pub fn job(
     if done {
         plain.color = theme.done_text;
     }
-    let mut linked = plain.clone();
-    linked.color = theme.link;
-    linked.underline = Stroke::new(1.0, theme.link);
-    let dated = |active: bool| {
-        let mut format = plain.clone();
-        if !done {
-            format.color = stamp_color(active, theme);
-        }
-        format
-    };
-    // Passages mis en forme, dans l'ordre.
-    let mut spans: Vec<(usize, usize, TextFormat)> = links
+    // Pendant la frappe, le texte peut avoir changé avant que les passages
+    // ne suivent : bornes ramenées au texte.
+    let len = text.chars().count();
+    let mut cuts: Vec<usize> = links
         .iter()
-        .map(|l| (l.start, l.end, linked.clone()))
-        .chain(
-            stamps
-                .iter()
-                .map(|s| (s.start, s.end, dated(s.time.active))),
-        )
+        .map(|l| (l.start, l.end))
+        .chain(stamps.iter().map(|s| (s.start, s.end)))
+        .chain(marks.iter().map(|m| (m.start, m.end)))
+        .flat_map(|(a, b)| [a.min(len), b.min(len)])
+        .chain([0, len])
         .collect();
-    spans.sort_by_key(|(start, _, _)| *start);
-    // Positions en caractères → octets. Pendant la frappe, le texte peut
-    // avoir changé avant que les liens ne suivent : bornes ramenées au texte.
+    cuts.sort_unstable();
+    cuts.dedup();
     let byte = char_to_byte(text);
     let mut job = LayoutJob::default();
-    let mut written = 0;
-    for (start, end, format) in spans {
-        let (start, end) = (byte(start).max(written), byte(end));
-        if start >= end {
+    for pair in cuts.windows(2) {
+        let (a, b) = (pair[0], pair[1]);
+        if a >= b {
             continue;
         }
-        job.append(&text[written..start], 0.0, plain.clone());
-        job.append(&text[start..end], 0.0, format);
-        written = end;
+        let covers = |start: usize, end: usize| start <= a && a < end;
+        let styles = marks
+            .iter()
+            .filter(|m| covers(m.start, m.end))
+            .fold(0u8, |set, m| set | m.style.bit());
+        let has = |style: Style| styles & style.bit() != 0;
+        let mut format = plain.clone();
+        if has(Style::Code) {
+            format.font_id = FontId::monospace(plain.font_id.size * 0.9);
+            format.background = theme.code_background;
+            if !done {
+                format.color = theme.code_text;
+            }
+        }
+        if let Some(stamp) = stamps.iter().find(|s| covers(s.start, s.end))
+            && !done
+        {
+            format.color = stamp_color(stamp.time.active, theme);
+        }
+        if links.iter().any(|l| covers(l.start, l.end)) {
+            format.color = theme.link;
+            format.underline = Stroke::new(1.0, theme.link);
+        }
+        if has(Style::Italic) {
+            format.italics = true;
+        }
+        if has(Style::Underline) {
+            format.underline = Stroke::new(1.0, format.color);
+        }
+        if has(Style::Strike) {
+            format.strikethrough = Stroke::new(1.0, format.color);
+        }
+        // Pas `append` : il réunirait deux passages de même format, et le
+        // gras doit rester une section à part (`bold_galley`).
+        let start = job.text.len();
+        job.text.push_str(&text[byte(a)..byte(b)]);
+        job.sections.push(egui::text::LayoutSection {
+            leading_space: 0.0,
+            byte_range: ByteIndex(start)..ByteIndex(job.text.len()),
+            format,
+        });
     }
-    job.append(&text[written..], 0.0, plain);
     job.wrap.max_width = wrap_width;
     job
+}
+
+/// Décalage du gras : le texte est repassé un peu à droite de lui-même,
+/// comme sur une machine à écrire (egui n'a pas de police grasse).
+pub fn bold_offset(theme: &DocTheme) -> Vec2 {
+    Vec2::new(theme.text_size * 0.06, 0.0)
+}
+
+/// Passages en gras, en caractères.
+pub fn bold_ranges(marks: &[Mark]) -> Vec<(usize, usize)> {
+    marks
+        .iter()
+        .filter(|m| m.style == Style::Bold)
+        .map(|m| (m.start, m.end))
+        .collect()
+}
+
+/// Repasse du gras : la même mise en page que `job` (mêmes sections, même
+/// place pour chaque lettre), seuls les passages en gras visibles, sans
+/// fond ni trait. À peindre par-dessus le texte, décalé de `bold_offset`.
+/// `None` sans gras.
+pub fn bold_galley(ctx: &egui::Context, job: &LayoutJob, marks: &[Mark]) -> Option<Arc<Galley>> {
+    let byte = char_to_byte(&job.text);
+    let bold: Vec<(usize, usize)> = bold_ranges(marks)
+        .into_iter()
+        .map(|(a, b)| (byte(a), byte(b)))
+        .filter(|(a, b)| a < b)
+        .collect();
+    if bold.is_empty() {
+        return None;
+    }
+    let mut job = job.clone();
+    for section in &mut job.sections {
+        let range = (section.byte_range.start.0, section.byte_range.end.0);
+        let inside = bold.iter().any(|&(a, b)| a <= range.0 && range.1 <= b);
+        let format = &mut section.format;
+        format.background = Color32::TRANSPARENT;
+        format.underline = Stroke::NONE;
+        format.strikethrough = Stroke::NONE;
+        if !inside {
+            format.color = Color32::TRANSPARENT;
+        }
+    }
+    Some(ctx.fonts_mut(|f| f.layout_job(job)))
+}
+
+/// Couleur d'une boîte (trait et titre) : celle des liens pour une
+/// information, des priorités B (orange) et A (rouge) pour un
+/// avertissement et un danger.
+pub fn callout_color(callout: Callout, theme: &DocTheme) -> Color32 {
+    match callout {
+        Callout::Info => theme.link,
+        Callout::Warning => theme.priorities[1].background,
+        Callout::Danger => theme.priorities[0].background,
+    }
+}
+
+/// Cadre d'une citation (un trait à gauche) ou d'une boîte (le fond du
+/// code, un trait de sa couleur, son titre en haut), sur toute la largeur.
+pub fn quote_frame(kind: Kind, theme: &DocTheme) -> Frame {
+    let side = |f: f32| (theme.text_size * f).round().clamp(0.0, 127.0) as i8;
+    match kind {
+        Kind::Callout(_) => Frame::new()
+            .fill(theme.code_background)
+            .inner_margin(egui::Margin {
+                left: side(QUOTE_BAR + 0.6),
+                right: side(0.6),
+                top: side(0.35 + CALLOUT_TITLE * 1.35),
+                bottom: side(0.4),
+            }),
+        _ => Frame::new().inner_margin(egui::Margin {
+            left: side(QUOTE_BAR + 0.7),
+            right: 0,
+            top: side(0.1),
+            bottom: side(0.1),
+        }),
+    }
+}
+
+/// Largeur du trait d'une citation ou d'une boîte (en tailles de texte).
+const QUOTE_BAR: f32 = 0.22;
+/// Taille du titre d'une boîte (en tailles de texte).
+const CALLOUT_TITLE: f32 = 0.75;
+
+/// Largeur des marges intérieures d'une citation ou d'une boîte (à retirer
+/// de celle du texte).
+pub fn quote_margin(kind: Kind, theme: &DocTheme) -> f32 {
+    quote_frame(kind, theme).inner_margin.sum().x
+}
+
+/// Trait à gauche du cadre `rect` d'une citation ou d'une boîte, et titre
+/// d'une boîte (`Info`, `Attention`, `Danger`), en gras.
+pub fn quote_decor(painter: &Painter, rect: Rect, kind: Kind, theme: &DocTheme) {
+    let size = theme.text_size;
+    let color = match kind {
+        Kind::Callout(callout) => callout_color(callout, theme),
+        _ => theme.done_text,
+    };
+    let bar = Rect::from_min_size(rect.min, Vec2::new(size * QUOTE_BAR, rect.height()));
+    painter.rect_filled(bar, 0.0, color);
+    if let Kind::Callout(callout) = kind {
+        let font = FontId::proportional(size * CALLOUT_TITLE);
+        let galley = painter
+            .ctx()
+            .fonts_mut(|f| f.layout_no_wrap(callout.label().to_owned(), font, color));
+        let at = pos2(
+            rect.left() + size * (QUOTE_BAR + 0.6),
+            rect.top() + size * 0.3,
+        );
+        painter.galley(at, galley.clone(), color);
+        painter.galley(at + bold_offset(theme), galley, color);
+    }
 }
 
 /// Position en caractères → indice d'octet dans `text`, ramenée à la fin
@@ -766,6 +908,85 @@ pub fn checkbox(
     }
 }
 
+/// Marque d'un élément de liste qui n'est pas une case : une puce (disque,
+/// cercle puis carré selon l'imbrication), son numéro (`3.`) ou le tiret
+/// cadratin d'une réplique (`—`), aligné à droite dans sa place devant le
+/// texte.
+pub enum ListMark {
+    Bullet { depth: usize, size: f32 },
+    Number(Arc<Galley>),
+    Dash(Arc<Galley>),
+}
+
+impl ListMark {
+    /// `None` pour un bloc qui n'est ni puce ni numéro ; `number` : voir
+    /// `Document::item_number`.
+    pub fn new(ui: &Ui, kind: Kind, number: Option<usize>, theme: &DocTheme) -> Option<Self> {
+        let Kind::Item { depth, marker, .. } = kind else {
+            return None;
+        };
+        let size = marker_size(kind, theme);
+        match marker {
+            Marker::Check => None,
+            Marker::Bullet => Some(ListMark::Bullet { depth, size }),
+            Marker::Dialogue => {
+                let galley = ui.ctx().fonts_mut(|f| {
+                    f.layout_no_wrap("—".to_owned(), font(kind, theme), color(kind, theme))
+                });
+                Some(ListMark::Dash(galley))
+            }
+            Marker::Number => {
+                let text = format!("{}.", number.unwrap_or(1));
+                let galley = ui
+                    .ctx()
+                    .fonts_mut(|f| f.layout_no_wrap(text, font(kind, theme), color(kind, theme)));
+                Some(ListMark::Number(galley))
+            }
+        }
+    }
+
+    /// Place prise devant le texte : celle d'une case, pour que puces,
+    /// cases et numéros d'un même niveau alignent leur texte. Un long
+    /// numéro (`10.`) déborde à gauche, dans la marge.
+    pub fn size(&self, theme: &DocTheme) -> Vec2 {
+        match self {
+            ListMark::Bullet { size, .. } => Vec2::splat(*size),
+            ListMark::Number(galley) | ListMark::Dash(galley) => {
+                Vec2::new(marker_size(Kind::Paragraph, theme), galley.size().y)
+            }
+        }
+    }
+
+    pub fn paint(&self, painter: &Painter, rect: Rect, theme: &DocTheme) {
+        match self {
+            ListMark::Bullet { depth, size } => {
+                let center = rect.center();
+                let r = size * 0.17;
+                let color = theme.checkbox;
+                match depth % 3 {
+                    0 => {
+                        painter.circle_filled(center, r, color);
+                    }
+                    1 => {
+                        painter.circle_stroke(center, r, Stroke::new(1.3, color));
+                    }
+                    _ => {
+                        painter.rect_filled(
+                            Rect::from_center_size(center, Vec2::splat(r * 1.7)),
+                            CornerRadius::ZERO,
+                            color,
+                        );
+                    }
+                }
+            }
+            ListMark::Number(galley) | ListMark::Dash(galley) => {
+                let at = pos2(rect.right() - galley.size().x, rect.top());
+                painter.galley(at, galley.clone(), theme.text);
+            }
+        }
+    }
+}
+
 /// « À FAIRE » puis la priorité en pastille devant un titre : sa lettre
 /// sur le fond de sa couleur (`DocTheme::priorities` : A rouge, B orange,
 /// C jaune), comme les badges des étiquettes.
@@ -1077,13 +1298,30 @@ fn blink_on(
 /// (vidéo inverse), qui clignote. egui ne dessine qu'une barre : elle est rendue
 /// invisible et le pavé est peint sous le texte, à une place réservée avant
 /// le champ.
-pub struct BlockCursor(egui::layers::ShapeIdx);
+pub struct BlockCursor {
+    shape: egui::layers::ShapeIdx,
+    /// Passages en gras (caractères) et décalage de leur repasse : le
+    /// caractère recouvert y est redessiné deux fois.
+    bold: Vec<(usize, usize)>,
+    offset: Vec2,
+}
 
 impl BlockCursor {
     /// À appeler juste avant d'ajouter le champ de saisie.
     pub fn before(ui: &mut egui::Ui) -> Self {
         ui.visuals_mut().text_cursor.stroke.color = Color32::TRANSPARENT;
-        Self(ui.painter().add(Shape::Noop))
+        Self {
+            shape: ui.painter().add(Shape::Noop),
+            bold: Vec::new(),
+            offset: Vec2::ZERO,
+        }
+    }
+
+    /// Le texte du champ a du gras (`marks`), repassé (`bold_galley`).
+    pub fn with_bold(mut self, marks: &[Mark], theme: &DocTheme) -> Self {
+        self.bold = bold_ranges(marks);
+        self.offset = bold_offset(theme);
+        self
     }
 
     /// Peint le pavé si le champ a le clavier. `cursor` : couleur du pavé ;
@@ -1127,7 +1365,7 @@ impl BlockCursor {
             egui::vec2(width, here.height()),
         );
         ui.painter()
-            .set(self.0, Shape::rect_filled(rect, 0.0, cursor));
+            .set(self.shape, Shape::rect_filled(rect, 0.0, cursor));
         // Le caractère, redessiné par-dessus dans la couleur `under`.
         if let Some((byte, c)) = under_cursor {
             let section = galley
@@ -1141,6 +1379,10 @@ impl BlockCursor {
                 format.background = Color32::TRANSPARENT;
                 let job = LayoutJob::single_section(c.to_string(), format);
                 let glyph = ui.ctx().fonts_mut(|f| f.layout_job(job));
+                if self.bold.iter().any(|&(a, b)| a <= index && index < b) {
+                    ui.painter()
+                        .galley(rect.min + self.offset, glyph.clone(), under);
+                }
                 ui.painter().galley(rect.min, glyph, under);
             }
         }
@@ -1164,6 +1406,7 @@ mod tests {
         assert_eq!(indent(Kind::Paragraph, None, gap, &theme), 0.0);
         assert_eq!(indent(Kind::Paragraph, Some(3), gap, &theme), text_of(3));
         let item = Kind::Item {
+            marker: Marker::Check,
             checked: false,
             depth: 0,
         };
@@ -1184,6 +1427,7 @@ mod tests {
             assert_eq!(marker_size(kind, &small) * 2.0, marker_size(kind, &normal));
         }
         let item = Kind::Item {
+            marker: Marker::Check,
             checked: false,
             depth: 2,
         };

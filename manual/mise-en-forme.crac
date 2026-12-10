@@ -1,0 +1,31 @@
+@title Ctrl+M — Mise en forme
+
+[← Sommaire de l'aide](doc://index)
+
+Tapez Ctrl+M puis l'une de ces touches. Échap annule.
+
+La mise en forme porte sur la **sélection** ; sans sélection, sur le *mot* sous le curseur. Une même commande pose le style, ou le retire si tout le passage l'a déjà : Ctrl+M g met en gras, Ctrl+M g de nouveau le retire. Les styles se combinent : ***gras et italique***, ++~~souligné et barré~~++. La sélection reste, pour en ajouter un autre.
+
+Écrire au milieu d'un passage mis en forme l'agrandit ; écrire juste avant ou juste après ne l'étend pas. Un blanc au bord d'un passage n'est pas mis en forme.
+
+Pas de mise en forme dans un bloc de code : son texte est pris tel quel.
+
+** Ctrl+M g — Gras
+Met en **gras**, ou le retire.
+** Ctrl+M i — Italique
+Met en *italique*, ou le retire.
+** Ctrl+M s — Souligné
+++Souligne++, ou retire le soulignement.
+** Ctrl+M b — Barré
+~~Barre~~, ou retire le trait.
+** Ctrl+M c — Code dans le texte
+Écrit en `chasse fixe`, sur le fond des blocs de code, pour un nom de fichier, une commande, un bout de code au fil du texte. Le passage est pris tel quel : ni lien, ni date, ni autre style dedans.
+** Ctrl+M e — Effacer la mise en forme
+Retire tous les styles de la sélection (ou du mot). Les liens et les dates restent.
+** Ctrl+M h — Aide
+Affiche cette page.
+
+* Dans le fichier
+Comme en Markdown : `**gras**`, `*italique*` (ou `_italique_`), `++souligné++`, `~~barré~~` et `` `code` ``. Voir aussi les [citations et boîtes](doc://paragraphe).
+
+[← Sommaire de l'aide](doc://index)

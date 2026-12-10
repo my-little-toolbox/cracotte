@@ -5,6 +5,20 @@ Cracotte reprend l'esprit du mode Org d'Emacs : des titres que l'on replie, des 
 
 Cliquez sur le triangle d'un titre pour le replier ou le déplier.
 
+Le texte se met en forme au clavier (Ctrl+M) : **gras**, *italique*, ++souligné++, ~~barré~~, `code dans le texte`, et ***tout se combine***.
+
+> Une citation tient sur plusieurs lignes :
+> Entrée y passe à la ligne, les flèches en sortent.
+
+> [info]
+> Une boîte d'information (Ctrl+P i), avec un [lien](doc://paragraphe) et du **gras**.
+
+> [warning]
+> Une boîte d'avertissement (Ctrl+P a).
+
+> [danger]
+> Une boîte de danger (Ctrl+P d).
+
 Un lien s'ouvre d'un clic ou par Entrée : [l'aide des liens](doc://liens), [le site d'Emacs](https://www.gnu.org/software/emacs/), [la liste à faire](crac://../todo.crac).
 
 Le document se rouvre comme on l'a laissé : sections repliées et place du curseur sont gardées dans le fichier, en instructions cachées. Ctrl+D @ les affiche ; Ctrl+D i, sur l'une d'elles, ouvre son formulaire.
@@ -23,6 +37,21 @@ Le document se rouvre comme on l'a laissé : sections repliées et place du curs
 @fold closed
 - [ ] Pain de campagne
 - [x] Cracottes
+
+** Recette de la pâte à crêpes
+Listes à puces ou numérotées (Ctrl+K p, Ctrl+K o), avec sous-listes : Tab imbrique, Maj+Tab désimbrique.
+1. Mélanger les ingrédients secs
+  - 250 g de farine
+  - une pincée de sel
+2. Ajouter les œufs, puis le lait petit à petit
+  1. quatre œufs
+  2. un demi-litre de lait
+3. Laisser reposer une heure
+  - [ ] couvrir le saladier
+
+Un dialogue (Ctrl+K d) :
+— Il en reste ?
+— Une seule, pour la soupe.
 
 * Projet Cracotte [%] :projet:
 ** DONE [#A] Premier jet :jalon:

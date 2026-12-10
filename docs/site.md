@@ -205,7 +205,9 @@ qui a changé.
 | titre du document | `<title>` et titre principal (`<h1>`) |
 | titre de section | sous-titre (`<h2>` pour le niveau 1…), avec une ancre tirée de son texte |
 | paragraphe | paragraphe, retours à la ligne gardés |
-| cases à cocher | liste imbriquée, cases cochées ou non (non modifiables) |
+| mise en forme | `<strong>`, `<em>`, `<u>`, `<s>`, `<code>` (voir [mise en forme](format/mise-en-forme.md)) |
+| citation, boîte | `<blockquote>` ; `<div class="callout info">` (`warning`, `danger`), titre en `<p class="callout-title">`, couleurs du thème (voir [citations](format/citations.md)) |
+| listes | `<ul>` (puces), `<ol>` (numéros), cases cochées ou non (non modifiables), imbriquées |
 | date | texte en français, balise `<time>` |
 | image | image, à sa taille (`@image.size`), `@image.alt` comme texte de remplacement |
 | tableau | `<table class="table">` : rangées d'en-tête (au-dessus du premier trait) en `<thead>` et `<th>`, chaque groupe entre deux traits dans son `<tbody>`, colonnes alignées par les classes `r` (à droite) et `c` (au centre) ; les formules n'apparaissent pas, seulement leurs résultats (voir [tableaux](format/tableaux.md)) |

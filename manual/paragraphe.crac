@@ -7,8 +7,33 @@ Tapez Ctrl+P puis l'une de ces touches. Échap annule.
 ** Ctrl+P n — Nouveau paragraphe
 Insère un paragraphe vide après le bloc courant.
 ** Ctrl+P t — Transformer en texte
-Transforme le bloc courant (titre, case) en paragraphe.
+Transforme le bloc courant (titre, élément de liste, citation, boîte) en paragraphe.
+** Ctrl+P c — Transformer en citation
+Le bloc courant devient une citation : en retrait, derrière un trait.
+
+> Une citation tient sur plusieurs lignes :
+> Entrée y passe à la ligne.
+** Ctrl+P i — Transformer en boîte d'information
+Le bloc courant devient une boîte, sur un fond à part, titrée « Info ».
+
+> [info]
+> Une boîte d'information.
+** Ctrl+P a — Transformer en boîte d'avertissement
+Une boîte titrée « Attention ».
+
+> [warning]
+> Une boîte d'avertissement.
+** Ctrl+P d — Transformer en boîte de danger
+Une boîte titrée « Danger ».
+
+> [danger]
+> Une boîte de danger.
 ** Ctrl+P h — Aide
 Affiche cette page.
+
+* Citations et boîtes
+Comme un bloc de code, une citation ou une boîte s'écrit sur plusieurs lignes : Entrée y passe à la ligne, et l'on en sort par les flèches (↓ sur sa dernière ligne, ↑ sur sa première ; tout en bas ou tout en haut du document, un paragraphe vide s'ouvre). Leur texte se met en forme et reçoit liens et dates. Retour arrière au tout début en refait du texte.
+
+Dans le fichier, chaque ligne commence par `>` ; une boîte a d'abord une ligne `> [info]`, `> [warning]` ou `> [danger]`.
 
 [← Sommaire de l'aide](doc://index)

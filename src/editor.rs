@@ -30,7 +30,7 @@ use egui::{
     TextBuffer, TextEdit, Ui, Vec2, vec2,
 };
 
-use crate::document::{BlockId, Document, Kind};
+use crate::document::{BlockId, Document, Kind, Marker};
 use crate::fold::{Cycle, Folds, Global};
 use crate::ops::{self, Caret, Op};
 use crate::outline;
@@ -212,6 +212,17 @@ pub fn indent_code(doc: &mut Document, state: &mut EditorState, delta: i32) -> b
         state.focus_range(caret, anchor);
     }
     true
+}
+
+/// Le curseur est dans un élément de liste modifiable : Tab et Maj+Tab
+/// l'imbriquent et le désimbriquent au lieu de replier.
+pub fn in_list(doc: &Document, state: &EditorState) -> bool {
+    !state.read_only
+        && !state.in_title
+        && state
+            .current
+            .and_then(|c| doc.index_of(c.block))
+            .is_some_and(|i| matches!(doc.blocks[i].kind, Kind::Item { .. }))
 }
 
 /// Le curseur est dans un tableau modifiable : Tab et Maj+Tab passent
@@ -597,6 +608,7 @@ fn block(
     let progress = line.progress_galley(ui, doc, theme);
     let badges = line.badges(ui, doc, theme);
     let planning = line.planning_galley(ui, doc, crate::date::Date::today(), theme);
+    let number = doc.item_number(line.index);
     let block = &mut doc.blocks[line.index];
     let block_task = block.task;
     let kind = block.kind;
@@ -633,6 +645,15 @@ fn block(
                     state.folded.toggle(block.id);
                 }
             }
+            Kind::Item {
+                marker: Marker::Bullet | Marker::Number | Marker::Dialogue,
+                ..
+            } => {
+                if let Some(mark) = style::ListMark::new(ui, kind, number, theme) {
+                    let (rect, _) = ui.allocate_exact_size(mark.size(theme), Sense::hover());
+                    mark.paint(ui.painter(), rect, theme);
+                }
+            }
             Kind::Item { checked, .. } => {
                 let sense = if state.read_only {
                     Sense::hover()
@@ -665,18 +686,35 @@ fn block(
             }
         }
 
-        let width = style::text_width(ui, progress.as_ref(), &badges);
+        let mut width = style::text_width(ui, progress.as_ref(), &badges);
+        if kind.is_quoted() {
+            width = (width - style::quote_margin(kind, theme)).max(style::MIN_TEXT_WIDTH);
+        }
         let before =
-            (!block.links.is_empty() || !block.stamps.is_empty()).then(|| block.text.clone());
-        let spans = (&block.links[..], &block.stamps[..]);
+            (!block.links.is_empty() || !block.stamps.is_empty() || !block.marks.is_empty())
+                .then(|| block.text.clone());
+        let marks = block.marks.clone();
+        let spans = (&block.links[..], &block.stamps[..], &marks[..]);
+        // Repasse du gras, mise en page avec le texte (voir `style::bold_galley`).
+        let bold = std::cell::Cell::new(None);
         let mut layouter = |ui: &Ui, text: &dyn TextBuffer, wrap_width: f32| -> Arc<Galley> {
             let mut job = style::job(text.as_str(), kind, block_task, spans, theme, wrap_width);
             style::highlight(&mut job, &found, theme);
+            bold.set(style::bold_galley(ui.ctx(), &job, spans.2));
             ui.ctx().fonts_mut(|f| f.layout_job(job))
         };
-        let newline =
-            (kind == Kind::Paragraph).then(|| KeyboardShortcut::new(Modifiers::SHIFT, Key::Enter));
-        let cursor = style::BlockCursor::before(ui);
+        // Entrée passe à la ligne dans une citation ou une boîte, Maj+Entrée
+        // dans un paragraphe.
+        let newline = if kind.is_quoted() {
+            Some(KeyboardShortcut::new(Modifiers::NONE, Key::Enter))
+        } else {
+            (kind == Kind::Paragraph).then(|| KeyboardShortcut::new(Modifiers::SHIFT, Key::Enter))
+        };
+        let under = if matches!(kind, Kind::Callout(_)) {
+            theme.code_background
+        } else {
+            theme.background
+        };
         // En lecture seule, le champ porte sur un `&str` : curseur sans
         // frappe. Une instruction s'affiche comme dans le fichier, `@`
         // compris, et ne se modifie que par son formulaire (Ctrl+D i).
@@ -694,21 +732,36 @@ fn block(
         } else {
             &mut block.text
         };
-        let output = TextEdit::multiline(text)
-            .id(id)
-            .frame(Frame::new())
-            .margin(Margin::ZERO)
-            .desired_width(width)
-            .desired_rows(1)
-            .return_key(newline)
-            .hint_text(if fixed_text {
-                RichText::new("")
-            } else {
-                hint(kind, theme)
-            })
-            .layouter(&mut layouter)
-            .show(ui);
-        cursor.paint(ui, &output, theme.cursor, theme.background);
+        let mut field = |ui: &mut Ui| {
+            let cursor = style::BlockCursor::before(ui).with_bold(&marks, theme);
+            let output = TextEdit::multiline(text)
+                .id(id)
+                .frame(Frame::new())
+                .margin(Margin::ZERO)
+                .desired_width(width)
+                .desired_rows(1)
+                .return_key(newline)
+                .hint_text(if fixed_text {
+                    RichText::new("")
+                } else {
+                    hint(kind, theme)
+                })
+                .layouter(&mut layouter)
+                .show(ui);
+            if let Some(bold) = bold.take() {
+                let at = output.galley_pos + style::bold_offset(theme);
+                ui.painter().galley(at, bold, theme.text);
+            }
+            cursor.paint(ui, &output, theme.cursor, under);
+            output
+        };
+        let output = if kind.is_quoted() {
+            let frame = style::quote_frame(kind, theme).show(ui, |ui| field(ui));
+            style::quote_decor(ui.painter(), frame.response.rect, kind, theme);
+            frame.inner
+        } else {
+            field(ui)
+        };
         // Étiquettes, puis l'avancement, toujours au bord droit.
         badges.show(ui, theme);
         if let Some(galley) = progress {
@@ -907,8 +960,10 @@ fn table(
             theme,
         ));
         let meta = block.table.clone();
-        let spans = (&block.links[..], &block.stamps[..]);
+        let marks = block.marks.clone();
+        let spans = (&block.links[..], &block.stamps[..], &marks[..]);
         let mut geometry = style::TableLayout::default();
+        let mut bold = None;
         let mut layouter = |ui: &Ui, text: &dyn TextBuffer, _wrap_width: f32| -> Arc<Galley> {
             let mut job = style::job(
                 text.as_str(),
@@ -921,12 +976,13 @@ fn table(
             style::highlight(&mut job, found, theme);
             let (job, layout) = style::table_job(ui.ctx(), &meta, job, theme);
             geometry = layout;
+            bold = style::bold_galley(ui.ctx(), &job, spans.2);
             ui.ctx().fonts_mut(|f| f.layout_job(job))
         };
         let before = block.text.clone();
         // Trame sous le texte : sa place est réservée avant le champ.
         let grid = ui.painter().add(egui::Shape::Noop);
-        let cursor = style::BlockCursor::before(ui);
+        let cursor = style::BlockCursor::before(ui).with_bold(&marks, theme);
         let mut fixed: &str = &before;
         let text: &mut dyn TextBuffer = if state.read_only {
             &mut fixed
@@ -942,6 +998,10 @@ fn table(
             .return_key(None)
             .layouter(&mut layouter)
             .show(ui);
+        if let Some(bold) = bold.take() {
+            let at = output.galley_pos + style::bold_offset(theme);
+            ui.painter().galley(at, bold, theme.text);
+        }
         cursor.paint(ui, &output, theme.cursor, theme.background);
         ui.painter().set(
             grid,
@@ -1183,7 +1243,17 @@ fn image_keyboard(ui: &Ui, read_only: bool) -> Option<Action> {
 fn hint(kind: Kind, theme: &DocTheme) -> RichText {
     let text = match kind {
         Kind::Heading(_) => "Titre",
-        Kind::Item { .. } => "À faire",
+        Kind::Item {
+            marker: Marker::Check,
+            ..
+        } => "À faire",
+        Kind::Item {
+            marker: Marker::Dialogue,
+            ..
+        } => "Réplique",
+        Kind::Item { .. } => "Élément",
+        Kind::Quote => "Citation",
+        Kind::Callout(_) => "Texte de la boîte",
         _ => "",
     };
     RichText::new(text)
@@ -1237,8 +1307,8 @@ fn keyboard(
     } else if !read_only {
         // Dans le code, Entrée passe à la ligne (le champ s'en charge s'il
         // y a une sélection à remplacer).
-        if block.kind == Kind::Code {
-            if collapsed && take_key(ui, Key::Enter, Modifiers::NONE) {
+        if block.kind.is_multiline() {
+            if block.kind == Kind::Code && collapsed && take_key(ui, Key::Enter, Modifiers::NONE) {
                 return Some(Action::CodeEnter(at));
             }
         } else if take_key(ui, Key::Enter, Modifiers::NONE) {
@@ -1325,19 +1395,14 @@ fn run(
                 None
             }
         }
-        // ↑ en tête d'un bloc de code (ou d'un tableau) tout en haut, ↓ au
-        // bas d'un bloc de code tout en bas : un paragraphe vide s'ouvre
-        // au-dessus ou au-dessous (on sort du code par les flèches, jamais
-        // par Entrée).
-        Action::FocusPrevious
-            if position == 0 && matches!(doc.blocks[index].kind, Kind::Code | Kind::Table) =>
-        {
+        // ↑ en tête d'un bloc de code, d'une citation, d'une boîte (ou d'un
+        // tableau) tout en haut, ↓ au bas d'un tel bloc tout en bas : un
+        // paragraphe vide s'ouvre au-dessus ou au-dessous (on en sort par
+        // les flèches, jamais par Entrée).
+        Action::FocusPrevious if position == 0 && enclosed(doc.blocks[index].kind) => {
             Some(ops::insert_paragraph_before(doc, index))
         }
-        Action::FocusNext
-            if position + 1 == lines.len()
-                && matches!(doc.blocks[index].kind, Kind::Code | Kind::Table) =>
-        {
+        Action::FocusNext if position + 1 == lines.len() && enclosed(doc.blocks[index].kind) => {
             ops::apply(doc, index, 0, Op::Insert(ops::NewBlock::Paragraph))
         }
         Action::FocusPrevious => {
@@ -1373,6 +1438,12 @@ fn run(
         }
         None => false,
     }
+}
+
+/// Bloc dont on ne sort que par les flèches : code, citation, boîte,
+/// tableau.
+fn enclosed(kind: Kind) -> bool {
+    kind.is_multiline() || kind == Kind::Table
 }
 
 /// Retire du flot d'entrée un appui sur `key` avec exactement `modifiers`.

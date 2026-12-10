@@ -30,7 +30,7 @@ pub mod export;
 pub mod fold;
 pub mod formula;
 pub mod html;
-pub(crate) mod inline;
+pub mod inline;
 pub mod instruction;
 pub mod ops;
 pub mod outline;

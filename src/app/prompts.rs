@@ -20,6 +20,60 @@ impl CracotteApp {
         found
     }
 
+    /// Ctrl+M g, i, s, b, c (`style`) ou Ctrl+M e (`None`) : mise en forme
+    /// de la sélection, ou du mot sous le curseur ; la sélection reste.
+    pub(super) fn style_text(&mut self, style: Option<cracotte::document::Style>) {
+        use cracotte::document::Kind;
+        let Some((index, at)) = self.caret_block() else {
+            return;
+        };
+        let buffer = self.buffer_mut();
+        if buffer.doc.blocks[index].kind == Kind::Code {
+            self.message = "Pas de mise en forme dans un bloc de code.".to_owned();
+            return;
+        }
+        let selection = buffer.editor.selection;
+        let range = selection.unwrap_or((at, at));
+        let doc = &mut buffer.doc;
+        let done = match style {
+            Some(style) => cracotte::ops::toggle_style(doc, index, range, style),
+            None => cracotte::ops::clear_styles(doc, index, range),
+        };
+        let Some((start, end)) = done else {
+            self.message = match (style, selection) {
+                (_, None) if range.0 == range.1 => {
+                    "Pas de mot sous le curseur : sélectionnez un passage.".to_owned()
+                }
+                (None, _) => "Aucune mise en forme ici.".to_owned(),
+                (Some(_), _) => "Rien à mettre en forme ici.".to_owned(),
+            };
+            return;
+        };
+        let block = &buffer.doc.blocks[index];
+        let on = style.is_some_and(|s| {
+            block
+                .marks
+                .iter()
+                .any(|m| m.style == s && m.start < end && start < m.end)
+        });
+        let caret = cracotte::ops::Caret {
+            block: block.id,
+            at,
+        };
+        match selection {
+            Some((a, b)) => buffer
+                .editor
+                .focus_range(caret, if at == a { b } else { a }),
+            None => buffer.editor.focus(caret),
+        }
+        buffer.refresh_dirty();
+        self.message = match style {
+            Some(style) if on => format!("{} : posé.", style.label()),
+            Some(style) => format!("{} : retiré.", style.label()),
+            None => "Mise en forme retirée.".to_owned(),
+        };
+    }
+
     /// Ctrl+N n (`edit` faux) ou Ctrl+N e : saisie du texte puis de la cible
     /// dans la barre d'état.
     pub(super) fn start_link_prompt(&mut self, edit: bool) {

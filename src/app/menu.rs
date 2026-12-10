@@ -79,12 +79,13 @@ pub fn show(ui: &mut Ui, app: &CracotteApp, commands: &mut Vec<Command>) {
         menu(ui, "Fichier", |ui| entries(ui, Menu::File, commands));
         menu(ui, "Édition", |ui| {
             menu(ui, "Titre", |ui| entries(ui, Menu::Title, commands));
-            menu(ui, "Case à cocher", |ui| {
-                entries(ui, Menu::Checkbox, commands)
-            });
+            menu(ui, "Liste", |ui| entries(ui, Menu::List, commands));
             menu(ui, "Tâche", |ui| entries(ui, Menu::Task, commands));
             menu(ui, "Paragraphe", |ui| {
                 entries(ui, Menu::Paragraph, commands)
+            });
+            menu(ui, "Mise en forme", |ui| {
+                entries(ui, Menu::Format, commands)
             });
             menu(ui, "Bloc", |ui| entries(ui, Menu::Block, commands));
             menu(ui, "Lien", |ui| entries(ui, Menu::Link, commands));

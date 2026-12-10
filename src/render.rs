@@ -7,7 +7,7 @@
 
 use egui::{Label, Sense, Ui, Vec2};
 
-use crate::document::{Document, Kind, Progress};
+use crate::document::{Document, Kind, Marker, Progress};
 use crate::fold::{self, Folds};
 use crate::picture::{self, Picture};
 use crate::style;
@@ -127,13 +127,15 @@ pub(crate) fn visible(doc: &Document, folded: &Folds, directives: bool) -> Vec<V
             hidden = start..fold::body_end(doc, index);
         }
         let (progress, partial) = match block.kind {
-            Kind::Item { checked, depth } => {
+            Kind::Item { checked, depth, .. } => {
                 // Une case qui en dépend, même plus bas, est cochée.
                 let below = doc.blocks[index + 1..]
                     .iter()
                     .filter(|b| !b.kind.is_local())
                     .map_while(|b| match b.kind {
-                        Kind::Item { checked, depth: d } if d > depth => Some(checked),
+                        Kind::Item {
+                            checked, depth: d, ..
+                        } if d > depth => Some(checked),
                         _ => None,
                     })
                     .any(|c| c);
@@ -220,11 +222,12 @@ fn table(
             &block.text,
             Kind::Table,
             Default::default(),
-            (&block.links, &block.stamps),
+            (&block.links, &block.stamps, &block.marks),
             theme,
             f32::INFINITY,
         );
         let (job, layout) = style::table_job(ui.ctx(), &block.table, job, theme);
+        let bold = style::bold_galley(ui.ctx(), &job, &block.marks);
         let galley = ui.ctx().fonts_mut(|f| f.layout_job(job));
         let size = egui::vec2(layout.width(), galley.size().y);
         let (rect, response) = ui.allocate_exact_size(size, Sense::click());
@@ -237,6 +240,9 @@ fn table(
             theme,
         ));
         painter.galley(rect.min, galley.clone(), theme.text);
+        if let Some(bold) = bold {
+            painter.galley(rect.min + style::bold_offset(theme), bold, theme.text);
+        }
         let hovered = response
             .hover_pos()
             .and_then(|pos| style::link_at(&galley, &block.links, pos - rect.min));
@@ -308,6 +314,16 @@ pub fn show(
                         state.folded.toggle(block.id);
                     }
                 }
+                Kind::Item {
+                    marker: Marker::Bullet | Marker::Number | Marker::Dialogue,
+                    ..
+                } => {
+                    let number = doc.item_number(line.index);
+                    if let Some(mark) = style::ListMark::new(ui, block.kind, number, theme) {
+                        let (rect, _) = ui.allocate_exact_size(mark.size(theme), Sense::hover());
+                        mark.paint(ui.painter(), rect, theme);
+                    }
+                }
                 Kind::Item { checked, .. } => {
                     let (rect, _) = ui.allocate_exact_size(Vec2::splat(size), Sense::hover());
                     style::checkbox(ui.painter(), rect, (checked, line.partial), false, theme);
@@ -322,17 +338,38 @@ pub fn show(
             // horizontale, un `Label` ne revient pas à la ligne de lui-même.
             let progress = line.progress_galley(ui, doc, theme);
             let badges = line.badges(ui, doc, theme);
-            let width = style::text_width(ui, progress.as_ref(), &badges);
+            let mut width = style::text_width(ui, progress.as_ref(), &badges);
+            if block.kind.is_quoted() {
+                width = (width - style::quote_margin(block.kind, theme)).max(style::MIN_TEXT_WIDTH);
+            }
             let job = style::job(
                 &block.text,
                 block.kind,
                 block.task,
-                (&block.links, &block.stamps),
+                (&block.links, &block.stamps, &block.marks),
                 theme,
                 width,
             );
+            let bold = style::bold_galley(ui.ctx(), &job, &block.marks);
             let galley = ui.ctx().fonts_mut(|f| f.layout_job(job));
-            let response = ui.add(Label::new(galley.clone()).sense(Sense::click()));
+            let label = |ui: &mut Ui| {
+                let response = ui.add(Label::new(galley.clone()).sense(Sense::click()));
+                if let Some(bold) = bold {
+                    let at = response.rect.min + style::bold_offset(theme);
+                    ui.painter().galley(at, bold, theme.text);
+                }
+                response
+            };
+            let response = if block.kind.is_quoted() {
+                let frame = style::quote_frame(block.kind, theme).show(ui, |ui| {
+                    ui.set_min_width(width);
+                    label(ui)
+                });
+                style::quote_decor(ui.painter(), frame.response.rect, block.kind, theme);
+                frame.inner
+            } else {
+                label(ui)
+            };
             let hovered = response
                 .hover_pos()
                 .and_then(|pos| style::link_at(&galley, &block.links, pos - response.rect.min));
