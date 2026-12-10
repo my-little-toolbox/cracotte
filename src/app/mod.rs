@@ -45,6 +45,7 @@ mod menu;
 mod mode_line;
 mod navigation;
 mod outline;
+mod pdf;
 mod preferences;
 mod prompt;
 mod prompts;
@@ -154,6 +155,8 @@ pub struct CracotteApp {
     /// Documents chiffrés à ouvrir, dont le mot de passe attend son tour :
     /// chemin, texte du fichier.
     locked: Vec<(PathBuf, String)>,
+    /// Export en PDF en cours (Ctrl+F p).
+    pdf_job: Option<pdf::PdfJob>,
 }
 
 impl CracotteApp {
@@ -192,6 +195,7 @@ impl CracotteApp {
             title: String::new(),
             pasted: None,
             locked: Vec::new(),
+            pdf_job: None,
         };
         app.load_settings();
         app.apply_theme(&cc.egui_ctx);
@@ -316,6 +320,7 @@ impl eframe::App for CracotteApp {
         if let Some(message) = tick.message {
             self.message = message;
         }
+        self.poll_pdf(&ctx);
 
         Panel::top("menu_bar")
             .frame(cde::menu_bar_frame(&ctx))

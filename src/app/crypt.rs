@@ -114,7 +114,7 @@ impl Key {
     pub fn seal(&self, plain: &str) -> String {
         let nonce = XChaCha20Poly1305::generate_nonce(&mut OsRng);
         let header = header(self.cost, &self.salt, &nonce);
-        let cipher = XChaCha20Poly1305::new(self.key.as_ref().into());
+        let cipher = XChaCha20Poly1305::new((&*self.key).into());
         let sealed = cipher
             .encrypt(
                 &nonce,
@@ -178,7 +178,7 @@ pub fn open(password: &str, text: &str) -> Result<(Zeroizing<String>, Key), Erro
 
     let key = Key::derive(password, salt, cost)?;
     let header = header(cost, &salt, XNonce::from_slice(&nonce));
-    let plain = XChaCha20Poly1305::new(key.key.as_ref().into())
+    let plain = XChaCha20Poly1305::new((&*key.key).into())
         .decrypt(
             XNonce::from_slice(&nonce),
             Payload {

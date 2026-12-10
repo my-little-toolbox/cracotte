@@ -11,6 +11,7 @@
 use std::io;
 use std::path::{Path, PathBuf};
 
+use super::pdf::Paper;
 use tartan::catalog::is_valid_id;
 
 #[derive(Debug, Clone, PartialEq)]
@@ -27,6 +28,8 @@ pub struct Settings {
     /// Rappel d'un rendez-vous de la journée, tant de minutes avant son
     /// heure (0 : aucun rappel).
     pub reminder_minutes: u32,
+    /// Format du papier de l'export en PDF (Ctrl+F p).
+    pub pdf_paper: Paper,
 }
 
 /// Hauteur la plus petite du buffer du bas.
@@ -39,6 +42,7 @@ impl Default for Settings {
             pane_height: 220.0,
             agenda_files: Vec::new(),
             reminder_minutes: 10,
+            pdf_paper: Paper::A4,
         }
     }
 }
@@ -93,6 +97,11 @@ fn parse(text: &str) -> Settings {
                     s.reminder_minutes = minutes.min(24 * 60);
                 }
             }
+            "pdf_paper" => {
+                if let Some(paper) = Paper::parse(value) {
+                    s.pdf_paper = paper;
+                }
+            }
             _ => {}
         }
     }
@@ -114,10 +123,11 @@ fn theme_id(value: &str) -> Option<String> {
 
 fn serialize(s: &Settings) -> String {
     let mut out = format!(
-        "# Préférences de Cracotte\ntheme={}\npane_height={}\nreminder_minutes={}\n",
+        "# Préférences de Cracotte\ntheme={}\npane_height={}\nreminder_minutes={}\npdf_paper={}\n",
         s.theme,
         s.pane_height.round(),
-        s.reminder_minutes
+        s.reminder_minutes,
+        s.pdf_paper.id()
     );
     for path in &s.agenda_files {
         // Un saut de ligne ferait une autre ligne : un tel chemin n'est pas
@@ -143,6 +153,7 @@ mod tests {
             pane_height: 340.0,
             agenda_files: vec!["/home/a/notes.crac".into(), "/home/a/b c.crac".into()],
             reminder_minutes: 0,
+            pdf_paper: Paper::Letter,
         };
         save(&path, &settings).unwrap();
         assert_eq!(load(&path), settings);
@@ -163,6 +174,8 @@ mod tests {
         assert!(parse("agenda=relatif.crac").agenda_files.is_empty());
         assert_eq!(parse("agenda=/a\nagenda=/a").agenda_files.len(), 1);
         assert_eq!(parse("reminder_minutes=-3").reminder_minutes, 10);
+        assert_eq!(parse("pdf_paper=b5").pdf_paper, Paper::A4);
+        assert_eq!(parse("pdf_paper=A5").pdf_paper, Paper::A5);
         assert_eq!(
             parse("pane_height=NaN").pane_height,
             Settings::default().pane_height

@@ -5,6 +5,9 @@
 //!
 //! Le document exporté est celui qu'on lui donne (l'application passe
 //! celui qu'on édite, même non enregistré) ; seule la page est écrite.
+//!
+//! L'export en PDF de l'application (`app/pdf/`) suit les mêmes règles :
+//! il résout liens et images par `Alone`.
 
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -42,20 +45,9 @@ pub fn export(doc: &Document, source: &Path) -> Result<Export, String> {
 
 /// La page HTML complète de `doc` (lu en `source`).
 pub fn page(doc: &Document, source: &Path, warnings: &mut Vec<String>) -> String {
-    let dir = source.parent().unwrap_or(Path::new("")).to_path_buf();
-    let mut here = Alone {
-        dir,
-        warnings: Vec::new(),
-    };
+    let mut here = Alone::new(source, "html");
     let main = html::body(doc, PageOptions::read(doc).toc, &mut here);
-    let title = if doc.title.is_empty() {
-        source
-            .file_stem()
-            .map(|s| s.to_string_lossy().into_owned())
-            .unwrap_or_default()
-    } else {
-        doc.title.clone()
-    };
+    let title = title(doc, source);
     let css = html::stylesheet(None);
     let text = html::page(&html::Page {
         lang: "fr",
@@ -67,55 +59,68 @@ pub fn page(doc: &Document, source: &Path, warnings: &mut Vec<String>) -> String
         main: &main,
         footer: "",
     });
-    let mut seen = std::collections::HashSet::new();
-    warnings.extend(here.warnings.into_iter().filter(|w| seen.insert(w.clone())));
+    warnings.extend(here.into_warnings());
     text
 }
 
+/// Titre de l'export : celui du document, sinon le nom de son fichier.
+pub fn title(doc: &Document, source: &Path) -> String {
+    if doc.title.is_empty() {
+        source
+            .file_stem()
+            .map(|s| s.to_string_lossy().into_owned())
+            .unwrap_or_default()
+    } else {
+        doc.title.clone()
+    }
+}
+
 /// Les cibles d'un document exporté seul : liens relatifs à son dossier,
-/// images intégrées à la page.
-struct Alone {
+/// images intégrées à la page (HTML) ou au PDF.
+pub struct Alone {
     dir: PathBuf,
+    /// Extension du document lié une fois exporté (`html`, `pdf`).
+    extension: &'static str,
     warnings: Vec<String>,
 }
 
-impl Resolve for Alone {
-    fn link(&mut self, target: &str) -> Option<String> {
-        let target = target.trim();
-        if ["http://", "https://", "mailto:"]
-            .iter()
-            .any(|p| target.starts_with(p))
-        {
-            return Some(target.to_owned());
+impl Alone {
+    /// Pour `doc`, enregistré en `source` ; un document lié (`crac://`)
+    /// sera exporté à côté de lui, en `extension`.
+    pub fn new(source: &Path, extension: &'static str) -> Self {
+        Self {
+            dir: source.parent().unwrap_or(Path::new("")).to_path_buf(),
+            extension,
+            warnings: Vec::new(),
         }
-        if target.starts_with("doc://") {
-            return None;
-        }
-        if let Some(path) = target.strip_prefix("crac://") {
-            // L'autre document, exporté à son tour, sera à côté de lui.
-            let full = picture::resolve(path, Some(&self.dir));
-            if !full.exists() {
-                self.warnings
-                    .push(format!("lien vers un document absent : {target}"));
-            }
-            let html = match path.strip_suffix(".crac") {
-                Some(stem) => format!("{stem}.html"),
-                None => path.to_owned(),
-            };
-            return Some(local(&html));
-        }
-        if let Some(path) = target.strip_prefix("file://") {
-            if !picture::resolve(path, Some(&self.dir)).exists() {
-                self.warnings
-                    .push(format!("lien vers un fichier absent : {target}"));
-            }
-            return Some(local(path));
-        }
-        self.warnings.push(format!("lien non reconnu : {target}"));
-        None
     }
 
-    fn image(&mut self, doc: &Document, picture: &Picture) -> Option<Img> {
+    /// Dossier du document.
+    pub fn dir(&self) -> &Path {
+        &self.dir
+    }
+
+    /// Un avertissement de plus.
+    pub fn warn(&mut self, warning: String) {
+        self.warnings.push(warning);
+    }
+
+    /// Les avertissements, sans doublon, dans l'ordre.
+    pub fn into_warnings(self) -> Vec<String> {
+        let mut seen = std::collections::HashSet::new();
+        self.warnings
+            .into_iter()
+            .filter(|w| seen.insert(w.clone()))
+            .collect()
+    }
+
+    /// Octets, type MIME et taille d'une image, intégrée au document ou
+    /// liée ; `None` (et un avertissement) si elle manque.
+    pub fn image_data(
+        &mut self,
+        doc: &Document,
+        picture: &Picture,
+    ) -> Option<(Vec<u8>, String, Option<[u32; 2]>)> {
         let (mime, data) = match picture.source.as_ref()? {
             Source::Embedded(name) => {
                 let Some(blob) = doc.blobs.get(name) else {
@@ -140,6 +145,48 @@ impl Resolve for Alone {
         let size = picture
             .size
             .or_else(|| picture::probe(&data).ok().map(|(_, size)| size));
+        Some((data, mime, size))
+    }
+}
+
+impl Resolve for Alone {
+    fn link(&mut self, target: &str) -> Option<String> {
+        let target = target.trim();
+        if ["http://", "https://", "mailto:"]
+            .iter()
+            .any(|p| target.starts_with(p))
+        {
+            return Some(target.to_owned());
+        }
+        if target.starts_with("doc://") {
+            return None;
+        }
+        if let Some(path) = target.strip_prefix("crac://") {
+            // L'autre document, exporté à son tour, sera à côté de lui.
+            let full = picture::resolve(path, Some(&self.dir));
+            if !full.exists() {
+                self.warnings
+                    .push(format!("lien vers un document absent : {target}"));
+            }
+            let exported = match path.strip_suffix(".crac") {
+                Some(stem) => format!("{stem}.{}", self.extension),
+                None => path.to_owned(),
+            };
+            return Some(local(&exported));
+        }
+        if let Some(path) = target.strip_prefix("file://") {
+            if !picture::resolve(path, Some(&self.dir)).exists() {
+                self.warnings
+                    .push(format!("lien vers un fichier absent : {target}"));
+            }
+            return Some(local(path));
+        }
+        self.warnings.push(format!("lien non reconnu : {target}"));
+        None
+    }
+
+    fn image(&mut self, doc: &Document, picture: &Picture) -> Option<Img> {
+        let (data, mime, size) = self.image_data(doc, picture)?;
         Some(Img {
             src: format!(
                 "data:{mime};base64,{}",

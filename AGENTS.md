@@ -20,7 +20,8 @@ page par sujet. Une page courte par sujet, jamais un fourre-tout.
   `image` pour les images des documents, `syntect` et `two-face` pour la
   coloration du code, demandée : le plus de langages possible, assembleur
   compris), jamais d'`eframe` ni de
-  `src/app/`. Wasabi l'utilise pour l'aperçu des `.crac`
+  `src/app/`. L'export PDF (`app/pdf/`, Typst) est propre à
+  l'application : ses dépendances suivent l'option `app`. Wasabi l'utilise pour l'aperçu des `.crac`
   (zone d'informations en texte réduit : `DocTheme::text_size`). Toute
   taille dans `style.rs` se déduit de `theme.text_size`, jamais de
   `TEXT_SIZE` directement (valeur par défaut seulement ; test

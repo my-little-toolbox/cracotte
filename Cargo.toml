@@ -20,7 +20,7 @@ required-features = ["app"]
 [features]
 default = ["app"]
 # L'application de bureau (fenêtre, menus, édition).
-app = ["dep:eframe", "dep:resvg", "dep:argon2", "dep:chacha20poly1305", "dep:zeroize", "dep:base64"]
+app = ["dep:eframe", "dep:resvg", "dep:argon2", "dep:chacha20poly1305", "dep:zeroize", "dep:base64", "dep:typst", "dep:typst-layout", "dep:typst-pdf", "dep:epaint_default_fonts"]
 
 [dependencies]
 egui = { version = "0.37", default-features = false }
@@ -41,6 +41,14 @@ argon2 = { version = "0.5", default-features = false, features = ["alloc", "zero
 chacha20poly1305 = { version = "0.10", default-features = false, features = ["alloc", "getrandom"], optional = true }
 zeroize = { version = "1", optional = true }
 base64 = { version = "0.22", default-features = false, features = ["alloc"], optional = true }
+# Export en PDF (Ctrl+F p, `app/pdf/`) : le document traduit en Typst, mis en
+# page et écrit en PDF en mémoire, sans programme externe. Version figée :
+# l'API de Typst change d'une version à l'autre. Polices du PDF : celles
+# d'egui (Ubuntu Light, Hack), comme dans l'éditeur.
+typst = { version = "=0.15.1", optional = true }
+typst-layout = { version = "=0.15.1", optional = true }
+typst-pdf = { version = "=0.15.1", optional = true }
+epaint_default_fonts = { version = "0.37", optional = true }
 # Coloration des blocs de code (`code.rs`) : grammaires de Sublime Text, jeu
 # étendu de bat (plus de deux cents langages, assembleurs compris).
 # Oniguruma : toutes les grammaires se lisent (fancy-regex en refuse).

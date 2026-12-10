@@ -191,6 +191,8 @@ pub enum Command {
     /// courant (`site.crac`) dans son dossier `public` ; hors d'un site, le
     /// document seul, en page autonome à côté de son fichier.
     Publish,
+    /// Exporter le document courant en PDF, à côté de son fichier.
+    ExportPdf,
 }
 
 /// Défilement du buffer du bas au clavier.
@@ -217,6 +219,7 @@ impl CracotteApp {
             Command::Encrypt => self.ask_new_password(),
             Command::Decrypt => self.ask_decrypt(),
             Command::Publish => self.publish(),
+            Command::ExportPdf => self.export_pdf(),
             Command::SaveAs(path) => {
                 let path = absolute(path);
                 if path.exists() && self.buffer().path.as_ref() != Some(&path) {
