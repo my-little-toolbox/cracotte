@@ -2,7 +2,7 @@
 //! ligne non reconnue est du texte. L'écriture relue redonne le même
 //! document (tests).
 
-use crate::document::{Blob, Block, Document, Kind};
+use crate::document::{Blob, Block, Document, Kind, Marker};
 use crate::syntax::{self, Line};
 use crate::{inline, picture};
 
@@ -28,6 +28,9 @@ pub fn parse(source: &str) -> Document {
     // Tableau en cours de lecture : ses rangées (cellules telles
     // qu'écrites, liens compris), ses traits et son alignement.
     let mut table: Option<(Vec<Vec<String>>, crate::table::Table)> = None;
+    // Citation ou boîte en cours de lecture (le dernier bloc) : vrai si
+    // elle a déjà une ligne (une boîte n'a d'abord que son `> [info]`).
+    let mut quote: Option<bool> = None;
     for line in source.lines() {
         if let Some((_, lines)) = &mut code {
             if line.trim_end_matches('\r') == syntax::CODE_END {
@@ -58,7 +61,32 @@ pub fn parse(source: &str) -> Document {
         if !matches!(class, Line::TableRow(_) | Line::TableRule) {
             end_table(&mut doc, table.take());
         }
+        if !matches!(class, Line::Quote(_)) {
+            quote = None;
+        }
         match class {
+            Line::Quote(text) => {
+                glued = true;
+                match (quote, doc.blocks.last_mut()) {
+                    (Some(started), Some(last)) => {
+                        if started {
+                            last.text.push('\n');
+                        }
+                        last.text.push_str(text);
+                        quote = Some(true);
+                    }
+                    _ => match syntax::callout(text) {
+                        Some(callout) => {
+                            doc.push(Kind::Callout(callout), String::new());
+                            quote = Some(false);
+                        }
+                        None => {
+                            doc.push(Kind::Quote, text.to_owned());
+                            quote = Some(true);
+                        }
+                    },
+                }
+            }
             Line::TableRow(row) => {
                 glued = true;
                 let (rows, meta) = table.get_or_insert_default();
@@ -102,14 +130,15 @@ pub fn parse(source: &str) -> Document {
             Line::Item {
                 depth,
                 checked,
+                marker,
                 text,
-                ..
             } => {
                 glued = true;
                 doc.push(
                     Kind::Item {
                         checked,
                         depth: depth.min(crate::document::MAX_DEPTH),
+                        marker,
                     },
                     text.to_owned(),
                 );
@@ -198,7 +227,8 @@ pub fn parse(source: &str) -> Document {
         .iter_mut()
         .filter(|b| b.kind.is_text() && b.kind != Kind::Code)
     {
-        (block.text, block.links, block.stamps) = inline::parse(&block.text);
+        (block.text, block.links, block.stamps, block.marks) = inline::parse(&block.text);
+        block.settle_marks();
     }
     doc.ensure_editable();
     doc
@@ -270,11 +300,11 @@ fn write(doc: &Document, without_view: bool) -> String {
     // non, par-dessus ses instructions.
     let mut previous_text: Option<Kind> = None;
     // Un paragraphe vide ne s'écrit pas : il ne se relirait pas.
-    let blocks = doc.blocks.iter().filter(|b| {
+    let blocks = doc.blocks.iter().enumerate().filter(|(_, b)| {
         !(b.kind == Kind::Paragraph && b.text.is_empty())
             && !(without_view && crate::instruction::is_view(b))
     });
-    for block in blocks {
+    for (index, block) in blocks {
         let tight = match (previous, block.kind) {
             (None, _) => true,
             // Une instruction locale se colle à son bloc ; celle du document
@@ -297,9 +327,24 @@ fn write(doc: &Document, without_view: bool) -> String {
         }
         match block.kind {
             Kind::Paragraph => {
-                for line in inline::write(&block.text, &block.links, &block.stamps).split('\n') {
+                for line in written(block).split('\n') {
                     out.push_str(&escape(line));
                     out.push('\n');
+                }
+            }
+            Kind::Quote | Kind::Callout(_) => {
+                if let Kind::Callout(callout) = block.kind {
+                    out.push_str(&format!("> [{}]\n", callout.keyword()));
+                }
+                if !(block.text.is_empty() && block.kind != Kind::Quote) {
+                    for line in written(block).split('\n') {
+                        out.push('>');
+                        if !line.is_empty() {
+                            out.push(' ');
+                            out.push_str(line);
+                        }
+                        out.push('\n');
+                    }
                 }
             }
             Kind::Heading(level) => {
@@ -310,10 +355,32 @@ fn write(doc: &Document, without_view: bool) -> String {
                     out.push('\n');
                 }
             }
-            Kind::Item { checked, depth } => {
-                out.push_str(&" ".repeat(depth * syntax::INDENT));
-                out.push_str(if checked { "- [x] " } else { "- [ ] " });
-                out.push_str(&single_line(block));
+            Kind::Item {
+                checked,
+                depth,
+                marker,
+            } => {
+                let indent = " ".repeat(depth * syntax::INDENT);
+                let mark = match marker {
+                    Marker::Check if checked => "- [x]".to_owned(),
+                    Marker::Check => "- [ ]".to_owned(),
+                    Marker::Bullet => "-".to_owned(),
+                    Marker::Dialogue => "—".to_owned(),
+                    Marker::Number => format!("{}.", doc.item_number(index).unwrap_or(1)),
+                };
+                let text = single_line(block);
+                let line = format!("{indent}{mark} {text}");
+                // Une puce dont le texte commence par `[ ]` se relirait
+                // case : le crochet s'échappe.
+                let same = matches!(
+                    syntax::classify(&line),
+                    Line::Item { marker: m, text: t, .. } if m == marker && t == text
+                );
+                if same {
+                    out.push_str(line.trim_end());
+                } else {
+                    out.push_str(&format!("{indent}{mark} \\{text}"));
+                }
                 out.push('\n');
             }
             Kind::Code => {
@@ -371,7 +438,7 @@ fn write(doc: &Document, without_view: bool) -> String {
 /// `|---+---|`, et en tête `| <l> | <r> |` si un alignement est imposé.
 fn table(out: &mut String, block: &Block) {
     use crate::table::{self, Align};
-    let written = inline::write(&block.text, &block.links, &block.stamps);
+    let written = written(block);
     let mut rows: Vec<Vec<String>> = table::grid(&written)
         .iter()
         .map(|row| row.iter().map(|c| syntax::escape_cell(c.trim())).collect())
@@ -483,11 +550,18 @@ fn planning(planning: &crate::document::Planning) -> Option<String> {
     (!parts.is_empty()).then(|| parts.join(" "))
 }
 
-/// Texte d'un titre ou d'une case, liens et dates compris, sur une ligne.
+/// Texte d'un titre ou d'une case, liens, dates et mise en forme compris,
+/// sur une ligne.
 fn single_line(block: &Block) -> String {
-    inline::write(&block.text.replace('\n', " "), &block.links, &block.stamps)
+    let text = block.text.replace('\n', " ");
+    inline::write(&text, &block.links, &block.stamps, &block.marks)
         .trim()
         .to_owned()
+}
+
+/// Texte d'un bloc tel qu'il s'écrit : liens, dates et mise en forme.
+fn written(block: &Block) -> String {
+    inline::write(&block.text, &block.links, &block.stamps, &block.marks)
 }
 
 /// Le titre du document (`@title`) tient sur une ligne.
@@ -531,6 +605,7 @@ mod tests {
                 (Kind::Paragraph, "Des fruits\net des légumes."),
                 (
                     Kind::Item {
+                        marker: Marker::Check,
                         checked: false,
                         depth: 0
                     },
@@ -538,6 +613,7 @@ mod tests {
                 ),
                 (
                     Kind::Item {
+                        marker: Marker::Check,
                         checked: true,
                         depth: 1
                     },
@@ -569,6 +645,15 @@ mod tests {
     }
 
     #[test]
+    fn numbers_are_recounted_when_written() {
+        let doc = parse("7. a\n  1. sous\n  5. sous\n9. b\n- puce\n3. c\n");
+        assert_eq!(
+            serialize(&doc),
+            "1. a\n  1. sous\n  2. sous\n2. b\n- puce\n1. c\n"
+        );
+    }
+
+    #[test]
     fn writing_then_reading_gives_the_same_document() {
         let mut doc = Document::empty();
         doc.title = "Essai".into();
@@ -581,6 +666,7 @@ mod tests {
             (Kind::Paragraph, "second"),
             (
                 Kind::Item {
+                    marker: Marker::Check,
                     checked: true,
                     depth: 0,
                 },
@@ -588,10 +674,63 @@ mod tests {
             ),
             (
                 Kind::Item {
+                    marker: Marker::Check,
                     checked: false,
                     depth: 2,
                 },
                 "",
+            ),
+            (
+                Kind::Item {
+                    marker: Marker::Number,
+                    checked: false,
+                    depth: 0,
+                },
+                "premier",
+            ),
+            (
+                Kind::Item {
+                    marker: Marker::Bullet,
+                    checked: false,
+                    depth: 1,
+                },
+                "[ ] pas une case",
+            ),
+            (
+                Kind::Item {
+                    marker: Marker::Bullet,
+                    checked: false,
+                    depth: 1,
+                },
+                "",
+            ),
+            (
+                Kind::Item {
+                    marker: Marker::Number,
+                    checked: false,
+                    depth: 0,
+                },
+                "1. second",
+            ),
+            (
+                Kind::Item {
+                    marker: Marker::Dialogue,
+                    checked: false,
+                    depth: 0,
+                },
+                "— Qui va là ?",
+            ),
+            (
+                Kind::Item {
+                    marker: Marker::Dialogue,
+                    checked: false,
+                    depth: 0,
+                },
+                "",
+            ),
+            (
+                Kind::Paragraph,
+                "- pas une puce\n1. pas un numéro\n+ non plus\n— pas une réplique\n– ni ceci",
             ),
             (Kind::Heading(1), ""),
             (Kind::Heading(3), "TODO n'est pas un état"),
@@ -648,6 +787,7 @@ mod tests {
         doc.push(Kind::Directive { local: false }, "cursor 3:2".to_owned());
         doc.push(
             Kind::Item {
+                marker: Marker::Check,
                 checked: false,
                 depth: 0,
             },
@@ -712,6 +852,72 @@ mod tests {
         doc.push(Kind::Table, String::new());
         doc.push(Kind::Table, "seul".to_owned());
         doc.push(Kind::Paragraph, "| pas un tableau |\n|---|".to_owned());
+        // Mise en forme : dans un paragraphe sur deux lignes, un titre, une
+        // case et un tableau ; des délimiteurs qui restent du texte.
+        let mark = |start, end, style| crate::document::Mark { start, end, style };
+        use crate::document::{Callout, Style};
+        doc.push(Kind::Heading(1), "Mise en forme".to_owned());
+        let mut styled = doc.new_block(
+            Kind::Paragraph,
+            "gras et penché
+souligné, barré, code `x` et 2 * 3 * 4"
+                .to_owned(),
+        );
+        styled.marks = vec![
+            mark(0, 14, Style::Bold),
+            mark(8, 23, Style::Italic),
+            mark(15, 23, Style::Underline),
+            mark(25, 30, Style::Strike),
+            mark(32, 41, Style::Code),
+        ];
+        styled.settle_marks();
+        doc.blocks.push(styled);
+        let mut heading = doc.new_block(Kind::Heading(2), "Un titre important".to_owned());
+        heading.marks = vec![mark(9, 18, Style::Bold)];
+        doc.blocks.push(heading);
+        let mut item = doc.new_block(
+            Kind::Item {
+                marker: Marker::Check,
+                checked: false,
+                depth: 0,
+            },
+            "**pas gras** mais ça oui".to_owned(),
+        );
+        item.marks = vec![mark(18, 20, Style::Italic)];
+        doc.blocks.push(item);
+        let mut cells = doc.new_block(
+            Kind::Table,
+            "a	gras
+C++	`b`"
+                .to_owned(),
+        );
+        cells.marks = vec![mark(2, 6, Style::Bold), mark(11, 14, Style::Code)];
+        doc.blocks.push(cells);
+        // Citations et boîtes : sur plusieurs lignes, une ligne vide
+        // dedans, vides, deux qui se suivent, une citation dont la
+        // première ligne ressemble à une boîte, et un texte qui ressemble à
+        // une citation.
+        doc.push(Kind::Heading(1), "Citations".to_owned());
+        let mut quote = doc.new_block(
+            Kind::Quote,
+            "Une citation
+
+  en **retrait**"
+                .to_owned(),
+        );
+        quote.marks = vec![mark(16, 18, Style::Italic)];
+        doc.blocks.push(quote);
+        doc.push(Kind::Quote, "Une autre".to_owned());
+        doc.push(Kind::Quote, String::new());
+        doc.push(Kind::Quote, "[info]\npas une boîte".to_owned());
+        doc.push(
+            Kind::Callout(Callout::Info),
+            "Une info\nsur deux lignes".to_owned(),
+        );
+        doc.push(Kind::Directive { local: true }, "note x".to_owned());
+        doc.push(Kind::Callout(Callout::Warning), String::new());
+        doc.push(Kind::Callout(Callout::Danger), "> danger".to_owned());
+        doc.push(Kind::Paragraph, "> pas une citation\n>".to_owned());
         // Images : liée sous un titre, intégrée (deux fois la même, données
         // écrites une fois), une autre clef gardée, et un texte qui
         // ressemble à des données.
@@ -726,6 +932,20 @@ mod tests {
         doc.push(Kind::Image, embedded);
         doc.push(Kind::Paragraph, "@data pas des données".to_owned());
         let text = serialize(&doc);
+        assert!(
+            text.contains(
+                "**gras et *penché***\n*++souligné++*, ~~barré~~, ``code `x` ``et 2 * 3 * 4\n"
+            ),
+            "{text}"
+        );
+        assert!(
+            text.contains("- [ ] \\*\\*pas gras\\*\\* mais *ça* oui\n"),
+            "{text}"
+        );
+        assert!(
+            text.contains("> Une citation\n>\n>   *en* \\*\\*retrait\\*\\*\n\n> Une autre\n\n>\n\n> \\[info]\n> pas une boîte\n\n> [info]\n> Une info\n> sur deux lignes\n@note x\n\n> [warning]\n\n> [danger]\n> > danger\n\n\\> pas une citation\n\\>\n"),
+            "{text}"
+        );
         assert!(
             text.ends_with("\n\\@data pas des données\n\n@data img1 image/png\nAQID+g==\n"),
             "{text}"
@@ -866,6 +1086,7 @@ mod tests {
             ),
             (
                 Kind::Item {
+                    marker: Marker::Check,
                     checked: false,
                     depth: 1,
                 },

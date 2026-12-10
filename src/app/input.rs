@@ -267,6 +267,11 @@ impl CracotteApp {
             let buffer = self.buffer();
             buffer.editor.has_focus && editor::in_table(&buffer.doc, &buffer.editor)
         };
+        // Dans une liste, ils imbriquent et désimbriquent.
+        let list = !self.pane_focus && !self.welcome && {
+            let buffer = self.buffer();
+            buffer.editor.has_focus && editor::in_list(&buffer.doc, &buffer.editor)
+        };
         raw_input.events.retain(|event| {
             if outline && let Some(command) = outline_key(event) {
                 self.queued.extend(command);
@@ -294,6 +299,9 @@ impl CracotteApp {
                     } else if *pressed && table && (shift || modifiers.is_none()) {
                         self.queued
                             .push(Command::TableCell(if shift { -1 } else { 1 }));
+                    } else if *pressed && list && (shift || modifiers.is_none()) {
+                        self.queued
+                            .push(Command::Block(Op::Nest(if shift { -1 } else { 1 })));
                     } else if *pressed && modifiers.is_none() {
                         self.queued.push(Command::CycleSection);
                     } else if *pressed && shift {

@@ -1,0 +1,58 @@
+@title Ctrl+K — Liste
+
+[← Sommaire de l'aide](doc://index)
+
+Tapez Ctrl+K puis l'une de ces touches. Échap annule. K comme « checK » : Ctrl+C reste « copier ».
+
+Une liste est faite de cases à cocher, de puces, de numéros ou de répliques d'un dialogue, et peut les mélanger d'un niveau à l'autre : une liste numérotée peut contenir des puces, une puce des cases. Les numéros se comptent d'eux-mêmes : ajouter, retirer ou déplacer un élément renumérote la liste.
+
+- Entrée crée l'élément suivant, de même sorte et au même niveau.
+- Entrée sur un élément vide le remonte d'un niveau ; au premier niveau, il redevient du texte et l'on sort de la liste.
+- Tab imbrique l'élément sous le précédent, Maj+Tab le désimbrique. Ailleurs, Tab replie les sections.
+- Retour arrière au début d'un élément imbriqué le remonte d'un niveau ; au premier niveau, il redevient du texte.
+
+Un clic sur une case la coche aussi.
+
+* Sous-listes
+Chaque niveau se décale d'un cran vers la droite. Les puces changent de forme selon le niveau : disque, cercle, puis carré. Chaque niveau numérote sa propre liste à partir de 1 ; une puce, un texte ou un titre entre deux numéros recommence la numérotation.
+
+1. Premier point
+  - un détail
+  - [ ] une chose à vérifier
+2. Second point
+  1. première étape
+  2. seconde étape
+
+* Dialogues
+Une réplique commence par un tiret cadratin, le tiret long « — », celui que recommande la typographie française pour les dialogues.
+
+— Vous avez des cracottes ?
+— Toujours.
+
+* Cases imbriquées
+Une case imbriquée dépend de la case au-dessus d'elle, moins imbriquée. Cocher une case coche aussi celles qui en dépendent ; la décocher les décoche. Quand toutes les cases qui dépendent d'une case sont cochées, celle-ci se coche d'elle-même ; il suffit d'en décocher une, ou d'en ajouter une vide dessous, pour qu'elle se décoche. Ajouter, retirer, imbriquer ou déplacer une case remet ainsi à jour les cases et les titres au-dessus. De même, un titre À FAIRE dont toutes les cases sont cochées passe à FAIT, et repasse à À FAIRE quand on en décoche une : voir [Ctrl+E — Tâche](doc://tache). Les puces et les numéros ne comptent pas : ils ne se cochent pas.
+
+Une case dont dépendent d'autres cases affiche leur avancement, par exemple [1/3]. Pas cochée alors que certaines de ses cases le sont, elle porte un trait.
+
+* Raccourcis
+
+** Ctrl+K k — Cocher / décocher
+Coche la case si elle ne l'est pas, la décoche sinon, avec les cases qui en dépendent.
+** Ctrl+K n — Nouvel élément de liste
+Insère un élément après le bloc courant : de même sorte et à la même imbrication dans une liste, une case à cocher ailleurs.
+** Ctrl+K t — Transformer en case
+Transforme le bloc courant en case à cocher. Un élément de liste garde son niveau.
+** Ctrl+K p — Transformer en liste à puces
+Transforme le bloc courant en puce. Un élément de liste garde son niveau.
+** Ctrl+K o — Transformer en liste numérotée
+O comme « ordonnée ». Transforme le bloc courant en élément numéroté ; son numéro suit sa place dans la liste.
+** Ctrl+K d — Transformer en dialogue
+Transforme le bloc courant en réplique, précédée du tiret cadratin « — », comme dans un roman. Entrée passe à la réplique suivante.
+** Ctrl+K + — Imbriquer
+Décale l'élément d'un cran vers la droite, sous l'élément précédent (aussi : Tab).
+** Ctrl+K - — Désimbriquer
+Ramène l'élément d'un cran vers la gauche (aussi : Maj+Tab).
+** Ctrl+K h — Aide
+Affiche cette page.
+
+[← Sommaire de l'aide](doc://index)

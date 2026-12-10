@@ -13,7 +13,9 @@ Markdown. Le texte du lien ne peut pas contenir de retour à la ligne.
 | `doc://page` | page du manuel intégré (`manual/page.crac`) dans le buffer du bas |
 
 Un chemin relatif part du dossier du document ; `~/` est le dossier
-personnel. Échappements : `\\` et `\[` partout, `\]` dans le texte d'un lien,
+personnel. Le texte d'un lien peut être mis en forme (`[**gras**](u)`,
+voir [mise en forme](mise-en-forme.md)). Échappements : `\\`, `\[`, `\*`,
+`\_`, `` \` ``, `\~`, `\+` partout, `\]` dans le texte d'un lien,
 `\)` dans sa cible, `\:` devant un texte de titre qui finit comme des
 étiquettes (voir [étiquettes](etiquettes.md)), `\<` devant un texte qui se lirait comme
 une date, `\(` juste après une date inactive (voir [dates](dates.md)) ; une autre

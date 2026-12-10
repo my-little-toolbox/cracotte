@@ -147,6 +147,10 @@ elle, un `.crac` aurait l'icône d'un fichier texte. Wasabi a la même.
   fraction `[3/5]` ou en pourcentage `[60%]`. Tout coché, un titre À FAIRE
   passe à FAIT ; une case décochée, ajoutée vide ou déplacée dans sa section le remet à À FAIRE (de proche en proche). `Ctrl+E m` ne montre que le
   chemin des tâches à faire.
+- **Listes** à cocher, à puces, numérotées ou de dialogue (`- [ ]`, `-`,
+  `1.`, `—` dans le fichier), mélangées d'un niveau à l'autre, avec sous-listes : Tab et
+  Maj+Tab imbriquent et désimbriquent, Entrée continue la liste, les
+  numéros se recomptent d'eux-mêmes.
 - Cases imbriquées comme dans Org : cocher une case coche celles qui en
   dépendent ; une case se coche d'elle-même quand toutes les siennes le
   sont, affiche leur avancement `[1/3]` et porte un trait si elle est en
@@ -157,6 +161,16 @@ elle, un `.crac` aurait l'icône d'un fichier texte. Wasabi a la même.
   l'ouvre. `Ctrl+N n` en crée un : son texte puis sa cible se tapent dans
   la barre d'état, comme dans le minibuffer d'Emacs (une sélection fournit
   le texte) ; `Ctrl+N e` le modifie, `Ctrl+N d` le retire.
+- **Mise en forme** du texte : gras, italique, souligné, barré et code
+  dans le texte (`Ctrl+M g`, `i`, `s`, `b`, `c` sur la sélection ou le mot
+  du curseur ; de nouveau, le style est retiré). Dans le fichier, comme en
+  Markdown : `**gras**`, `*italique*`, `++souligné++`, `~~barré~~`,
+  `` `code` ``. egui n'ayant pas de police grasse, le gras est repassé,
+  comme sur une machine à écrire.
+- **Citations** (`> texte`) et **boîtes** d'information, d'avertissement
+  ou de danger (`> [info]`, `> [warning]`, `> [danger]` en tête) : comme
+  un bloc de code, Entrée y passe à la ligne et l'on en sort par les
+  flèches (`Ctrl+P c`, `i`, `a`, `d`).
 - **Images** (PNG, JPEG, WebP, GIF), blocs à part dans la page :
   `Ctrl+O i` en choisit une dans le buffer du bas, puis la barre d'état
   demande `[l]ier, [i]ntégrer, [o]ups` ; `Ctrl+V` colle une image copiée
@@ -262,9 +276,10 @@ touche. Le préfixe en attente s'affiche dans le buffer de raccourcis, en bas
 |---|---|---|
 | Ctrl+F | Fichier | `n` nouveau, `o` ouvrir, `s` enregistrer, `a` enregistrer sous, `c` chiffrer par un mot de passe, `d` retirer le chiffrement, `w` publier en HTML (le site, ou le document seul sans `site.crac`), `p` exporter en PDF, `f` fermer le document, `→` / `←` document suivant / précédent (en boucle), `l` liste des documents, `q` quitter |
 | Ctrl+T | Titre | `d` titre du document, `n` nouveau titre, `1` `2` `3` titre 1/2/3, `+` monter d'un cran (Titre 2 → Titre 1), `-` descendre, `r` replier / déplier la section (comme Tab), `t` plan du document, `↓` / `↑` titre suivant / précédent (comme Ctrl+↓ / Ctrl+↑), `→` / `←` section suivante / précédente ou parente (comme Ctrl+→ / Ctrl+←), `p` revenir à la position d'avant le saut |
-| Ctrl+K | Case à cocher (« checK ») | `k` cocher / décocher, `n` nouvelle case, `t` transformer en case, `+` imbriquer, `-` désimbriquer |
+| Ctrl+K | Liste (« checK ») | `k` cocher / décocher, `n` nouvel élément de liste, `t` transformer en case, `p` en liste à puces, `o` en liste numérotée (« ordonnée »), `d` en dialogue (tiret cadratin), `+` imbriquer, `-` désimbriquer (comme Tab / Maj+Tab) |
 | Ctrl+E | Tâche (« État ») | `e` changer d'état, `t` à faire, `f` fait, `s` sans état, `a` `b` `c` priorité A/B/C, `+` `-` monter / baisser la priorité, `p` sans priorité, `%` avancement en pourcentage / fraction, `m` montrer les tâches à faire |
-| Ctrl+P | Paragraphe | `n` nouveau paragraphe, `t` transformer en texte |
+| Ctrl+P | Paragraphe | `n` nouveau paragraphe, `t` transformer en texte, `c` en citation, `i` / `a` / `d` en boîte d'information / d'avertissement / de danger |
+| Ctrl+M | Mise en forme | `g` gras, `i` italique, `s` souligné, `b` barré, `c` code dans le texte, `e` effacer la mise en forme (sur la sélection, ou le mot du curseur ; de nouveau : retiré) |
 | Ctrl+B | Bloc | `↑` monter le bloc, `↓` descendre |
 | Ctrl+N | Lien | `n` créer un lien, `e` le modifier, `d` le supprimer |
 | Ctrl+O | Objet | `c` bloc de code (ou changer son langage), `i` insérer une image (liée ou intégrée), `e` intégrer l'image liée, `+` / `-` agrandir / réduire l'image, `o` taille d'origine |
@@ -289,11 +304,12 @@ Touches de frappe (dans le texte) :
 
 | Touche | Action |
 |---|---|
-| Entrée | nouveau bloc (coupe au curseur) ; sur une case vide : sort de la liste |
+| Entrée | nouveau bloc (coupe au curseur) ; sur un élément de liste vide : remonte d'un niveau, ou sort de la liste |
 | Maj+Entrée | retour à la ligne dans un paragraphe |
-| Retour arrière en début de bloc | titre ou case → texte ; texte → rejoint le bloc précédent |
+| Retour arrière en début de bloc | élément de liste imbriqué → remonte d'un niveau ; titre ou élément → texte ; texte → rejoint le bloc précédent |
 | Suppr en fin de bloc | rattache le bloc suivant |
 | ↑ / ↓ en haut / en bas d'un bloc | bloc précédent / suivant |
+| Tab / Maj+Tab dans une liste | imbriquer / désimbriquer l'élément |
 | Tab / Maj+Tab dans un tableau | cellule suivante / précédente (Tab ajoute une rangée au bout) |
 | Entrée dans un tableau | rangée suivante (en ajoute une au bout ; sur une dernière rangée vide : sort du tableau) |
 | Tab | section repliée → sous-titres → dépliée (comme Org) |
@@ -350,7 +366,7 @@ src/document.rs         modèle : blocs à identifiant stable, sections, avancem
 src/ops.rs              opérations d'édition (couper, fusionner, style, niveau, déplacer, liens, dates)
 src/syntax.rs           nature d'une ligne du fichier
 src/parse.rs            fichier ↔ document (lecture et enregistrement)
-src/inline.rs           liens et dates dans le texte : [texte](cible) ↔ Link, suivi pendant la frappe
+src/inline.rs           liens, dates et mise en forme dans le texte : [texte](cible) ↔ Link, **gras** ↔ Mark, suivi pendant la frappe
 src/instruction.rs      instructions @… ; état d'affichage (@fold, @cursor)
 src/picture.rs          images (@image, données @data en base64), compression, textures
 src/code.rs             blocs de code : langages, coloration syntaxique

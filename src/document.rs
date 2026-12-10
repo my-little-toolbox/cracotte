@@ -79,6 +79,117 @@ pub struct Block {
     /// Traits et alignement d'un tableau (vide pour les autres blocs ; ses
     /// cellules sont dans `text`, voir `table`).
     pub table: crate::table::Table,
+    /// Mise en forme posée sur des passages du texte (gras, italique…),
+    /// triée par style puis par début ; deux passages d'un même style ne se
+    /// chevauchent ni ne se touchent (`inline::normalize_marks`). Des
+    /// styles différents se superposent librement.
+    pub marks: Vec<Mark>,
+}
+
+/// Style d'un passage du texte. Dans le fichier, comme en Markdown :
+/// `**gras**`, `*italique*` (ou `_italique_`), `++souligné++`,
+/// `~~barré~~`, `` `code` ``.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum Style {
+    Bold,
+    Italic,
+    Underline,
+    Strike,
+    /// Code dans le texte : chasse fixe sur fond de code, pris tel quel
+    /// dans le fichier (ni lien, ni date, ni autre style à l'intérieur).
+    Code,
+}
+
+impl Style {
+    pub const ALL: [Style; 5] = [
+        Style::Bold,
+        Style::Italic,
+        Style::Underline,
+        Style::Strike,
+        Style::Code,
+    ];
+
+    /// Délimiteur du fichier.
+    pub fn delimiter(self) -> &'static str {
+        match self {
+            Style::Bold => "**",
+            Style::Italic => "*",
+            Style::Underline => "++",
+            Style::Strike => "~~",
+            Style::Code => "`",
+        }
+    }
+
+    /// Bit du style dans un ensemble (`u8`).
+    pub fn bit(self) -> u8 {
+        1 << self as u8
+    }
+
+    pub fn label(self) -> &'static str {
+        match self {
+            Style::Bold => "Gras",
+            Style::Italic => "Italique",
+            Style::Underline => "Souligné",
+            Style::Strike => "Barré",
+            Style::Code => "Code",
+        }
+    }
+}
+
+/// Style posé sur les caractères `start..end` du texte d'un bloc.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Mark {
+    pub start: usize,
+    pub end: usize,
+    pub style: Style,
+}
+
+/// Ce qui précède un élément de liste : une case (`- [ ]`), une puce
+/// (`-`), un numéro (`1.`), calculé d'après sa place (voir
+/// `Document::item_number`), ou le tiret cadratin d'une réplique (`—`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum Marker {
+    #[default]
+    Check,
+    Bullet,
+    Number,
+    Dialogue,
+}
+
+/// Nature d'une boîte (`> [info]` dans le fichier).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Callout {
+    Info,
+    Warning,
+    Danger,
+}
+
+impl Callout {
+    pub const ALL: [Callout; 3] = [Callout::Info, Callout::Warning, Callout::Danger];
+
+    /// Mot-clé du fichier (en anglais) : `> [info]`.
+    pub fn keyword(self) -> &'static str {
+        match self {
+            Callout::Info => "info",
+            Callout::Warning => "warning",
+            Callout::Danger => "danger",
+        }
+    }
+
+    pub fn from_keyword(word: &str) -> Option<Self> {
+        Self::ALL
+            .into_iter()
+            .find(|c| c.keyword().eq_ignore_ascii_case(word))
+    }
+
+    /// Libellé affiché dans le coin de la boîte.
+    pub fn label(self) -> &'static str {
+        match self {
+            Callout::Info => "Info",
+            Callout::Warning => "Attention",
+            Callout::Danger => "Danger",
+        }
+    }
 }
 
 /// Date posée sur les caractères `start..end` du texte d'un bloc, qui
@@ -146,6 +257,15 @@ pub trait Span {
 }
 
 impl Span for Link {
+    fn bounds(&self) -> (usize, usize) {
+        (self.start, self.end)
+    }
+    fn set_bounds(&mut self, start: usize, end: usize) {
+        (self.start, self.end) = (start, end);
+    }
+}
+
+impl Span for Mark {
     fn bounds(&self) -> (usize, usize) {
         (self.start, self.end)
     }
@@ -282,6 +402,22 @@ impl Block {
         crate::inline::adjust(old, &self.text, &mut self.links);
         crate::inline::adjust(old, &self.text, &mut self.stamps);
         crate::inline::keep_stamps(&self.text, &mut self.stamps);
+        crate::inline::adjust(old, &self.text, &mut self.marks);
+        self.settle_marks();
+    }
+
+    /// Mise en forme ramenée à ce que le fichier sait écrire
+    /// (`inline::settle`).
+    pub fn settle_marks(&mut self) {
+        crate::inline::settle(&self.text, &self.links, &self.stamps, &mut self.marks);
+    }
+
+    /// Styles du caractère `at` (bits de `Style::bit`).
+    pub fn styles_at(&self, at: usize) -> u8 {
+        self.marks
+            .iter()
+            .filter(|m| m.start <= at && at < m.end)
+            .fold(0, |set, m| set | m.style.bit())
     }
 
     /// Échéance d'un titre qui n'est pas FAIT, si elle est dépassée ou
@@ -309,10 +445,13 @@ pub enum Kind {
     Paragraph,
     /// Niveau 1 à `MAX_LEVEL`.
     Heading(usize),
-    /// Case à cocher ; `depth` : imbrication à partir de 0.
+    /// Élément de liste : case à cocher, puce ou numéro (`marker`) ;
+    /// `depth` : imbrication à partir de 0 ; `checked` ne vaut que pour une
+    /// case (toujours faux sinon).
     Item {
         checked: bool,
         depth: usize,
+        marker: Marker,
     },
     /// Instruction `@nom valeur` du fichier, cachée sauf à la demande
     /// (Ctrl+D @). `text` vaut `nom valeur` ; une instruction à clefs
@@ -332,6 +471,14 @@ pub enum Kind {
     /// tel quel, en chasse fixe, coloré selon `Block::lang`, sans lien ni
     /// date ; Entrée y passe à la ligne.
     Code,
+    /// Citation (`> texte` dans le fichier, une ligne par ligne du texte) :
+    /// texte en retrait derrière un trait ; Entrée y passe à la ligne,
+    /// comme dans le code.
+    Quote,
+    /// Boîte d'information, d'avertissement ou de danger (`> [info]` puis
+    /// ses lignes `> texte`) : texte sur un fond, comme le code ; Entrée y
+    /// passe à la ligne.
+    Callout(Callout),
     /// Tableau (`| a | b |` dans le fichier) : cellules dans `text`,
     /// séparées par des tabulations, rangées par des retours à la ligne
     /// (voir `table`) ; traits et alignement dans `Block::table`.
@@ -361,12 +508,53 @@ impl Kind {
             Kind::Heading(2) => "Titre 2",
             Kind::Heading(3) => "Titre 3",
             Kind::Heading(_) => "Titre",
-            Kind::Item { .. } => "Case à cocher",
+            Kind::Item {
+                marker: Marker::Check,
+                ..
+            } => "Case à cocher",
+            Kind::Item {
+                marker: Marker::Bullet,
+                ..
+            } => "Liste à puces",
+            Kind::Item {
+                marker: Marker::Number,
+                ..
+            } => "Liste numérotée",
+            Kind::Item {
+                marker: Marker::Dialogue,
+                ..
+            } => "Dialogue",
             Kind::Directive { .. } => "Instruction",
             Kind::Image => "Image",
             Kind::Code => "Code",
+            Kind::Quote => "Citation",
+            Kind::Callout(Callout::Info) => "Boîte d'information",
+            Kind::Callout(Callout::Warning) => "Boîte d'avertissement",
+            Kind::Callout(Callout::Danger) => "Boîte de danger",
             Kind::Table => "Tableau",
         }
+    }
+
+    /// Bloc de texte sur plusieurs lignes où Entrée passe à la ligne :
+    /// code, citation, boîte. On en sort par les flèches.
+    pub fn is_multiline(self) -> bool {
+        matches!(self, Kind::Code | Kind::Quote | Kind::Callout(_))
+    }
+
+    /// Case à cocher (élément de liste dont la marque est une case).
+    pub fn is_checkbox(self) -> bool {
+        matches!(
+            self,
+            Kind::Item {
+                marker: Marker::Check,
+                ..
+            }
+        )
+    }
+
+    /// Citation ou boîte : `> …` dans le fichier.
+    pub fn is_quoted(self) -> bool {
+        matches!(self, Kind::Quote | Kind::Callout(_))
     }
 }
 
@@ -455,6 +643,7 @@ impl Document {
             planning: Planning::default(),
             lang: String::new(),
             table: crate::table::Table::default(),
+            marks: Vec::new(),
         }
     }
 
@@ -496,7 +685,14 @@ impl Document {
         while index < section.end {
             let block = &self.blocks[index];
             match (block.kind, block.task.state) {
-                (Kind::Item { checked, .. }, _) => progress.count(checked),
+                (
+                    Kind::Item {
+                        checked,
+                        marker: Marker::Check,
+                        ..
+                    },
+                    _,
+                ) => progress.count(checked),
                 (Kind::Heading(_), Some(state)) => {
                     progress.count(state == TodoState::Done);
                     index = self.section(index).map_or(index + 1, |s| s.end);
@@ -550,15 +746,50 @@ impl Document {
         children
     }
 
-    /// Avancement des cases qui dépendent directement de la case `index`.
+    /// Avancement des cases qui dépendent directement de l'élément
+    /// `index` (les puces et numéros ne comptent pas).
     pub fn item_progress(&self, index: usize) -> Progress {
         let mut progress = Progress::default();
         for child in self.item_children(index) {
-            if let Kind::Item { checked, .. } = self.blocks[child].kind {
+            if let Kind::Item {
+                checked,
+                marker: Marker::Check,
+                ..
+            } = self.blocks[child].kind
+            {
                 progress.count(checked);
             }
         }
         progress
+    }
+
+    /// Numéro de l'élément `index` d'une liste numérotée : sa place parmi
+    /// les numéros qui le précèdent au même niveau, sans rien d'autre entre
+    /// eux (les éléments plus imbriqués et les instructions ne coupent pas
+    /// la liste). `None` si ce n'est pas un numéro.
+    pub fn item_number(&self, index: usize) -> Option<usize> {
+        let Kind::Item {
+            depth,
+            marker: Marker::Number,
+            ..
+        } = self.blocks.get(index)?.kind
+        else {
+            return None;
+        };
+        let mut number = 1;
+        for block in self.blocks[..index].iter().rev() {
+            match block.kind {
+                Kind::Item {
+                    depth: d,
+                    marker: Marker::Number,
+                    ..
+                } if d == depth => number += 1,
+                Kind::Item { depth: d, .. } if d > depth => {}
+                Kind::Directive { local: true } => {}
+                _ => break,
+            }
+        }
+        Some(number)
     }
 
     /// Titres à replier pour ne montrer que les tâches à faire (comme

@@ -1,6 +1,9 @@
 @title Bienvenue
 
-Ce site est un simple dossier de documents Cracotte : chaque document devient une page, au même chemin. La barre de navigation vient de menu.crac, le titre et ce pied de page de site.crac.
+Ce site est un simple dossier de documents Cracotte : chaque document devient une page, au même chemin. La barre de navigation vient de `menu.crac`, le titre et ce pied de page de `site.crac`.
+
+> [info]
+> La mise en forme passe dans les pages : **gras**, *italique*, ++souligné++, ~~barré~~ et `code` ; citations et boîtes aussi.
 
 * Dernières notes
 - [x] [Décembre 2026](crac://notes/2026-12.crac) : un générateur de site

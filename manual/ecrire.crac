@@ -2,14 +2,14 @@
 
 [← Sommaire de l'aide](doc://index)
 
-Le document s'édite directement, comme dans un traitement de texte : pas de balisage à taper. Ces touches agissent sur les blocs (titres, paragraphes, cases). Sur une image, voir [les objets](doc://objets).
+Le document s'édite directement, comme dans un traitement de texte : pas de balisage à taper (gras, italique… : [Ctrl+M](doc://mise-en-forme)). Ces touches agissent sur les blocs (titres, paragraphes, listes). Sur une image, voir [les objets](doc://objets).
 
 ** Entrée
-Sur un lien, l'ouvre (voir [les liens](doc://liens)). Sinon, crée un nouveau bloc en coupant le bloc courant au curseur. Après une case, le nouveau bloc est une case ; Entrée sur une case vide sort de la liste.
+Sur un lien, l'ouvre (voir [les liens](doc://liens)). Sinon, crée un nouveau bloc en coupant le bloc courant au curseur. Dans une liste, le nouveau bloc est un élément de même sorte (case, puce, numéro) ; Entrée sur un élément vide le remonte d'un niveau, ou sort de la liste au premier niveau. Dans un bloc de code, une citation ou une boîte, passe à la ligne : on en sort par les flèches.
 ** Maj+Entrée
 Retour à la ligne dans un paragraphe.
 ** Retour arrière en début de bloc
-Un titre ou une case redevient du texte ; un texte rejoint le bloc précédent.
+Un élément de liste imbriqué remonte d'un niveau ; un titre ou un élément de premier niveau redevient du texte ; un texte rejoint le bloc précédent.
 ** Suppr en fin de bloc
 Rattache le bloc suivant au bloc courant.
 ** ↑ et ↓
@@ -17,9 +17,9 @@ Sur la première ou la dernière ligne d'un bloc, passent au bloc précédent ou
 ** Ctrl+↑, Ctrl+↓, Ctrl+←, Ctrl+→
 D'un titre à l'autre : titre précédent ou suivant, section précédente (ou parente) ou suivante de même niveau. Voir [Ctrl+T — Titre](doc://titre). Alt+← et Alt+→ passent d'un mot à l'autre.
 ** Tab
-Replie et déplie la section du curseur, comme dans le mode Org : repliée (le titre seul), puis ses sous-titres (sans son texte), puis dépliée. Une section sans sous-titre passe directement de repliée à dépliée. Dans le texte d'une section, Tab agit sur son titre, où va le curseur. La barre d'état nomme l'état atteint. Aussi Ctrl+T r.
+Replie et déplie la section du curseur, comme dans le mode Org : repliée (le titre seul), puis ses sous-titres (sans son texte), puis dépliée. Une section sans sous-titre passe directement de repliée à dépliée. Dans le texte d'une section, Tab agit sur son titre, où va le curseur. La barre d'état nomme l'état atteint. Aussi Ctrl+T r. Dans une liste, Tab imbrique l'élément (voir [Ctrl+K — Liste](doc://liste)) ; dans un tableau, il passe à la cellule suivante ; dans un bloc de code, il indente.
 ** Maj+Tab
-Replie et déplie tout le document : vue d'ensemble (les titres de premier niveau), puis tous les titres (sans le texte), puis tout déplié. Aussi Ctrl+D c.
+Replie et déplie tout le document : vue d'ensemble (les titres de premier niveau), puis tous les titres (sans le texte), puis tout déplié. Aussi Ctrl+D c. Dans une liste, Maj+Tab désimbrique l'élément.
 ** Ctrl+C, Ctrl+X, Ctrl+V
 Copier, couper, coller. Une image copiée se colle dans le document (voir [les objets](doc://objets)).
 ** Ctrl+Z

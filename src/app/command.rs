@@ -154,6 +154,11 @@ pub enum Command {
     /// Choisir une image à insérer (buffer du bas), puis la lier ou
     /// l'intégrer (question à une lettre).
     AskImage,
+    /// Poser ou retirer une mise en forme sur la sélection (ou le mot sous
+    /// le curseur).
+    Style(cracotte::document::Style),
+    /// Retirer toute mise en forme de la sélection (ou du mot).
+    ClearStyles,
     /// Bloc de code : insérer, ou changer le langage de celui du curseur
     /// (saisie du langage dans la barre d'état).
     AskCode,
@@ -436,6 +441,8 @@ impl CracotteApp {
                 self.pane = None;
                 self.focus_document();
             }
+            Command::Style(style) => self.style_text(Some(style)),
+            Command::ClearStyles => self.style_text(None),
             Command::LinkCreate => self.start_link_prompt(false),
             Command::LinkEdit => self.start_link_prompt(true),
             Command::LinkRemove => {

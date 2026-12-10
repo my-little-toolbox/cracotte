@@ -2,7 +2,7 @@
 //! touche. Le préfixe est mnémonique (f : fichier, t : titre, k : case,
 //! « checK », e : état d'une tâche, g : étiquette, « taG », j : date,
 //! « Jour », r : agenda, « Rendez-vous », o : objet (image), l : tableau,
-//! « tabLeau », h : aide…). Ctrl+C, Ctrl+V, Ctrl+X restent copier, coller,
+//! « tabLeau », m : mise en forme, h : aide…). Ctrl+C, Ctrl+V, Ctrl+X restent copier, coller,
 //! couper. Échap annule un préfixe en attente ; `h` après n'importe quel
 //! préfixe ouvre sa page du manuel (`manual/*.crac`) dans le buffer du bas.
 //!
@@ -20,7 +20,7 @@
 //! jamais le texte (et Ctrl+K, Ctrl+H, qui effacent du texte dans egui, ne
 //! lui parviennent pas).
 
-use cracotte::document::{Kind, Plan, Priority, TodoState};
+use cracotte::document::{Callout, Kind, Marker, Plan, Priority, Style, TodoState};
 use cracotte::ops::{NewBlock, Op, TableOp};
 use cracotte::outline::Step;
 use eframe::egui::{Event, Key, Modifiers};
@@ -35,9 +35,10 @@ pub enum Menu {
     File,
     Insert,
     Title,
-    Checkbox,
+    List,
     Task,
     Paragraph,
+    Format,
     Block,
     Link,
     Object,
@@ -64,12 +65,13 @@ const fn prefix(key: char, name: &'static str, page: &'static str) -> Prefix {
 }
 
 /// Les préfixes, dans l'ordre des menus et de l'aide.
-pub const PREFIXES: [Prefix; 14] = [
+pub const PREFIXES: [Prefix; 15] = [
     prefix('f', "Fichier", "fichier"),
     prefix('t', "Titre", "titre"),
-    prefix('k', "Case à cocher", "case"),
+    prefix('k', "Liste", "liste"),
     prefix('e', "Tâche", "tache"),
     prefix('p', "Paragraphe", "paragraphe"),
+    prefix('m', "Mise en forme", "mise-en-forme"),
     prefix('b', "Bloc", "bloc"),
     prefix('n', "Lien", "liens"),
     prefix('o', "Objet", "objets"),
@@ -116,10 +118,13 @@ const fn table(op: TableOp) -> Command {
     Command::Table(op)
 }
 
-const ITEM: Kind = Kind::Item {
-    checked: false,
-    depth: 0,
-};
+const fn item(marker: Marker) -> Command {
+    op(Op::SetKind(Kind::Item {
+        checked: false,
+        depth: 0,
+        marker,
+    }))
+}
 
 pub const BINDINGS: &[Binding] = &[
     // Fichier
@@ -197,7 +202,7 @@ pub const BINDINGS: &[Binding] = &[
     ),
     bind(
         ('k', 'n'),
-        "Nouvelle case à cocher",
+        "Nouvel élément de liste",
         Menu::Insert,
         op(Op::Insert(NewBlock::Item)),
     ),
@@ -270,21 +275,34 @@ pub const BINDINGS: &[Binding] = &[
         Menu::Go,
         Command::JumpBack,
     ),
-    // Case à cocher
-    bind(
-        ('k', 'k'),
-        "Cocher / décocher",
-        Menu::Checkbox,
-        op(Op::Toggle),
-    ),
+    // Liste : cases, puces, numéros
+    bind(('k', 'k'), "Cocher / décocher", Menu::List, op(Op::Toggle)),
     bind(
         ('k', 't'),
         "Transformer en case",
-        Menu::Checkbox,
-        op(Op::SetKind(ITEM)),
+        Menu::List,
+        item(Marker::Check),
     ),
-    bind(('k', '+'), "Imbriquer", Menu::Checkbox, op(Op::Nest(1))),
-    bind(('k', '-'), "Désimbriquer", Menu::Checkbox, op(Op::Nest(-1))),
+    bind(
+        ('k', 'p'),
+        "Transformer en liste à puces",
+        Menu::List,
+        item(Marker::Bullet),
+    ),
+    bind(
+        ('k', 'o'),
+        "Transformer en liste numérotée",
+        Menu::List,
+        item(Marker::Number),
+    ),
+    bind(
+        ('k', 'd'),
+        "Transformer en dialogue",
+        Menu::List,
+        item(Marker::Dialogue),
+    ),
+    bind(('k', '+'), "Imbriquer", Menu::List, op(Op::Nest(1))),
+    bind(('k', '-'), "Désimbriquer", Menu::List, op(Op::Nest(-1))),
     // Tâche : état, priorité et avancement d'un titre
     bind(('e', 'e'), "Changer d'état", Menu::Task, op(Op::CycleTodo)),
     bind(
@@ -354,6 +372,67 @@ pub const BINDINGS: &[Binding] = &[
         "Transformer en texte",
         Menu::Paragraph,
         op(Op::SetKind(Kind::Paragraph)),
+    ),
+    bind(
+        ('p', 'c'),
+        "Transformer en citation",
+        Menu::Paragraph,
+        op(Op::SetKind(Kind::Quote)),
+    ),
+    bind(
+        ('p', 'i'),
+        "Transformer en boîte d'information",
+        Menu::Paragraph,
+        op(Op::SetKind(Kind::Callout(Callout::Info))),
+    ),
+    bind(
+        ('p', 'a'),
+        "Transformer en boîte d'avertissement",
+        Menu::Paragraph,
+        op(Op::SetKind(Kind::Callout(Callout::Warning))),
+    ),
+    bind(
+        ('p', 'd'),
+        "Transformer en boîte de danger",
+        Menu::Paragraph,
+        op(Op::SetKind(Kind::Callout(Callout::Danger))),
+    ),
+    // Mise en forme
+    bind(
+        ('m', 'g'),
+        "Gras",
+        Menu::Format,
+        Command::Style(Style::Bold),
+    ),
+    bind(
+        ('m', 'i'),
+        "Italique",
+        Menu::Format,
+        Command::Style(Style::Italic),
+    ),
+    bind(
+        ('m', 's'),
+        "Souligné",
+        Menu::Format,
+        Command::Style(Style::Underline),
+    ),
+    bind(
+        ('m', 'b'),
+        "Barré",
+        Menu::Format,
+        Command::Style(Style::Strike),
+    ),
+    bind(
+        ('m', 'c'),
+        "Code dans le texte",
+        Menu::Format,
+        Command::Style(Style::Code),
+    ),
+    bind(
+        ('m', 'e'),
+        "Effacer la mise en forme",
+        Menu::Format,
+        Command::ClearStyles,
     ),
     // Bloc
     bind(('b', '↑'), "Monter le bloc", Menu::Block, op(Op::Move(-1))),
@@ -751,7 +830,7 @@ const KEYWORDS: &[((char, char), &str)] = &[
     (('t', 'n'), "section chapitre insérer"),
     (('t', 'd'), "nom entête"),
     (('p', 'n'), "texte insérer"),
-    (('k', 'n'), "liste checkbox insérer"),
+    (('k', 'n'), "liste checkbox puce numéro insérer élément"),
     (('t', '1'), "niveau section"),
     (('t', '2'), "niveau section"),
     (('t', '3'), "niveau section"),
@@ -769,6 +848,12 @@ const KEYWORDS: &[((char, char), &str)] = &[
     (('t', 'p'), "retour arrière marque position précédente"),
     (('k', 'k'), "fait coché checkbox"),
     (('k', 't'), "liste checkbox"),
+    (('k', 'p'), "puces tirets bullet ul"),
+    (('k', 'o'), "numéros numérotation ordonnée ol énumération"),
+    (
+        ('k', 'd'),
+        "dialogue réplique tiret cadratin quadratin conversation",
+    ),
     (('k', '+'), "indenter retrait niveau"),
     (('k', '-'), "désindenter retrait niveau"),
     (('e', 'e'), "todo fait"),
@@ -784,6 +869,25 @@ const KEYWORDS: &[((char, char), &str)] = &[
     (('e', '%'), "progression compteur statistiques"),
     (('e', 'm'), "todo filtrer ouvertes"),
     (('p', 't'), "normal"),
+    (('p', 'c'), "quote blockquote citer guillemets"),
+    (('p', 'i'), "info note encadré callout admonition"),
+    (
+        ('p', 'a'),
+        "warning attention avertissement encadré callout admonition",
+    ),
+    (
+        ('p', 'd'),
+        "danger erreur alerte encadré callout admonition",
+    ),
+    (('m', 'g'), "bold fort style format"),
+    (('m', 'i'), "italic penché emphase style format"),
+    (('m', 's'), "underline style format"),
+    (('m', 'b'), "strike rayé style format"),
+    (
+        ('m', 'c'),
+        "code monospace verbatim chasse fixe style format",
+    ),
+    (('m', 'e'), "style format effacer nettoyer normal"),
     (('b', '↑'), "déplacer bouger"),
     (('b', '↓'), "déplacer bouger"),
     (('d', 'f'), "chercher trouver"),

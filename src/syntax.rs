@@ -3,7 +3,7 @@
 //! prendrait pour autre chose.
 
 use crate::date::Timestamp;
-use crate::document::{Planning, Priority, Task, TodoState};
+use crate::document::{Marker, Planning, Priority, Task, TodoState};
 
 /// Nature d'une ligne.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -18,10 +18,14 @@ pub enum Line<'a> {
         tags: &'a str,
         text: &'a str,
     },
-    /// `  - [x] texte` (`[-]`, case en partie faite, se lit comme `[ ]`).
+    /// Élément de liste : `  - [x] texte` (case ; `[-]`, case en partie
+    /// faite, se lit comme `[ ]`), `- texte` ou `+ texte` (puce), `1. texte`
+    /// ou `1) texte` (numéro, recalculé à l'écriture), `— texte` ou
+    /// `– texte` (réplique d'un dialogue, s'écrit toujours `—`).
     Item {
         depth: usize,
         checked: bool,
+        marker: Marker,
         text: &'a str,
     },
     /// `SCHEDULED: <…> DEADLINE: <…> CLOSED: […]`, dans n'importe quel
@@ -38,6 +42,9 @@ pub enum Line<'a> {
     TableRow(&'a str),
     /// `|---+---|` : trait d'un tableau.
     TableRule,
+    /// `> texte` : ligne d'une citation ou d'une boîte (`> [info]` en
+    /// tête, voir `callout`) ; le texte sans `>` ni l'espace qui le suit.
+    Quote(&'a str),
     /// Texte ordinaire ; `\` en tête est retiré (pour commencer une ligne de
     /// texte par `*`, `- [`, `@` ou `\`).
     Text(&'a str),
@@ -68,6 +75,12 @@ pub fn unescape_code_line(line: &str) -> &str {
         Some(rest) if rest.trim_start_matches('\\') == CODE_END => rest,
         _ => line,
     }
+}
+
+/// `[info]`, `[warning]`, `[danger]` : première ligne d'une boîte.
+pub fn callout(line: &str) -> Option<crate::document::Callout> {
+    let word = line.trim().strip_prefix('[')?.strip_suffix(']')?;
+    crate::document::Callout::from_keyword(word)
 }
 
 /// Cellules d'une rangée de tableau `| a | b \| c |` : `a`, `b | c`
@@ -127,6 +140,9 @@ pub fn classify(line: &str) -> Line<'_> {
     }
     if let Some(rest) = line.strip_prefix('\\') {
         return Line::Text(rest);
+    }
+    if let Some(rest) = line.strip_prefix('>') {
+        return Line::Quote(rest.strip_prefix(' ').unwrap_or(rest));
     }
     if let Some(heading) = heading(line) {
         return heading;
@@ -328,20 +344,44 @@ pub(crate) fn task(text: &str) -> (Task, &str) {
 
 fn item(line: &str) -> Option<Line<'_>> {
     let indent = line.bytes().take_while(|&b| b == b' ').count();
-    let rest = line[indent..].strip_prefix("- [")?;
-    let mut chars = rest.chars();
-    let checked = match chars.next()? {
-        ' ' | '-' => false,
-        'x' | 'X' => true,
-        _ => return None,
-    };
-    let after = chars.as_str().strip_prefix(']')?;
-    if !(after.is_empty() || after.starts_with(' ')) {
-        return None;
+    let rest = &line[indent..];
+    let depth = indent / INDENT;
+    // Après la marque : une espace, ou rien (élément vide).
+    let after_marker = |after: &'_ str| after.is_empty() || after.starts_with(' ');
+    if let Some(rest) = rest.strip_prefix("- [") {
+        let mut chars = rest.chars();
+        let checked = match chars.next()? {
+            ' ' | '-' => Some(false),
+            'x' | 'X' => Some(true),
+            _ => None,
+        };
+        if let Some(checked) = checked
+            && let Some(after) = chars.as_str().strip_prefix(']')
+            && after_marker(after)
+        {
+            return Some(Line::Item {
+                depth,
+                checked,
+                marker: Marker::Check,
+                text: after.trim(),
+            });
+        }
     }
-    Some(Line::Item {
-        depth: indent / INDENT,
-        checked,
+    let (marker, after) = if let Some(after) = rest.strip_prefix(['-', '+']) {
+        (Marker::Bullet, after)
+    } else if let Some(after) = rest.strip_prefix(['—', '–']) {
+        (Marker::Dialogue, after)
+    } else {
+        let digits = rest.bytes().take_while(u8::is_ascii_digit).count();
+        if digits == 0 || digits > 9 {
+            return None;
+        }
+        (Marker::Number, rest[digits..].strip_prefix(['.', ')'])?)
+    };
+    after_marker(after).then(|| Line::Item {
+        depth,
+        checked: false,
+        marker,
         text: after.trim(),
     })
 }
@@ -367,9 +407,64 @@ mod tests {
             Line::Item {
                 depth: 1,
                 checked: true,
+                marker: Marker::Check,
                 text: "fait"
             }
         );
+        assert_eq!(
+            classify("    - puce"),
+            Line::Item {
+                depth: 2,
+                checked: false,
+                marker: Marker::Bullet,
+                text: "puce"
+            }
+        );
+        assert_eq!(
+            classify("12. douzième"),
+            Line::Item {
+                depth: 0,
+                checked: false,
+                marker: Marker::Number,
+                text: "douzième"
+            }
+        );
+        assert!(matches!(
+            classify("  1)"),
+            Line::Item {
+                marker: Marker::Number,
+                text: "",
+                ..
+            }
+        ));
+        assert!(matches!(
+            classify("- [y] crochets"),
+            Line::Item {
+                marker: Marker::Bullet,
+                text: "[y] crochets",
+                ..
+            }
+        ));
+        assert_eq!(
+            classify("  – Bonjour !"),
+            Line::Item {
+                depth: 1,
+                checked: false,
+                marker: Marker::Dialogue,
+                text: "Bonjour !"
+            }
+        );
+        for text in [
+            "-moins",
+            "—collé",
+            "3.14",
+            "+1",
+            "1.5 kg",
+            "---",
+            "1234567890. long",
+        ] {
+            assert!(!matches!(classify(text), Line::Item { .. }), "{text}");
+        }
         assert_eq!(
             classify("@title Mon document"),
             Line::Directive {
@@ -495,8 +590,14 @@ mod tests {
     #[test]
     fn near_misses_are_plain_text() {
         assert_eq!(classify("*gras*"), Line::Text("*gras*"));
-        assert_eq!(classify("- [?] non"), Line::Text("- [?] non"));
-        assert_eq!(classify("- [x]collé"), Line::Text("- [x]collé"));
+        // Pas une case : une puce, crochets compris.
+        for (line, text) in [("- [?] non", "[?] non"), ("- [x]collé", "[x]collé")] {
+            assert!(matches!(
+                classify(line),
+                Line::Item { marker: Marker::Bullet, text: t, .. } if t == text
+            ));
+        }
+        assert_eq!(classify("-tiret"), Line::Text("-tiret"));
         assert_eq!(classify("# titre ?"), Line::Text("# titre ?"));
         assert_eq!(classify("nom@exemple.fr"), Line::Text("nom@exemple.fr"));
         assert_eq!(classify("@ seul"), Line::Text("@ seul"));

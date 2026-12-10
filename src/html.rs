@@ -9,7 +9,7 @@
 
 use std::fmt::Write as _;
 
-use crate::document::{Block, Document, Kind};
+use crate::document::{Block, Document, Kind, Marker};
 use crate::instruction::Instruction;
 use crate::picture::Picture;
 use crate::theme::DocTheme;
@@ -304,8 +304,8 @@ pub fn body(doc: &Document, toc: bool, r: &mut dyn Resolve) -> String {
     if toc {
         table_of_contents(&mut out, doc, &ids);
     }
-    // Profondeur de listes ouvertes (cases).
-    let mut open = 0;
+    // Listes ouvertes, de la plus extérieure à la plus imbriquée.
+    let mut open: Vec<Marker> = Vec::new();
     for (block, id) in doc.blocks.iter().zip(&ids) {
         if !matches!(block.kind, Kind::Item { .. }) {
             close_lists(&mut out, &mut open, 0);
@@ -326,29 +326,61 @@ pub fn body(doc: &Document, toc: bool, r: &mut dyn Resolve) -> String {
                     let _ = writeln!(out, "<p>{}</p>", inline(block, r).replace('\n', "<br>\n"));
                 }
             }
-            Kind::Item { checked, depth } => {
+            Kind::Quote => {
+                let _ = writeln!(
+                    out,
+                    "<blockquote><p>{}</p></blockquote>",
+                    inline(block, r).replace('\n', "<br>\n")
+                );
+            }
+            Kind::Callout(callout) => {
+                let _ = writeln!(
+                    out,
+                    "<div class=\"callout {}\" role=\"note\"><p class=\"callout-title\">{}</p><p>{}</p></div>",
+                    callout.keyword(),
+                    callout.label(),
+                    inline(block, r).replace('\n', "<br>\n")
+                );
+            }
+            Kind::Item {
+                checked,
+                depth,
+                marker,
+            } => {
                 // Pas de saut de niveau : une liste s'ouvre dans la précédente.
-                let depth = depth.min(open);
-                if open > depth + 1 {
+                let depth = depth.min(open.len());
+                if open.len() > depth + 1 {
                     close_lists(&mut out, &mut open, depth + 1);
                 }
-                if open == depth + 1 {
+                // Une autre sorte de liste au même niveau : on en change.
+                if open.get(depth).is_some_and(|&m| m != marker) {
+                    close_lists(&mut out, &mut open, depth);
+                }
+                if open.len() == depth + 1 {
                     out.push_str("</li>\n");
                 } else {
-                    out.push_str(if open == 0 {
-                        "<ul class=\"checklist\">\n"
-                    } else {
-                        "\n<ul>\n"
+                    if depth > 0 && !out.ends_with('\n') {
+                        out.push('\n');
+                    }
+                    out.push_str(match marker {
+                        Marker::Check => "<ul class=\"checklist\">\n",
+                        Marker::Bullet => "<ul>\n",
+                        Marker::Number => "<ol>\n",
+                        Marker::Dialogue => "<ul class=\"dialogue\">\n",
                     });
-                    open += 1;
+                    open.push(marker);
                 }
-                let class = if checked { " class=\"done\"" } else { "" };
-                let check = if checked { " checked" } else { "" };
-                let _ = write!(
-                    out,
-                    "<li{class}><input type=\"checkbox\" disabled{check}> {}",
-                    inline(block, r)
-                );
+                if marker == Marker::Check {
+                    let class = if checked { " class=\"done\"" } else { "" };
+                    let check = if checked { " checked" } else { "" };
+                    let _ = write!(
+                        out,
+                        "<li{class}><input type=\"checkbox\" disabled{check}> {}",
+                        inline(block, r)
+                    );
+                } else {
+                    let _ = write!(out, "<li>{}", inline(block, r));
+                }
             }
             Kind::Image => {
                 let picture = Picture::read(&block.text);
@@ -392,10 +424,12 @@ pub fn body(doc: &Document, toc: bool, r: &mut dyn Resolve) -> String {
 }
 
 /// Ferme les listes jusqu'à n'en garder que `keep` ouvertes.
-fn close_lists(out: &mut String, open: &mut usize, keep: usize) {
-    while *open > keep {
-        out.push_str("</li>\n</ul>\n");
-        *open -= 1;
+fn close_lists(out: &mut String, open: &mut Vec<Marker>, keep: usize) {
+    while open.len() > keep {
+        out.push_str(match open.pop() {
+            Some(Marker::Number) => "</li>\n</ol>\n",
+            _ => "</li>\n</ul>\n",
+        });
     }
 }
 
@@ -458,54 +492,61 @@ fn slug(text: &str) -> String {
     }
 }
 
-/// Texte d'un bloc, liens (`<a>`) et dates (`<time>`) compris.
+/// Texte d'un bloc, liens (`<a>`), dates (`<time>`) et mise en forme
+/// (`<strong>`, `<em>`, `<u>`, `<s>`, `<code>`) compris.
 fn inline(block: &Block, r: &mut dyn Resolve) -> String {
+    use crate::document::Style;
+    use crate::inline::Piece;
     let chars: Vec<char> = block.text.chars().collect();
-    let mut out = String::new();
-    let mut at = 0;
-    for link in &block.links {
-        let (start, end) = (link.start.min(chars.len()), link.end.min(chars.len()));
-        if start < at || start >= end {
-            continue;
-        }
-        stamped(&mut out, block, &chars, at, start);
-        match r.link(&link.target) {
-            Some(href) => {
-                let _ = write!(out, "<a href=\"{}\">", attr(&href));
-                stamped(&mut out, block, &chars, start, end);
-                out.push_str("</a>");
-            }
-            None => stamped(&mut out, block, &chars, start, end),
-        }
-        at = end;
-    }
-    stamped(&mut out, block, &chars, at, chars.len());
-    out
-}
-
-/// Les caractères `from..to`, les dates qu'ils contiennent entièrement
-/// en `<time>`.
-fn stamped(out: &mut String, block: &Block, chars: &[char], from: usize, to: usize) {
     let slice = |a: usize, b: usize| text(&chars[a..b].iter().collect::<String>());
-    let mut at = from;
-    for stamp in &block.stamps {
-        if stamp.start < at || stamp.end > to || stamp.start >= stamp.end {
-            continue;
+    let (links, stamps, marks) =
+        crate::inline::written(&block.text, &block.links, &block.stamps, &block.marks);
+    let tag = |s: Style| match s {
+        Style::Bold => "strong",
+        Style::Italic => "em",
+        Style::Underline => "u",
+        Style::Strike => "s",
+        Style::Code => "code",
+    };
+    let rows = block.kind == Kind::Table;
+    let mut out = String::new();
+    // Un lien sans page (`doc://`…) ne s'écrit pas : son texte reste.
+    let mut linked = false;
+    for piece in crate::inline::pieces(&block.text, (&links, &stamps, &marks), rows) {
+        match piece {
+            Piece::Open(s) => {
+                let _ = write!(out, "<{}>", tag(s));
+            }
+            Piece::Close(s) => {
+                let _ = write!(out, "</{}>", tag(s));
+            }
+            Piece::LinkStart(target) => {
+                linked = false;
+                if let Some(href) = r.link(&target) {
+                    let _ = write!(out, "<a href=\"{}\">", attr(&href));
+                    linked = true;
+                }
+            }
+            Piece::LinkEnd(_) => {
+                if std::mem::take(&mut linked) {
+                    out.push_str("</a>");
+                }
+            }
+            Piece::Text(a, b) => out.push_str(&slice(a, b)),
+            Piece::Code(a, b) => {
+                let _ = write!(out, "<code>{}</code>", slice(a, b));
+            }
+            Piece::Stamp(t, a, b) => {
+                let mut datetime =
+                    format!("{:04}-{:02}-{:02}", t.date.year, t.date.month, t.date.day);
+                if let Some(time) = t.time {
+                    let _ = write!(datetime, "T{:02}:{:02}", time.hour, time.minute);
+                }
+                let _ = write!(out, "<time datetime=\"{datetime}\">{}</time>", slice(a, b));
+            }
         }
-        out.push_str(&slice(at, stamp.start));
-        let t = stamp.time;
-        let mut datetime = format!("{:04}-{:02}-{:02}", t.date.year, t.date.month, t.date.day);
-        if let Some(time) = t.time {
-            let _ = write!(datetime, "T{:02}:{:02}", time.hour, time.minute);
-        }
-        let _ = write!(
-            out,
-            "<time datetime=\"{datetime}\">{}</time>",
-            slice(stamp.start, stamp.end)
-        );
-        at = stamp.end;
     }
-    out.push_str(&slice(at, to));
+    out
 }
 
 /// Un tableau : `<table class="table">`, les rangées au-dessus du premier
@@ -592,6 +633,7 @@ pub fn stylesheet(theme: Option<&DocTheme>) -> String {
     let base = DocTheme::egui_light();
     let t = theme.unwrap_or(&base);
     let em = |kind: Kind| crate::style::font(kind, t).size / t.text_size;
+    let hex = |c: egui::Color32| format!("#{:02x}{:02x}{:02x}", c.r(), c.g(), c.b());
     let mut css = String::new();
     let _ = write!(
         css,
@@ -613,8 +655,10 @@ h1 {{ font-size: {h0}em; }}
 h2 {{ font-size: {h1}em; }}
 h3 {{ font-size: {h2}em; }}
 h4, h5, h6 {{ font-size: {h3}em; }}
-ul.checklist, ul.checklist ul {{ list-style: none; padding-left: 1.6em; }}
-ul.checklist {{ padding-left: 0.2em; }}
+ul.checklist {{ list-style: none; padding-left: 0.2em; }}
+li > ul.checklist {{ padding-left: 1.6em; }}
+ul.dialogue {{ list-style: none; padding-left: 1.6em; }}
+ul.dialogue > li::before {{ content: '— '; margin-left: -1.3em; display: inline-block; width: 1.3em; }}
 li.done {{ text-decoration: line-through; }}
 img {{ max-width: 100%; height: auto; }}
 nav.toc li.level-2 {{ padding-left: 1.5em; }}
@@ -633,6 +677,17 @@ table.table thead, table.table tbody + tbody {{ border-bottom: 2px solid current
 table.table tbody + tbody {{ border-top: 2px solid currentColor; }}
 pre.code {{ padding: 0.4em 0.6em; overflow-x: auto; font-size: {code}em; line-height: 1.35;
   background: rgba(127, 127, 127, 0.12); tab-size: 4; }}
+:not(pre) > code {{ font-size: {code}em; padding: 0 0.2em; background: rgba(127, 127, 127, 0.12); }}
+blockquote {{ margin: 0.6em 0; padding: 0 0 0 0.9em; border-left: 3px solid rgba(127, 127, 127, 0.5); }}
+.callout {{ margin: 0.6em 0; padding: 0.3em 0.8em; border-left: 4px solid; background: rgba(127, 127, 127, 0.12); }}
+.callout p {{ margin: 0.3em 0; }}
+.callout-title {{ font-size: 0.8em; font-weight: bold; }}
+.callout.info {{ border-color: {info}; }}
+.callout.warning {{ border-color: {warning}; }}
+.callout.danger {{ border-color: {danger}; }}
+.callout.info .callout-title {{ color: {info}; }}
+.callout.warning .callout-title {{ color: {warning}; }}
+.callout.danger .callout-title {{ color: {danger}; }}
 ",
         title = crate::style::title_font(t).size / t.text_size,
         h0 = crate::style::title_font(t).size / t.text_size,
@@ -640,10 +695,12 @@ pre.code {{ padding: 0.4em 0.6em; overflow-x: auto; font-size: {code}em; line-he
         h2 = em(Kind::Heading(2)),
         h3 = em(Kind::Heading(3)),
         code = em(Kind::Code),
+        info = hex(crate::style::callout_color(crate::document::Callout::Info, t)),
+        warning = hex(crate::style::callout_color(crate::document::Callout::Warning, t)),
+        danger = hex(crate::style::callout_color(crate::document::Callout::Danger, t)),
     );
     // Coloration du code : celle du thème, ou d'egui clair sans thème
     // (le code se lit mieux en couleurs, quel que soit le fond).
-    let hex = |c: egui::Color32| format!("#{:02x}{:02x}{:02x}", c.r(), c.g(), c.b());
     for token in crate::code::Token::ALL {
         let _ = writeln!(
             css,
@@ -668,7 +725,7 @@ h4 {{ color: {l3}; }}
 h5, h6 {{ color: {l4}; }}
 li.done {{ color: {done}; }}
 time {{ color: {stamp}; }}
-pre.code {{ background: {code_bg}; color: {code_fg}; }}
+pre.code, :not(pre) > code, .callout {{ background: {code_bg}; color: {code_fg}; }}
 ",
             bg = c(t.background),
             fg = c(t.text),
@@ -777,14 +834,29 @@ mod tests {
     fn nested_checkboxes_make_nested_lists() {
         let html = body_of("- [x] a\n  - [ ] b\n    - [x] c\n- [ ] d\n\nfin");
         let expected = "<ul class=\"checklist\">\n\
-            <li class=\"done\"><input type=\"checkbox\" disabled checked> a\n<ul>\n\
-            <li><input type=\"checkbox\" disabled> b\n<ul>\n\
+            <li class=\"done\"><input type=\"checkbox\" disabled checked> a\n<ul class=\"checklist\">\n\
+            <li><input type=\"checkbox\" disabled> b\n<ul class=\"checklist\">\n\
             <li class=\"done\"><input type=\"checkbox\" disabled checked> c</li>\n</ul>\n\
             </li>\n</ul>\n</li>\n\
             <li><input type=\"checkbox\" disabled> d</li>\n</ul>\n<p>fin</p>";
         assert!(html.contains(expected), "{html}");
         assert_eq!(html.matches("<ul").count(), html.matches("</ul>").count());
         assert_eq!(html.matches("<li").count(), html.matches("</li>").count());
+    }
+
+    #[test]
+    fn bullets_and_numbers_make_their_own_lists() {
+        let html = body_of("1. un\n  - puce\n  - [ ] case\n2. deux\n- autre");
+        let expected = "<ol>\n<li>un\n<ul>\n<li>puce</li>\n</ul>\n\
+            <ul class=\"checklist\">\n<li><input type=\"checkbox\" disabled> case</li>\n</ul>\n\
+            </li>\n<li>deux</li>\n</ol>\n<ul>\n<li>autre</li>\n</ul>\n";
+        assert!(html.contains(expected), "{html}");
+        assert_eq!(html.matches("<ol").count(), html.matches("</ol>").count());
+        let html = body_of("— Qui va là ?\n— Moi.");
+        assert!(
+            html.contains("<ul class=\"dialogue\">\n<li>Qui va là ?</li>\n<li>Moi.</li>\n</ul>"),
+            "{html}"
+        );
     }
 
     #[test]

@@ -44,7 +44,12 @@ pub enum TableOp {
 /// Cellules du tableau `index` telles qu'elles s'écrivent (liens compris).
 fn written(doc: &Document, index: usize) -> Vec<Vec<String>> {
     let block = &doc.blocks[index];
-    table::grid(&inline::write(&block.text, &block.links, &block.stamps))
+    table::grid(&inline::write(
+        &block.text,
+        &block.links,
+        &block.stamps,
+        &block.marks,
+    ))
 }
 
 /// Remplace les cellules du tableau `index` (telles qu'elles s'écrivent) et
@@ -53,11 +58,20 @@ fn store(doc: &mut Document, index: usize, mut rows: Vec<Vec<String>>, mut meta:
     let columns = table::columns(&rows);
     table::square(&mut rows, columns);
     meta.fit(rows.len(), columns);
-    let (text, links, stamps) = inline::parse(&table::join(&rows));
+    let (text, links, stamps, marks) = inline::parse(&table::join(&rows));
     let block = &mut doc.blocks[index];
-    let changed =
-        block.text != text || block.links != links || block.stamps != stamps || block.table != meta;
-    (block.text, block.links, block.stamps, block.table) = (text, links, stamps, meta);
+    let changed = block.text != text
+        || block.links != links
+        || block.stamps != stamps
+        || block.marks != marks
+        || block.table != meta;
+    (
+        block.text,
+        block.links,
+        block.stamps,
+        block.marks,
+        block.table,
+    ) = (text, links, stamps, marks, meta);
     changed
 }
 
@@ -441,7 +455,7 @@ pub fn table_from_paragraph(doc: &mut Document, index: usize) -> Option<Caret> {
         .blocks
         .get(index)
         .filter(|b| b.kind == Kind::Paragraph && !b.text.trim().is_empty())?;
-    let source = inline::write(&block.text, &block.links, &block.stamps);
+    let source = inline::write(&block.text, &block.links, &block.stamps, &block.marks);
     let (rows, rules) = table::from_text(&source);
     let block = &mut doc.blocks[index];
     block.kind = Kind::Table;

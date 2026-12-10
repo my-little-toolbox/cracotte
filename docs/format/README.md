@@ -17,6 +17,7 @@ que soit la langue du document.
 | `@name value`, `@name.key value` | instruction, cachée dans la page (voir [instructions](instructions.md)) |
 | `@image.file chemin`, `@image.embed nom` | image, affichée à sa place (voir [images](images.md)) |
 | `\| a \| b \|`, `\|---+---\|` | rangée et trait d'un tableau (voir [tableaux](tableaux.md)) |
+| `> texte`, `> [info]` puis `> texte` | citation, boîte d'information, d'avertissement ou de danger (voir [citations](citations.md)) |
 | `@code rust` … `@end code` | bloc de code, lignes prises telles quelles (voir [code](code.md)) |
 | `@data nom type` puis du base64 | données d'une image intégrée, en fin de fichier (voir [images](images.md)) |
 | `* Titre`, `** Sous-titre`, … | titre ; le nombre d'étoiles est le niveau ; une espace après les étoiles |
@@ -24,13 +25,20 @@ que soit la langue du document.
 | `* Titre :projet:urgent:` | titre étiqueté (voir [étiquettes](etiquettes.md)) |
 | `DEADLINE: <…> SCHEDULED: <…>` | juste sous un titre : son échéance et sa date prévue (voir [dates](dates.md)) |
 | `- [ ] à faire` / `- [x] fait` | élément de liste à cocher (`X` accepté ; `[-]`, en partie fait, se lit `[ ]`) |
+| `- puce`, `1. numéro`, `— réplique` | élément d'une liste à puces, numérotée ou d'un dialogue, numéro recompté (voir [listes](listes.md)) |
 | `  - [ ] sous-élément` | deux espaces de retrait par niveau d'imbrication |
 | ligne vide | sépare deux paragraphes ou deux listes |
 | autre ligne | texte ; les lignes consécutives forment un paragraphe (retours à la ligne gardés) |
-| `\` en début de ligne | retiré : la ligne est du texte (`\* pas un titre`, `\| pas un tableau`) ; l'enregistrement l'ajoute de lui-même |
+| `\` en début de ligne | retiré : la ligne est du texte (`\* pas un titre`, `\- pas une puce`, `\| pas un tableau`, `\> pas une citation`) ; l'enregistrement l'ajoute de lui-même |
+
+Dans le texte d'un bloc : `**gras**`, `*italique*`, `++souligné++`,
+`~~barré~~`, `` `code` `` (voir [mise en forme](mise-en-forme.md)).
 
 ## Pages du format
 
+- [Mise en forme](mise-en-forme.md)
+- [Listes](listes.md)
+- [Citations et boîtes](citations.md)
 - [Liens](liens.md)
 - [Sections et avancement](sections.md)
 - [Tâches](taches.md)
@@ -48,7 +56,7 @@ Le site statique tiré d'un dossier de documents (`site.crac`, `menu.crac`,
 ## Enregistrement
 
 Le fichier est réécrit à partir du document : une ligne vide entre deux
-blocs, sauf entre deux cases et après un titre ; paragraphes vides omis.
+blocs, sauf entre deux éléments de liste et après un titre ; paragraphes vides omis.
 Écrire puis relire redonne le même document (test
 `writing_then_reading_gives_the_same_document`).
 

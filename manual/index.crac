@@ -7,7 +7,7 @@ Cracotte est un traitement de texte à la manière du mode Org d'Emacs : des tit
 Cette aide s'affiche dans le buffer du bas, en lecture seule. Son curseur se déplace aux flèches comme dans un document ; Entrée ou un clic sur un lien l'ouvre. Pg.préc et Pg.suiv la font défiler d'une page. Échap la ferme.
 
 * Les raccourcis composés
-Toute commande passe par un menu ou par un raccourci composé : Ctrl+lettre (le préfixe), puis une seconde touche. Le préfixe est mnémonique : f pour fichier, t pour titre, k pour case (« checK »), e pour l'état d'une tâche, j pour une date (« jour »), r pour l'agenda (« rendez-vous »)…
+Toute commande passe par un menu ou par un raccourci composé : Ctrl+lettre (le préfixe), puis une seconde touche. Le préfixe est mnémonique : f pour fichier, t pour titre, k pour les listes et les cases (« checK »), e pour l'état d'une tâche, m pour la mise en forme, j pour une date (« jour »), r pour l'agenda (« rendez-vous »)…
 
 Le préfixe en attente s'affiche en bas à gauche, dans le buffer de raccourcis. Échap l'annule. Après n'importe quel préfixe, h affiche sa page d'aide.
 
@@ -23,12 +23,14 @@ Nouveau, ouvrir, enregistrer, fermer ; passer d'un document ouvert à l'autre.
 Un dossier de documents devient un site web statique, avec sa barre de navigation ; un document seul, une page HTML autonome.
 ** [Ctrl+T h — Titre](doc://titre)
 Titres de section, titre du document, niveaux, repli.
-** [Ctrl+K h — Case à cocher](doc://case)
-Cocher, imbriquer, transformer en case.
+** [Ctrl+K h — Liste](doc://liste)
+Cases à cocher, puces, numéros, dialogues, sous-listes.
 ** [Ctrl+E h — Tâche](doc://tache)
 À faire, fait, priorités, avancement des sections.
 ** [Ctrl+P h — Paragraphe](doc://paragraphe)
-Nouveau paragraphe, transformer en texte.
+Nouveau paragraphe, transformer en texte, en citation ou en boîte (information, avertissement, danger).
+** [Ctrl+M h — Mise en forme](doc://mise-en-forme)
+Gras, italique, souligné, barré, code dans le texte.
 ** [Ctrl+B h — Bloc](doc://bloc)
 Déplacer un bloc.
 ** [Ctrl+N h — Lien](doc://liens)

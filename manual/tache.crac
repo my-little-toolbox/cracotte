@@ -14,7 +14,7 @@ Un titre affiche l'avancement de sa section, par exemple [3/5] : ses cases à co
 
 L'avancement devient vert quand tout est fait. Un titre À FAIRE passe alors de lui-même à FAIT ; il suffit de décocher une de ses cases, ou de remettre à faire un de ses sous-titres, pour qu'il repasse à À FAIRE. Cela se propage de niveau en niveau, jusqu'au titre le plus haut, et vaut aussi quand on ajoute une case (Entrée, Ctrl+K n), qu'on en retire une, qu'on l'imbrique ou qu'on la déplace. Un titre sans état ne change pas, et l'état choisi à la main pour un titre reste tant qu'on ne touche pas à ce qu'il contient. Il s'affiche en fraction, [3/5], ou en pourcentage, [60%], au choix de chaque titre.
 
-Une case dont dépendent d'autres cases affiche aussi le sien : voir [Ctrl+K — Case à cocher](doc://case).
+Une case dont dépendent d'autres cases affiche aussi le sien : voir [Ctrl+K — Liste](doc://liste).
 
 * Raccourcis
 ** Ctrl+E e — Changer d'état
