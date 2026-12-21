@@ -479,6 +479,15 @@ pub fn job(
             format,
         });
     }
+    // Texte vide : une section vide donne quand même sa hauteur à la ligne,
+    // sans quoi le curseur (`BlockCursor`) n'aurait aucune hauteur.
+    if job.sections.is_empty() {
+        job.sections.push(egui::text::LayoutSection {
+            leading_space: 0.0,
+            byte_range: ByteIndex(0)..ByteIndex(0),
+            format: plain,
+        });
+    }
     job.wrap.max_width = wrap_width;
     job
 }
@@ -1392,6 +1401,41 @@ impl BlockCursor {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn an_empty_block_keeps_the_height_of_a_line() {
+        // Sans hauteur, le curseur d'un bloc vide serait invisible.
+        let theme = DocTheme::egui_light();
+        let ctx = egui::Context::default();
+        let item = |marker| Kind::Item {
+            marker,
+            checked: false,
+            depth: 0,
+        };
+        let kinds = [
+            Kind::Paragraph,
+            Kind::Heading(1),
+            Kind::Heading(3),
+            item(Marker::Check),
+            item(Marker::Bullet),
+            item(Marker::Number),
+            item(Marker::Dialogue),
+            Kind::Quote,
+            Kind::Callout(Callout::Info),
+        ];
+        let mut output = ctx.run_pass(Default::default(), |ctx| {
+            for kind in kinds {
+                let job = job("", kind, Task::default(), (&[], &[], &[]), &theme, 400.0);
+                let galley = ctx.fonts_mut(|f| f.layout_job(job));
+                let here = galley.pos_from_cursor(CCursor::new(0));
+                assert!(here.height() > 0.0, "{kind:?}");
+            }
+            let code = code_job("", "rust", &theme, 400.0);
+            let galley = ctx.fonts_mut(|f| f.layout_job(code));
+            assert!(galley.pos_from_cursor(CCursor::new(0)).height() > 0.0);
+        });
+        output.textures_delta.clear();
+    }
 
     #[test]
     fn a_block_lines_up_with_the_text_of_its_heading() {
