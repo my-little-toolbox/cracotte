@@ -3,6 +3,7 @@ name = "cracotte"
 version = "0.1.0"
 edition = "2024"
 rust-version = "1.95"
+license = "MIT"
 description = "Cracotte, prise de notes à la manière du mode Org d'Emacs, habillée façon CDE"
 
 # La bibliothèque (format, rendu egui) n'a besoin que d'egui : une autre

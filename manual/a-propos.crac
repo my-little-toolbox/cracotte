@@ -10,6 +10,8 @@ Cracotte est un traitement de texte à la manière du mode Org d'Emacs, habillé
 {version}
 
 Un numéro seul (0.2.0) est une version publiée ; 0.2.0-dev+314c2c0 est une version de développement, qui mène à la 0.2.0, suivie de son commit.
+** Licence
+Cracotte est un logiciel libre, sous [licence MIT](https://github.com/my-little-toolbox/cracotte/blob/master/LICENSE.md).
 
 * Mettre à jour
 Ctrl+H m demande à GitHub la dernière version publiée de Cracotte. S'il y en a une plus récente, la barre d'état propose de l'installer.

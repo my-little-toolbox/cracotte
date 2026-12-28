@@ -12,7 +12,10 @@ yanked = "deny"
 unmaintained = "workspace"
 # Acceptées pour l'instant, chacune avec sa raison. Le contrôle signale celles
 # qui ne servent plus : les retirer.
-ignore = []
+ignore = [
+    { id = "RUSTSEC-2026-0194", reason = "quick-xml 0.38, par Typst : ne lit que les styles de bibliographie (CSL), dont l'export en PDF ne se sert jamais. Attend une version de Typst qui le mette à jour." },
+    { id = "RUSTSEC-2026-0195", reason = "quick-xml 0.38, par Typst : ne lit que les styles de bibliographie (CSL), dont l'export en PDF ne se sert jamais. Attend une version de Typst qui le mette à jour." },
+]
 
 [licenses]
 # Licences permissives, et celles des polices. Hors de la liste, donc refusées :

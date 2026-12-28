@@ -484,3 +484,8 @@ sur la base des instructions `@…`), annulation globale, mise en forme dans
 le texte, déplacement d'une section entière, rechercher et remplacer,
 flux Atom et archives par étiquette pour le site, changer l'état d'une tâche depuis l'agenda. La liste suivie
 est [`todo.crac`](todo.crac).
+
+## Licence
+
+[MIT](LICENSE.md). Les licences des crates et des polices sont jointes à
+l'AppImage, dans `usr/share/licenses/`.

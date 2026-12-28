@@ -28,6 +28,7 @@ sed -e '/^#/d' -e '/^TryExec=/d' -e "\$aX-AppImage-Version=$version" \
 ln -s usr/share/applications/cracotte.desktop "$app/cracotte.desktop"
 ln -s usr/share/icons/hicolor/scalable/apps/cracotte.svg "$app/cracotte.svg"
 ln -s cracotte.svg "$app/.DirIcon"
+install -Dm644 LICENSE.md "$app/usr/share/licenses/cracotte/LICENSE.md"
 python3 packaging/notices.py "$app/usr/share/licenses/cracotte"
 
 licenses=/src/packaging/linux/appimage/licenses
