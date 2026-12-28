@@ -30,6 +30,9 @@ pub struct Settings {
     pub reminder_minutes: u32,
     /// Format du papier de l'export en PDF (Ctrl+F p).
     pub pdf_paper: Paper,
+    /// Chercher une nouvelle version de Cracotte à chaque démarrage
+    /// (Ctrl+H v) ; sans demande, rien ne part sur le réseau.
+    pub check_updates: bool,
 }
 
 /// Hauteur la plus petite du buffer du bas.
@@ -43,6 +46,7 @@ impl Default for Settings {
             agenda_files: Vec::new(),
             reminder_minutes: 10,
             pdf_paper: Paper::A4,
+            check_updates: false,
         }
     }
 }
@@ -107,6 +111,7 @@ fn parse(text: &str) -> Settings {
                     s.pdf_paper = paper;
                 }
             }
+            "check_updates" => s.check_updates = value == "yes",
             _ => {}
         }
     }
@@ -124,11 +129,12 @@ fn theme(value: &str) -> Option<Theme> {
 
 fn serialize(s: &Settings) -> String {
     let mut out = format!(
-        "# Préférences de Cracotte\ntheme={}\npane_height={}\nreminder_minutes={}\npdf_paper={}\n",
+        "# Préférences de Cracotte\ntheme={}\npane_height={}\nreminder_minutes={}\npdf_paper={}\ncheck_updates={}\n",
         s.theme.id(),
         s.pane_height.round(),
         s.reminder_minutes,
-        s.pdf_paper.id()
+        s.pdf_paper.id(),
+        if s.check_updates { "yes" } else { "no" }
     );
     for path in &s.agenda_files {
         // Un saut de ligne ferait une autre ligne : un tel chemin n'est pas
@@ -155,6 +161,7 @@ mod tests {
             agenda_files: vec!["/home/a/notes.crac".into(), "/home/a/b c.crac".into()],
             reminder_minutes: 0,
             pdf_paper: Paper::Letter,
+            check_updates: true,
         };
         save(&path, &settings).unwrap();
         assert_eq!(load(&path), settings);

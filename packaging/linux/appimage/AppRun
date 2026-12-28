@@ -1,0 +1,33 @@
+#!/bin/sh
+# Entrée de l'AppImage : lance le programme, avec les bibliothèques de secours
+# que le système n'a pas. Celles du système passent d'abord : elles vont avec
+# ses pilotes et son bureau.
+here=$(dirname -- "$(readlink -f -- "$0")")
+
+case "$(uname -m)" in
+    x86_64) abi=x86-64 ;;
+    aarch64) abi=AArch64 ;;
+esac
+# Souvent hors du PATH d'un utilisateur. Sans lui, tout le secours sert.
+known=$(PATH="$PATH:/sbin:/usr/sbin" ldconfig -p 2>/dev/null | grep -F "$abi")
+
+fallback=
+for dir in "$here"/usr/lib/fallback/*; do
+    for lib in "$dir"/*; do
+        case "$known" in
+            *"${lib##*/} ("*) ;;
+            *)
+                fallback="$fallback${fallback:+:}$dir"
+                break
+                ;;
+        esac
+    done
+done
+# Vu aussi par les programmes que lance Cracotte (xdg-open, git), sans
+# dommage : il n'y a là que ce qui manque au système.
+if [ -n "$fallback" ]; then
+    LD_LIBRARY_PATH="${LD_LIBRARY_PATH:+$LD_LIBRARY_PATH:}$fallback"
+    export LD_LIBRARY_PATH
+fi
+
+exec "$here/usr/bin/cracotte" "$@"

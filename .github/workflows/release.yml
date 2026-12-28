@@ -1,0 +1,81 @@
+# Quand une branche de version arrive dans master : construit l'AppImage, pose
+# l'étiquette vX.Y.Z et publie la version avec ses nouveautés
+# (docs/versions.md). Lancé à la main : ne fait que l'AppImage, gardée avec
+# l'exécution.
+name: Release
+
+on:
+  push:
+    branches: [master]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref }}
+
+jobs:
+  version:
+    runs-on: ubuntu-latest
+    outputs:
+      tag: ${{ steps.version.outputs.tag }}
+      publish: ${{ steps.version.outputs.publish }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - id: version
+        run: |
+          tag=v$(python3 packaging/release.py version)
+          publish=false
+          if [ "$GITHUB_EVENT_NAME" = push ]; then
+            if git rev-parse -q --verify "refs/tags/$tag" >/dev/null; then
+              echo "::notice::$tag est déjà publiée : rien à construire."
+            else
+              python3 packaging/release.py check
+              publish=true
+            fi
+          fi
+          echo "tag=$tag" >>"$GITHUB_OUTPUT"
+          echo "publish=$publish" >>"$GITHUB_OUTPUT"
+
+  package:
+    needs: version
+    if: needs.version.outputs.publish == 'true' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    env:
+      # L'étiquette n'est posée qu'une fois le paquet fait, mais le programme
+      # doit savoir qu'il est la version publiée.
+      CRACOTTE_TAG: ${{ needs.version.outputs.publish == 'true' && needs.version.outputs.tag || '' }}
+    steps:
+      - uses: actions/checkout@v7
+      - run: ./packaging/linux/appimage/package.sh
+      - uses: actions/upload-artifact@v7
+        with:
+          name: cracotte-linux
+          path: target/package/*.AppImage
+          if-no-files-found: error
+
+  release:
+    needs: [version, package]
+    if: needs.version.outputs.publish == 'true'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      pull-requests: read
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      TAG: ${{ needs.version.outputs.tag }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - uses: actions/download-artifact@v8
+        with:
+          path: packages
+          merge-multiple: true
+      - run: python3 packaging/release.py notes >notes.md
+      # Pose aussi l'étiquette sur ce commit.
+      - run: gh release create "$TAG" --target "$GITHUB_SHA" --title "Cracotte $TAG" --notes-file notes.md packages/*

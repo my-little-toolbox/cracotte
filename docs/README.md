@@ -12,6 +12,13 @@ raccourcis. Dans l'application, le manuel complet s'ouvre par `Ctrl+H h`.
 - **[Exporter en PDF](pdf.md)** : un document seul en PDF, pleine
   largeur, A4 par défaut (`Ctrl+F p`).
 
+## Développement
+
+- **[Versions, branches et mise à jour](versions.md)** : numéros, `develop`
+  et `master`, publier une version, l'AppImage, `Ctrl+H m`.
+- **[Intégration continue](ci.md)** : ce que vérifie GitHub, et les
+  dépendances.
+
 ## Format des documents
 
 Le format d'enregistrement des `.crac`, du texte brut : utile pour les

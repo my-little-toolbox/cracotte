@@ -213,6 +213,10 @@ pub enum Command {
     Deploy,
     /// Exporter le document courant en PDF, à côté de son fichier.
     ExportPdf,
+    /// Chercher et installer une nouvelle version de Cracotte.
+    Update,
+    /// La chercher ou non à chaque démarrage.
+    ToggleCheckUpdates,
 }
 
 /// Défilement du buffer du bas au clavier.
@@ -241,6 +245,8 @@ impl CracotteApp {
             Command::Publish => self.publish(),
             Command::Deploy => self.ask_deploy(),
             Command::ExportPdf => self.export_pdf(),
+            Command::Update => self.update(),
+            Command::ToggleCheckUpdates => self.toggle_check_updates(),
             Command::SaveAs(path) => {
                 let path = absolute(path);
                 if path.exists() && self.buffer().path.as_ref() != Some(&path) {
@@ -267,7 +273,7 @@ impl CracotteApp {
                 self.switch_to((self.active as i64 + i64::from(delta)).rem_euclid(count) as usize);
             }
             Command::SwitchTo(index) => self.switch_to(index),
-            Command::Quit => self.start_quit(),
+            Command::Quit => self.start_quit(false),
             Command::Block(op) => {
                 let buffer = self.buffer_mut();
                 if editor::apply(&mut buffer.doc, &mut buffer.editor, op) {

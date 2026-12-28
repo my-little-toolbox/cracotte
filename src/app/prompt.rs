@@ -33,6 +33,7 @@ use zeroize::Zeroizing;
 use super::buffers::BufferId;
 use super::mode_line;
 use super::table::TablePrompt;
+use super::version::Newer;
 
 /// Ce que l'on saisit.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -542,6 +543,12 @@ pub enum Answer {
     Deploy,
     /// Trier les rangées d'un tableau ainsi (`true` : à l'envers).
     Sort(cracotte::table::Sort, bool),
+    /// Installer la nouvelle version de Cracotte.
+    Install,
+    /// Voir sa page sur GitHub.
+    ShowRelease,
+    /// Redémarrer sur la version installée.
+    Restart,
     /// « Oups » (ou Échap) : on renonce à ce qui a posé la question.
     Cancel,
 }
@@ -581,6 +588,10 @@ pub enum Question {
     Deploy { deployment: Deployment },
     /// Comment trier les rangées du tableau `block` (Ctrl+L t) ?
     Sort { buffer: BufferId, block: BlockId },
+    /// Installer cette nouvelle version de Cracotte (Ctrl+H m) ?
+    Update { newer: Newer },
+    /// Redémarrer sur la version installée ?
+    Restart { version: String },
 }
 
 /// Lettre, libellé qui commence par elle, réponse.
@@ -613,6 +624,15 @@ const SORT: &[(char, &str, Answer)] = &[
     ('r', "récentes d'abord", Answer::Sort(Sort::Time, true)),
     ('o', "oups", Answer::Cancel),
 ];
+const UPDATE: &[(char, &str, Answer)] = &[
+    ('i', "installer", Answer::Install),
+    ('n', "nouveautés", Answer::ShowRelease),
+    ('o', "oups", Answer::Cancel),
+];
+const RESTART: &[(char, &str, Answer)] = &[
+    ('r', "redémarrer", Answer::Restart),
+    ('p', "plus tard", Answer::Cancel),
+];
 const REPLACE: &[(char, &str, Answer)] = &[
     ('r', "remplacer", Answer::Replace),
     ('o', "oups", Answer::Cancel),
@@ -633,6 +653,8 @@ impl Question {
             Question::Decrypt { .. } => fixed(DECRYPT),
             Question::Deploy { .. } => fixed(DEPLOY),
             Question::Sort { .. } => fixed(SORT),
+            Question::Update { .. } => fixed(UPDATE),
+            Question::Restart { .. } => fixed(RESTART),
             // `[1] projet, [2] urgent, [o]ups`.
             Question::Untag { tags, .. } => {
                 let mut choices: Vec<Choice> = tags
@@ -704,6 +726,12 @@ impl Question {
                 super::deploy::BRANCH
             ),
             Question::Sort { .. } => "Trier sur cette colonne : ".to_owned(),
+            Question::Update { newer } => {
+                format!("Cracotte {} est disponible. L'installer ? ", newer.version)
+            }
+            Question::Restart { version } => {
+                format!("Cracotte {version} est installé. Redémarrer maintenant ? ")
+            }
         }
     }
 

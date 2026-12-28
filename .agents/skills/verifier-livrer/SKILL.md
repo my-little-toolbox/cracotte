@@ -40,7 +40,10 @@ Contrôles :
 - Skills et `AGENTS.md` : les fichiers et fonctions qu'ils citent existent
   toujours là où ils le disent.
 - Changement visible : essai sous Xvfb (skill `test-visuel`).
-- Ne pas committer sans demande ; `Cargo.lock` versionné.
+- Dépendance ajoutée : `python3 packaging/notices.py target/notices` trouve sa
+  licence, `deny.toml` l'accepte.
+- Ne pas committer sans demande ; `Cargo.lock` versionné. Branche et pull
+  request : skill `pull-request`.
 
 Répondre à l'utilisateur en français : ce qui a changé, ce qui a été
 vérifié, ce qui ne l'a pas été.

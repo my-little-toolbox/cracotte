@@ -15,6 +15,11 @@ const APP_ID: &str = "cracotte";
 
 fn main() -> eframe::Result {
     let args: Vec<std::ffi::OsString> = std::env::args_os().skip(1).collect();
+    // `cracotte --version` : `0.2.0`, ou `0.2.0-dev+314c2c0`.
+    if args.first().is_some_and(|a| a == "--version") {
+        println!("cracotte {}", app::version_text());
+        return Ok(());
+    }
     // `cracotte --site dossier [sortie]` : publie le site, sans fenêtre.
     if args.first().is_some_and(|a| a == "--site") {
         std::process::exit(publish_site(&args[1..]));
@@ -43,11 +48,14 @@ fn main() -> eframe::Result {
         ..Default::default()
     };
 
-    eframe::run_native(
+    app::clean_updates();
+    let result = eframe::run_native(
         APP_ID,
         options,
         Box::new(|cc| Ok(Box::new(CracotteApp::new(cc, paths)))),
-    )
+    );
+    app::restart_if_asked();
+    result
 }
 
 /// `--site dossier [sortie]` : site statique du dossier (`cracotte::site`),

@@ -34,7 +34,13 @@ cargo run -- --site exemples/site
 
 ## Installer
 
-Comme Wasabi, selon les emplacements freedesktop :
+Le plus simple : l'**AppImage** de la
+[dernière version](https://github.com/my-little-toolbox/cracotte/releases/latest),
+un seul fichier à rendre exécutable et à lancer (glibc 2.34 ou plus : Debian
+12, Ubuntu 22.04, RHEL 9 et suivantes). Elle se met à jour depuis Cracotte
+(`Ctrl+H m`).
+
+Depuis les sources, comme Wasabi, selon les emplacements freedesktop :
 
 ```bash
 packaging/linux/install.sh                 # dans ~/.local, sans sudo
@@ -85,6 +91,11 @@ elle, un `.crac` aurait l'icône d'un fichier texte. Wasabi a la même.
   poussé par `git` sur la branche `gh-pages` du dépôt que donne
   `@site.deploy` dans `site.crac`, pour GitHub Pages ; guide :
   [docs/site.md](docs/site.md#mettre-en-ligne).
+- **Mise à jour depuis l'application** (`Ctrl+H m`) : cherche la dernière
+  version publiée sur GitHub, remplace l'AppImage après vérification et
+  redémarre sur les mêmes documents. `Ctrl+H v` la fait chercher à chaque
+  démarrage ; sans cela, rien ne part sur le réseau
+  ([docs/versions.md](docs/versions.md#mise-à-jour-depuis-lapplication)).
 - **Export en PDF** (`Ctrl+F p`) : le document seul, mêmes règles que
   l'export en HTML, mais pleine largeur, au format A4 par défaut
   (`pdf_paper` dans les préférences) ; `notes.crac` donne `notes.pdf` à
@@ -271,7 +282,8 @@ Selon la norme freedesktop, dans `$XDG_CONFIG_HOME/cracotte/` (par défaut
 `~/.config/cracotte/`), comme Wasabi :
 
 - `preferences.conf` : `clé=valeur` (`theme=`, `pane_height=`,
-  `reminder_minutes=`, `agenda=` une ligne par fichier de l'agenda), écrit
+  `reminder_minutes=`, `pdf_paper=`, `check_updates=`, `agenda=` une ligne
+  par fichier de l'agenda), écrit
   dès qu'un réglage change (écriture atomique). `theme=` vaut `cde/emacs`,
   `cde/classic` ou `cde/solaris`.
 
@@ -297,7 +309,7 @@ touche. Le préfixe en attente s'affiche dans le buffer de raccourcis, en bas
 | Ctrl+J | Date (« Jour ») | `.` date au curseur (ou la modifier), `!` date inactive, `p` prévoir, `e` échéance, `r` retirer la date prévue ou l'échéance, `→` / `←` jour suivant / précédent, `a` active / inactive, `m` montrer les échéances proches |
 | Ctrl+R | Agenda (« Rendez-vous ») | `a` semaine, `j` jour, `m` calendrier du mois, `→` / `←` période suivante / précédente, `.` aujourd'hui, `p` rappels du jour, `t` tâches à faire, `g` titres par étiquettes, `r` rechercher, `+` / `-` ajouter / retirer le document de l'agenda, `l` fichiers de l'agenda |
 | Ctrl+D | Document | `f` rechercher (↑ ↓ d'une occurrence à l'autre, Entrée y va), `o` autre zone (document ↔ buffer du bas), `r` tout replier, `d` tout déplier, `c` vue d'ensemble → titres → tout (comme Maj+Tab), `t` thème suivant, `@` afficher ou cacher les instructions, `i` modifier l'instruction du curseur, `n` nouvelle instruction du document (`site.lang fr`) |
-| Ctrl+H | Aide | `h` sommaire de l'aide, `a` à propos (logo, version), `e` écrire dans la page, `z` les zones de la fenêtre, `c` configuration et thèmes, `s` publier un site, `f` fermer le buffer du bas, `r` rechercher une action (comme Ctrl+Espace) |
+| Ctrl+H | Aide | `h` sommaire de l'aide, `a` à propos (logo, version), `e` écrire dans la page, `z` les zones de la fenêtre, `c` configuration et thèmes, `s` publier un site, `f` fermer le buffer du bas, `r` rechercher une action (comme Ctrl+Espace), `m` mettre Cracotte à jour, `v` chercher ou non une version au démarrage |
 
 Après **n'importe quel** préfixe, `h` affiche ses commandes dans le buffer
 d'aide (`Ctrl+K h`). Les menus portent chaque raccourci en face de son
@@ -436,10 +448,25 @@ src/app/deploy.rs       mettre le site en ligne (Ctrl+F m) : git, branche gh-pag
 src/app/pdf/mod.rs      exporter en PDF (Ctrl+F p) : format du papier, mise en page dans un fil
 src/app/pdf/markup.rs   document → source Typst (comme html.rs en HTML)
 src/app/pdf/world.rs    ce que voit Typst : polices de l'éditeur, images en mémoire
+src/app/version.rs      version du programme, dernière publiée sur GitHub
+src/app/update/mod.rs   mettre à jour (Ctrl+H m) : questions, avancement, redémarrage
+src/app/update/install.rs télécharger, vérifier et remplacer l'AppImage
 src/app/crypt.rs        documents chiffrés (Argon2id, XChaCha20-Poly1305)
 src/app/preferences.rs  preferences.conf
 manual/                 le manuel, en .crac (sommaire : index.crac)
-packaging/linux/        installation : lanceur, type MIME, AppStream
+packaging/linux/        installation : lanceur, type MIME, AppStream ; appimage/ : l'AppImage
+packaging/release.py    publier une version (docs/versions.md)
+packaging/notices.py    licences des crates, jointes à l'AppImage
+```
+
+## Contribuer au code
+
+Les branches partent de `develop` et y reviennent par une pull request ;
+`master` est la version publiée ([docs/versions.md](docs/versions.md)). Pour
+que Git refuse les commits directs sur ces deux branches, une fois par clone :
+
+```bash
+git config core.hooksPath .githooks
 ```
 
 ## Limites
