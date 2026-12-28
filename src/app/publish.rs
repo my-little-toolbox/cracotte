@@ -87,7 +87,7 @@ pub(super) fn warning_count(n: usize) -> String {
 }
 
 /// Paragraphe du compte rendu, `link` : les mots liés et leur cible.
-fn paragraph(doc: &mut Document, text: String, link: Option<(&str, String)>) {
+pub(super) fn paragraph(doc: &mut Document, text: String, link: Option<(&str, String)>) {
     let mut block = doc.new_block(Kind::Paragraph, text);
     if let Some((words, target)) = link
         && let Some(at) = block.text.find(words)

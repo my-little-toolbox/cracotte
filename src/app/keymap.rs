@@ -837,6 +837,18 @@ pub const BINDINGS: &[Binding] = &[
         Menu::Help,
         Command::FindAction,
     ),
+    bind(
+        ('h', 'm'),
+        "Mettre Cracotte à jour…",
+        Menu::Help,
+        Command::Update,
+    ),
+    bind(
+        ('h', 'v'),
+        "Chercher ou non une version au démarrage",
+        Menu::Help,
+        Command::ToggleCheckUpdates,
+    ),
 ];
 
 /// Mots clefs de la recherche d'actions (Ctrl+Espace), en plus du libellé
@@ -983,6 +995,14 @@ const KEYWORDS: &[((char, char), &str)] = &[
     ),
     (('f', 'p'), "pdf imprimer impression export papier a4"),
     (('h', 'r'), "commande palette"),
+    (
+        ('h', 'm'),
+        "update version nouvelle télécharger installer github",
+    ),
+    (
+        ('h', 'v'),
+        "update nouvelle automatique lancement vérifier github",
+    ),
 ];
 
 /// Mots clefs de recherche d'un raccourci (voir `KEYWORDS`).

@@ -1,0 +1,49 @@
+# Ce que doivent respecter les crates de Cargo.lock (docs/ci.md) : `cargo deny
+# check`, lancé par .github/workflows/dependencies.yml.
+
+[graph]
+# Linux seulement.
+targets = ["x86_64-unknown-linux-gnu", "aarch64-unknown-linux-gnu"]
+all-features = true
+
+[advisories]
+# Failles, code dangereux et crates abandonnées, d'après la base RustSec.
+yanked = "deny"
+unmaintained = "workspace"
+# Acceptées pour l'instant, chacune avec sa raison. Le contrôle signale celles
+# qui ne servent plus : les retirer.
+ignore = [
+    { id = "RUSTSEC-2026-0194", reason = "quick-xml 0.38, par Typst : ne lit que les styles de bibliographie (CSL), dont l'export en PDF ne se sert jamais. Attend une version de Typst qui le mette à jour." },
+    { id = "RUSTSEC-2026-0195", reason = "quick-xml 0.38, par Typst : ne lit que les styles de bibliographie (CSL), dont l'export en PDF ne se sert jamais. Attend une version de Typst qui le mette à jour." },
+]
+
+[licenses]
+# Licences permissives, et celles des polices. Hors de la liste, donc refusées :
+# GPL, LGPL, AGPL. D'un choix de licences, une seule suffit.
+allow = [
+    "0BSD",
+    "Apache-2.0",
+    "Apache-2.0 WITH LLVM-exception",
+    "BSD-2-Clause",
+    "BSD-3-Clause",
+    "BSL-1.0",
+    "CC0-1.0",
+    "CDLA-Permissive-2.0",
+    "ISC",
+    "MIT",
+    "MIT-0",
+    # Polices d'egui.
+    "OFL-1.1",
+    "Ubuntu-font-1.0",
+    "Unicode-3.0",
+    "Unlicense",
+    "Zlib",
+]
+
+[bans]
+# egui et Typst amènent plusieurs versions des mêmes crates : rien à y faire.
+multiple-versions = "allow"
+
+[sources]
+unknown-registry = "deny"
+unknown-git = "deny"

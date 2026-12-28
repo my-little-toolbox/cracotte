@@ -55,3 +55,5 @@ Entrée, Retour arrière, flèches : ce que font les touches dans le texte.
 Document, buffer du bas, lignes de mode, barre d'état.
 ** [Ctrl+H c — Configuration et thèmes](doc://configuration)
 Préférences et thèmes dans ~/.config/cracotte/.
+** [Ctrl+H a — À propos de Cracotte](doc://a-propos)
+Version, et comment mettre Cracotte à jour (Ctrl+H m).

@@ -18,8 +18,8 @@
 //! `context_menu` et `context_actions` (clic droit), `agenda_actions` (agenda), `images` (images du document), `publish`,
 //! `pdf` et `deploy` (exports et mise en ligne, dans leur fil : `job`),
 //! `navigation`
-//! (plan du document, d'un titre à l'autre) et `themes` (préférences et
-//! thème).
+//! (plan du document, d'un titre à l'autre), `themes` (préférences et
+//! thème) et `update` (mise à jour du programme).
 
 mod actions;
 mod agenda;
@@ -66,6 +66,8 @@ mod table;
 #[cfg(test)]
 mod tests;
 mod themes;
+mod update;
+mod version;
 mod welcome;
 mod window_frame;
 
@@ -82,6 +84,8 @@ use cracotte::theme::{DocTheme, Theme};
 use cracotte::{Document, style};
 use eframe::egui::{self, CentralPanel, Frame, Panel, ScrollArea, ViewportCommand};
 pub use preferences::current_theme;
+pub use update::{clean_updates, restart_if_asked};
+pub use version::text as version_text;
 
 use actions::ActionPane;
 use agenda::{AgendaPane, Span, View};
@@ -155,6 +159,8 @@ pub struct CracotteApp {
     /// Sortie en cours : documents modifiés qu'on a choisi de ne pas
     /// enregistrer. `None` : on ne quitte pas.
     quitting: Option<Vec<BufferId>>,
+    /// La sortie en cours est un redémarrage (mise à jour installée).
+    restarting: bool,
     /// Document à fermer une fois enregistré (Ctrl+F f, réponse `e`).
     closing: Option<BufferId>,
     /// Rappels des rendez-vous et bilan des échéances.
@@ -174,6 +180,8 @@ pub struct CracotteApp {
     pdf_job: Option<pdf::PdfJob>,
     /// Mise en ligne du site en cours (Ctrl+F m).
     deploy_job: Option<deploy::DeployJob>,
+    /// Mise à jour du programme (Ctrl+H m).
+    update: update::Update,
     /// Cadre de la fenêtre, dessiné par Cracotte.
     window: window_frame::WindowFrame,
 }
@@ -195,7 +203,11 @@ impl CracotteApp {
             recent: recent::Recent::load(),
             start_dir: start_dir(),
         };
-        Self::with_places(&cc.egui_ctx, places, paths)
+        let mut app = Self::with_places(&cc.egui_ctx, places, paths);
+        if app.settings.check_updates {
+            app.check_updates(update::Asked::AtStart);
+        }
+        app
     }
 
     fn with_places(ctx: &egui::Context, places: Places, paths: Vec<PathBuf>) -> Self {
@@ -228,6 +240,7 @@ impl CracotteApp {
             message: String::new(),
             allow_close: false,
             quitting: None,
+            restarting: false,
             closing: None,
             reminders: reminders::Reminders::default(),
             title: String::new(),
@@ -235,6 +248,7 @@ impl CracotteApp {
             locked: Vec::new(),
             pdf_job: None,
             deploy_job: None,
+            update: update::Update::default(),
             window: window_frame::WindowFrame::default(),
         };
         app.load_settings();
@@ -348,6 +362,15 @@ impl CracotteApp {
     fn before_frame(&mut self, ctx: &egui::Context, raw_input: &mut egui::RawInput) {
         cde::apply(ctx, self.settings.theme);
         self.window.release_pointer(ctx, raw_input);
+        let typed = |event: &egui::Event| {
+            matches!(
+                event,
+                egui::Event::Text(_) | egui::Event::Key { pressed: true, .. }
+            )
+        };
+        if raw_input.events.iter().any(typed) {
+            self.typed_while_checking();
+        }
         self.read_input(ctx, raw_input);
     }
 
@@ -385,6 +408,7 @@ impl CracotteApp {
         }
         self.poll_pdf(&ctx);
         self.poll_deploy(&ctx);
+        self.poll_update(&ctx);
 
         Panel::top("menu_bar")
             .frame(cde::menu_bar_frame(&ctx))

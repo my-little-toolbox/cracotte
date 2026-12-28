@@ -14,6 +14,7 @@ mod everything;
 mod mouse;
 mod panes;
 mod prompts;
+mod update;
 
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU32, Ordering};

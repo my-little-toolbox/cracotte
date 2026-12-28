@@ -73,3 +73,14 @@ fn mistakes_end_with_an_error_code() {
         assert!(!done.stderr.is_empty(), "{args:?}");
     }
 }
+
+/// Ce que vérifie `packaging/linux/appimage/package.sh` sur l'AppImage.
+#[test]
+fn the_version_is_printed_without_a_window() {
+    let temp = Temp::new("version");
+    let output = cracotte(&temp.0, &["--version"]);
+    assert!(output.status.success());
+    let text = String::from_utf8(output.stdout).unwrap();
+    let expected = concat!("cracotte ", env!("CARGO_PKG_VERSION"));
+    assert!(text.starts_with(expected), "{text}");
+}

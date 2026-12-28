@@ -2,6 +2,7 @@
 <component type="desktop-application">
   <id>cracotte</id>
   <metadata_license>CC0-1.0</metadata_license>
+  <project_license>MIT</project_license>
   <name>Cracotte</name>
   <summary>Prise de notes à la manière du mode Org d'Emacs</summary>
   <summary xml:lang="en">Note taking in the spirit of Emacs Org mode</summary>
@@ -28,8 +29,8 @@
   <developer id="io.github.martin-damien">
     <name>Damien</name>
   </developer>
-  <url type="homepage">https://github.com/martin-damien/cracotte</url>
-  <url type="vcs-browser">https://github.com/martin-damien/cracotte</url>
+  <url type="homepage">https://github.com/my-little-toolbox/cracotte</url>
+  <url type="vcs-browser">https://github.com/my-little-toolbox/cracotte</url>
   <categories>
     <category>Office</category>
     <category>TextEditor</category>

@@ -1,0 +1,66 @@
+# Vérifie et essaie chaque pull request, sous Linux (docs/ci.md). Rien n'est
+# empaqueté ici : voir release.yml. Tourne aussi sur develop après chaque
+# fusion, pour remplir le cache que lisent les pull requests.
+name: CI
+
+on:
+  pull_request:
+    branches: [develop, master]
+  push:
+    branches: [develop]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  # Ce qui va où (docs/versions.md) : seules les branches de version vont dans
+  # master.
+  flow:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - if: github.base_ref == 'master'
+        env:
+          HEAD: ${{ github.head_ref }}
+        run: |
+          case "$HEAD" in
+            release/v*) ;;
+            *) echo "Seules les branches release/vX.Y.Z vont dans master : viser develop." >&2
+               exit 1 ;;
+          esac
+          python3 packaging/release.py check --branch "$HEAD"
+
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: Mettre Rust à jour
+        run: |
+          rustup update stable --no-self-update
+          rustup default stable
+          rustup component add clippy rustfmt
+      # Une pull request lit le cache de sa branche de base, pas celui des
+      # autres : seule develop enregistre le sien.
+      - uses: Swatinem/rust-cache@v2
+        with:
+          save-if: ${{ github.ref == 'refs/heads/develop' }}
+      - name: Mise en forme
+        run: cargo fmt --check
+      # Avant qu'une version n'en ait besoin.
+      - name: Licences des crates
+        run: python3 packaging/notices.py --target x86_64-unknown-linux-gnu target/notices
+      - run: cargo clippy --all-targets --locked -- -D warnings
+      # Celle qu'intègre Wasabi.
+      - name: Bibliothèque seule, sans eframe
+        run: cargo clippy --lib --no-default-features --locked -- -D warnings
+      - run: cargo test --locked --no-fail-fast
