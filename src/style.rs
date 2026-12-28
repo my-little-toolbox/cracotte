@@ -499,7 +499,7 @@ pub fn bold_offset(theme: &DocTheme) -> Vec2 {
 }
 
 /// Passages en gras, en caractères.
-pub fn bold_ranges(marks: &[Mark]) -> Vec<(usize, usize)> {
+fn bold_ranges(marks: &[Mark]) -> Vec<(usize, usize)> {
     marks
         .iter()
         .filter(|m| m.style == Style::Bold)
@@ -512,8 +512,12 @@ pub fn bold_ranges(marks: &[Mark]) -> Vec<(usize, usize)> {
 /// fond ni trait. À peindre par-dessus le texte, décalé de `bold_offset`.
 /// `None` sans gras.
 pub fn bold_galley(ctx: &egui::Context, job: &LayoutJob, marks: &[Mark]) -> Option<Arc<Galley>> {
+    let bold = bold_ranges(marks);
+    if bold.is_empty() {
+        return None;
+    }
     let byte = char_to_byte(&job.text);
-    let bold: Vec<(usize, usize)> = bold_ranges(marks)
+    let bold: Vec<(usize, usize)> = bold
         .into_iter()
         .map(|(a, b)| (byte(a), byte(b)))
         .filter(|(a, b)| a < b)

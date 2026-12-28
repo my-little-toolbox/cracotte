@@ -23,6 +23,7 @@
 
 use crate::date::{Date, Time};
 use crate::document::{Document, Kind, Priority, TodoState};
+use crate::search::unaccent;
 
 /// Ce qui place une entrée dans un jour.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -122,11 +123,16 @@ pub fn days(docs: &[&Document], start: Date, count: usize, today: Date) -> Vec<D
 /// Entrées du document `doc` le jour `date`.
 fn day_entries(doc: &Document, source: usize, date: Date, today: Date) -> Vec<Entry> {
     let mut out = Vec::new();
+    // Titre de l'entrée, suivi au fil des blocs (`Document::entry_heading`
+    // remonterait le document à chacun).
+    let mut heading = None;
     for (index, block) in doc.blocks.iter().enumerate() {
         if !block.kind.is_text() {
             continue;
         }
-        let heading = doc.entry_heading(index);
+        if matches!(block.kind, Kind::Heading(_)) {
+            heading = Some(index);
+        }
         let entry = |when, time: Option<Time>, end_time| Entry {
             source,
             block: index,
@@ -285,15 +291,9 @@ fn normalize(text: &str) -> String {
     let mut out = String::with_capacity(text.len());
     for c in text.chars().flat_map(char::to_lowercase) {
         match c {
-            'é' | 'è' | 'ê' | 'ë' => out.push('e'),
-            'à' | 'â' | 'ä' => out.push('a'),
-            'î' | 'ï' => out.push('i'),
-            'ô' | 'ö' => out.push('o'),
-            'ù' | 'û' | 'ü' => out.push('u'),
-            'ç' => out.push('c'),
             'œ' => out.push_str("oe"),
             'æ' => out.push_str("ae"),
-            c => out.push(c),
+            c => out.push(unaccent(c)),
         }
     }
     out

@@ -3,6 +3,9 @@
 //! L'éditeur les met en évidence (`EditorState::search`) ; l'occurrence
 //! courante se déplace avec ↑ et ↓.
 
+use std::collections::HashMap;
+use std::ops::Range;
+
 use crate::document::{BlockId, Document};
 use crate::ops::Caret;
 
@@ -21,6 +24,9 @@ pub struct Search {
     pub query: String,
     pub matches: Vec<Match>,
     pub current: usize,
+    /// Rangs dans `matches` des occurrences de chaque bloc, qui se suivent :
+    /// l'éditeur les demande pour chaque bloc à chaque image.
+    by_block: HashMap<BlockId, Range<usize>>,
 }
 
 impl Search {
@@ -35,10 +41,15 @@ impl Search {
                 matches.iter().position(|m| place(m) >= caret)
             })
             .unwrap_or(0);
+        let mut by_block: HashMap<BlockId, Range<usize>> = HashMap::new();
+        for (i, m) in matches.iter().enumerate() {
+            by_block.entry(m.block).or_insert(i..i).end = i + 1;
+        }
         Self {
             query: query.to_owned(),
             matches,
             current,
+            by_block,
         }
     }
 
@@ -58,12 +69,27 @@ impl Search {
 
     /// Occurrences du bloc `block` : début, fin, et vrai pour la courante.
     pub fn in_block(&self, block: BlockId) -> Vec<(usize, usize, bool)> {
-        self.matches
-            .iter()
-            .enumerate()
-            .filter(|(_, m)| m.block == block)
+        let Some(range) = self.by_block.get(&block) else {
+            return Vec::new();
+        };
+        range
+            .clone()
+            .zip(&self.matches[range.clone()])
             .map(|(i, m)| (m.start, m.end, i == self.current))
             .collect()
+    }
+}
+
+/// Minuscule accentuée du français, sans son accent (un caractère pour un).
+pub fn unaccent(c: char) -> char {
+    match c {
+        'é' | 'è' | 'ê' | 'ë' => 'e',
+        'à' | 'â' | 'ä' => 'a',
+        'î' | 'ï' => 'i',
+        'ô' | 'ö' => 'o',
+        'ù' | 'û' | 'ü' => 'u',
+        'ç' => 'c',
+        c => c,
     }
 }
 

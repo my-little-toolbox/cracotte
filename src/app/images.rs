@@ -1,11 +1,12 @@
 //! Images du document (Ctrl+O) : en insérer une choisie dans le buffer du
 //! bas, liée ou intégrée (question à une lettre), en coller une (Ctrl+V),
+//! en copier ou en couper une (Ctrl+C, Ctrl+X) d'un document à l'autre,
 //! intégrer une image liée, en changer la taille au clavier. Le
 //! redimensionnement à la souris (poignées) est dans l'éditeur.
 
 use std::path::{Path, PathBuf};
 
-use cracotte::document::Kind;
+use cracotte::document::{Blob, Kind};
 use cracotte::picture::{self, Picture, Source};
 
 use super::*;
@@ -13,7 +14,80 @@ use super::*;
 /// Facteur d'agrandissement de Ctrl+O + (et de réduction, Ctrl+O -).
 const STEP: f32 = 1.25;
 
+/// Image copiée. Le presse-papiers du bureau n'en porte que les pixels
+/// (pour les autres programmes) ; collée dans un document de Cracotte, elle
+/// reste ce qu'elle était : fichier d'origine, taille, lien.
+pub(super) struct CopiedImage {
+    /// Texte de son bloc (taille et autres clefs).
+    text: String,
+    origin: Origin,
+    /// Reconnaissent l'image quand elle revient du presse-papiers.
+    pixels: egui::ColorImage,
+}
+
+enum Origin {
+    Embedded(Blob),
+    /// Chemin absolu : le lien se réécrit pour le document où l'on colle.
+    File(PathBuf),
+}
+
+impl CopiedImage {
+    /// `image`, venue du presse-papiers, est bien celle-ci : aux arrondis
+    /// de transparence près.
+    fn is(&self, image: &egui::ColorImage) -> bool {
+        self.pixels.size == image.size
+            && self.pixels.pixels.iter().zip(&image.pixels).all(|(a, b)| {
+                let pairs = a.to_array().into_iter().zip(b.to_array());
+                pairs.into_iter().all(|(a, b)| a.abs_diff(b) <= 2)
+            })
+    }
+}
+
 impl CracotteApp {
+    /// Ctrl+C (ou Ctrl+X, `cut`) sur une image : ses pixels vont au
+    /// presse-papiers. Une image illisible n'est ni copiée ni retirée.
+    pub(super) fn copy_image(&mut self, cut: bool) {
+        let Some((index, picture)) = self.current_image() else {
+            return;
+        };
+        let buffer = self.buffer_mut();
+        let base = buffer.path.as_deref().and_then(Path::parent);
+        let read = read_data(&buffer.doc, &picture, base).and_then(|data| picture::pixels(&data));
+        let (pixels, origin) = match (read, &picture.source) {
+            (Ok(pixels), Some(Source::File(link))) => {
+                (pixels, Origin::File(absolute(picture::resolve(link, base))))
+            }
+            (Ok(pixels), Some(Source::Embedded(name))) => {
+                (pixels, Origin::Embedded(buffer.doc.blobs[name].clone()))
+            }
+            (Ok(_), None) => return,
+            (Err(e), _) => {
+                self.message = format!("Image non copiée : {e}");
+                return;
+            }
+        };
+        let text = buffer.doc.blocks[index].text.clone();
+        if cut {
+            if let Some(caret) = cracotte::ops::remove_block(&mut buffer.doc, index) {
+                buffer.editor.current = Some(caret);
+                buffer.editor.focus(caret);
+            }
+            buffer.refresh_dirty();
+        }
+        self.clipboard = Some(egui::OutputCommand::CopyImage(pixels.clone()));
+        self.copied_image = Some(CopiedImage {
+            text,
+            origin,
+            pixels,
+        });
+        self.message = if cut {
+            "Image coupée."
+        } else {
+            "Image copiée."
+        }
+        .to_owned();
+    }
+
     /// Ctrl+O i : choisir l'image dans le buffer du bas.
     pub(super) fn ask_image(&mut self) {
         self.browse(Purpose::Image);
@@ -120,6 +194,25 @@ impl CracotteApp {
         let Some(block) = self.anchor() else {
             return;
         };
+        if let Some(copied) = self.copied_image.as_ref().filter(|c| c.is(&image)) {
+            let buffer = &mut self.buffers[self.active];
+            let Some(index) = buffer.doc.index_of(block) else {
+                return;
+            };
+            let source = match &copied.origin {
+                Origin::Embedded(blob) => Source::Embedded(buffer.doc.add_blob(blob.clone())),
+                Origin::File(path) => {
+                    let base = buffer.path.as_deref().and_then(Path::parent);
+                    Source::File(picture::link_path(path, base))
+                }
+            };
+            self.message = match &source {
+                Source::Embedded(_) => "Image collée, intégrée au document.".to_owned(),
+                Source::File(link) => format!("Image collée, liée : {link}"),
+            };
+            insert(buffer, index, picture::with_source(&copied.text, &source));
+            return;
+        }
         let (mime, data) = match picture::compress(&image) {
             Ok(found) => found,
             Err(e) => {
@@ -133,9 +226,7 @@ impl CracotteApp {
         let Some(index) = buffer.doc.index_of(block) else {
             return;
         };
-        let name = buffer
-            .doc
-            .add_blob(cracotte::document::Blob::new(mime, data));
+        let name = buffer.doc.add_blob(Blob::new(mime, data));
         let text = Picture::text(
             &Source::Embedded(name),
             Some(picture::initial_size(natural)),
@@ -239,17 +330,25 @@ fn natural_size(
     picture: &Picture,
     base: Option<&Path>,
 ) -> Result<[u32; 2], String> {
-    let data: Vec<u8> = match &picture.source {
+    picture::probe(&read_data(doc, picture, base)?).map(|(_, size)| size)
+}
+
+/// Le fichier de l'image, tel quel : du document ou du disque.
+fn read_data(
+    doc: &cracotte::Document,
+    picture: &Picture,
+    base: Option<&Path>,
+) -> Result<Vec<u8>, String> {
+    match &picture.source {
         Some(Source::Embedded(name)) => doc
             .blobs
             .get(name)
             .map(|b| b.data.to_vec())
-            .ok_or_else(|| format!("données « {name} » absentes"))?,
+            .ok_or_else(|| format!("données « {name} » absentes")),
         Some(Source::File(link)) => {
             let path = picture::resolve(link, base);
-            std::fs::read(&path).map_err(|e| format!("{} : {e}", path.display()))?
+            std::fs::read(&path).map_err(|e| format!("{} : {e}", path.display()))
         }
-        None => return Err("image sans fichier".to_owned()),
-    };
-    picture::probe(&data).map(|(_, size)| size)
+        None => Err("image sans fichier".to_owned()),
+    }
 }

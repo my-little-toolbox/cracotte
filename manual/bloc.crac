@@ -7,9 +7,17 @@ Tapez Ctrl+B puis l'une de ces touches. Échap annule.
 Un bloc est un titre, un paragraphe ou une case.
 
 ** Ctrl+B ↑ — Monter le bloc
-Échange le bloc avec celui du dessus. Un titre se déplace seul, sans sa section.
+Échange le bloc avec celui du dessus. Un titre se déplace seul, sans sa section : pour elle, voir Ctrl+B m.
 ** Ctrl+B ↓ — Descendre le bloc
 Échange le bloc avec celui du dessous.
+** Ctrl+B m — Monter la section
+La section du curseur (son titre, son texte et ses sous-titres) passe avant la précédente de même niveau, sans sortir de la section qui la contient.
+** Ctrl+B d — Descendre la section
+De même, après la suivante.
+** Ctrl+B ← — Section un niveau plus haut
+Le titre de la section du curseur et tous ses sous-titres montent d'un niveau : Titre 2 devient Titre 1. Ctrl+T + ne change que le titre.
+** Ctrl+B → — Section un niveau plus bas
+De même vers le bas, jusqu'au niveau 6.
 ** Ctrl+B h — Aide
 Affiche cette page.
 

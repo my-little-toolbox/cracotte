@@ -16,11 +16,14 @@ jamais (WYSIWYG). Mots-clés (`@title`…) **en anglais**.
    dans le fichier (`inline.rs`) ; toute modification de texte les fait
    suivre (`inline::adjust` ou `ops`).
 4. Test obligatoire : enrichir `writing_then_reading_gives_the_same_document`
-   (et `links_survive_…` pour les liens).
+   (et `links_survive_…` pour les liens), et ajouter la syntaxe aux listes
+   de `src/random_tests.rs` (lecture, écriture et modifications au hasard).
 5. Apparence : tout ce qui se voit dans `style.rs` (même rendu dans
    l'éditeur et `render.rs`), couleurs dans `DocTheme` (skill
    `reglage-theme`).
-6. Même livraison : la page concernée de `docs/format/` (une nouvelle
-   page est listée dans `docs/README.md` et `docs/format/README.md`), `exemples/demo.crac`, la page du
-   manuel concernée.
-7. La bibliothèque reste sans eframe : `cargo build --lib --no-default-features`.
+6. Un nouveau `Kind` se traite aussi dans l'éditeur (`editor.rs`), le HTML
+   (`html.rs`) et le PDF (`app/pdf/markup.rs`).
+7. Même livraison : la page concernée de `docs/format/` (une nouvelle
+   page est listée dans `docs/README.md` et `docs/format/README.md`),
+   `exemples/demo.crac`, la page du manuel concernée.
+8. La bibliothèque reste sans eframe : `cargo build --lib --no-default-features`.

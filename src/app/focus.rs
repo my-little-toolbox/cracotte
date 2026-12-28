@@ -34,19 +34,27 @@ impl CracotteApp {
             return;
         }
         let click = ctx.input(|i| {
-            i.pointer
-                .primary_pressed()
+            (i.pointer.primary_pressed() || i.pointer.secondary_pressed())
                 .then(|| i.pointer.interact_pos())
         });
         if let Some(Some(pos)) = click
             && !self.grip_rect.is_some_and(|r| r.contains(pos))
             && !self.window.contains(pos)
+            // Un menu par-dessus l'autre zone ne lui donne pas le clavier.
+            && !ctx
+                .layer_id_at(pos)
+                .is_some_and(|l| l.order == egui::Order::Foreground)
         {
             let in_pane = self.pane_rect.is_some_and(|r| r.contains(pos));
             if in_pane != self.pane_focus {
                 self.pane_focus = in_pane;
                 return;
             }
+        }
+        // Menu contextuel : l'entrée choisie rend elle-même le clavier au champ,
+        // avec sa sélection.
+        if self.context_menu.is_some() {
+            return;
         }
         let document = &self.buffers[self.active].editor;
         if let Some(Pane::Form(form)) = &mut self.pane {

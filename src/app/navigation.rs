@@ -3,7 +3,7 @@
 //! Ctrl+←, Ctrl+→), le retour à la position d'avant un saut (Ctrl+T p), et
 //! la réorganisation des sections depuis le plan.
 
-use cracotte::outline::{self, Step};
+use cracotte::outline::Step;
 
 use super::*;
 
@@ -15,7 +15,9 @@ impl CracotteApp {
     pub(super) fn current_heading(&self) -> Option<BlockId> {
         let buffer = self.buffer();
         let caret = buffer.editor.current.filter(|_| !buffer.editor.in_title)?;
-        let index = outline::heading_of(&buffer.doc, buffer.doc.index_of(caret.block)?)?;
+        let index = buffer
+            .doc
+            .entry_heading(buffer.doc.index_of(caret.block)?)?;
         Some(buffer.doc.blocks[index].id)
     }
 
@@ -215,6 +217,49 @@ impl CracotteApp {
         self.outline_message(&note);
     }
 
+    /// Titre de la section du curseur.
+    fn caret_section(&mut self) -> Option<usize> {
+        let buffer = self.buffer();
+        let found = buffer
+            .editor
+            .current
+            .filter(|_| !buffer.editor.in_title)
+            .and_then(|c| buffer.doc.index_of(c.block))
+            .and_then(|index| buffer.doc.entry_heading(index));
+        if found.is_none() {
+            self.message = "Le curseur n'est dans aucune section.".to_owned();
+        }
+        found
+    }
+
+    /// Ctrl+B m ou Ctrl+B d : la section du curseur passe avant la
+    /// précédente de même niveau, ou après la suivante. Le curseur la suit.
+    pub(super) fn section_move(&mut self, delta: i32) {
+        let Some(index) = self.caret_section() else {
+            return;
+        };
+        let buffer = self.buffer_mut();
+        if cracotte::ops::move_section(&mut buffer.doc, index, delta).is_some() {
+            buffer.refresh_dirty();
+            self.focus_document();
+        } else {
+            self.message = no_sibling(delta).to_owned();
+        }
+    }
+
+    /// Ctrl+B ← ou Ctrl+B → : la section du curseur change de niveau.
+    pub(super) fn section_level(&mut self, delta: i32) {
+        let Some(index) = self.caret_section() else {
+            return;
+        };
+        let buffer = self.buffer_mut();
+        if cracotte::ops::shift_section(&mut buffer.doc, index, delta) {
+            buffer.refresh_dirty();
+        } else {
+            self.message = no_level();
+        }
+    }
+
     /// Alt+↑ ou Alt+↓ dans le plan : la section choisie passe avant la
     /// précédente de même niveau, ou après la suivante.
     pub(super) fn outline_move(&mut self, delta: i32) {
@@ -228,11 +273,7 @@ impl CracotteApp {
             self.preview_outline();
             self.outline_message("");
         } else {
-            self.outline_message(if delta < 0 {
-                "Pas de section de même niveau au-dessus, dans la même section."
-            } else {
-                "Pas de section de même niveau en dessous, dans la même section."
-            });
+            self.outline_message(no_sibling(delta));
         }
     }
 
@@ -248,10 +289,22 @@ impl CracotteApp {
             self.list_follow = true;
             self.outline_message("");
         } else {
-            self.outline_message(&format!(
-                "Niveau impossible : les titres vont du niveau 1 au niveau {}.",
-                cracotte::document::MAX_LEVEL
-            ));
+            self.outline_message(&no_level());
         }
     }
+}
+
+fn no_sibling(delta: i32) -> &'static str {
+    if delta < 0 {
+        "Pas de section de même niveau au-dessus, dans la même section."
+    } else {
+        "Pas de section de même niveau en dessous, dans la même section."
+    }
+}
+
+fn no_level() -> String {
+    format!(
+        "Niveau impossible : les titres vont du niveau 1 au niveau {}.",
+        cracotte::document::MAX_LEVEL
+    )
 }

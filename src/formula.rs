@@ -184,7 +184,18 @@ fn parse_target(text: &str) -> Option<Target> {
     }
 }
 
+/// Longueur d'une expression, au plus : lue et calculée en descendant dans
+/// ses opérations, une expression démesurée épuiserait la pile.
+const MAX_LENGTH: usize = 1000;
+/// Plus grand numéro de rangée ou de colonne, et plus grand décalage.
+const MAX_NUMBER: usize = 1_000_000;
+
 fn parse_expr(text: &str) -> Result<Expr, String> {
+    if text.len() > MAX_LENGTH {
+        return Err(format!(
+            "Formule trop longue ({MAX_LENGTH} signes au plus)."
+        ));
+    }
     let mut p = Parser::new(text);
     let expr = p.sum();
     match expr {
@@ -246,7 +257,7 @@ impl<'a> Parser<'a> {
             self.at += 1;
         }
         let text: String = self.chars[start..self.at].iter().collect();
-        text.parse().ok()
+        text.parse().ok().filter(|&n| n <= MAX_NUMBER)
     }
 
     /// `+2`, `-1` juste à cette place (sans espace).
@@ -847,5 +858,107 @@ mod tests {
             "$3=$2*$1+$-1+@2$2"
         );
         assert_eq!(renumber("@2$1=@-1", &|_| Some(5), &same), "@5$1=@-1");
+    }
+
+    /// Bornes, plages et références de toutes sortes, sur un même tableau.
+    #[test]
+    fn every_kind_of_reference_is_computed() {
+        let table = "a\tb\tc\n1\t2\t\n3\t4\t\n5\t6\t";
+        for (formula, expected) in [
+            ("@2$3=vmin(@I..@>$1)", "1"),
+            ("@2$3=vmax($<..$2)", "2"),
+            ("@2$3=vsum($-2..$-1)", "3"),
+            ("@2$3=@+1$1", "3"),
+            ("@3$3=@-1$-1", "2"),
+            ("@3$3=@0$1", "3"),
+            ("@3$3=@>-1$1", "3"),
+            ("@2$3=@<+2$2", "4"),
+            ("@4$3=vsum(@-I$1..@0$1)", "9"),
+            ("@4$3=vmean(@-I$1..@0$1)", "3"),
+            ("@>$>=vcount(@I$1..@>$2)", "6"),
+            ("@2$3=2^3^2", "512"),
+            ("@2$3=1.5e2+1e-1;%.1f", "150.1"),
+            ("@2$3=7/2;%d", "4"),
+            ("@2$3=vsum(4)", "4"),
+            ("@2$3=vmean(@1$1..@1$2)", "0"),
+            ("@2$3=@1$>", "c"),
+            ("@2$3= ( 1 + 2 ) * 3 ", "9"),
+        ] {
+            let (grid, errors) = run(table, &[1], &[formula]);
+            assert!(errors.is_empty(), "{formula} : {errors:?}");
+            let cell = match target_of(formula).unwrap() {
+                Target::Field(r, c) => &grid[r - 1][c - 1],
+                _ => grid.last().unwrap().last().unwrap(),
+            };
+            assert_eq!(cell, expected, "{formula}");
+        }
+    }
+
+    #[test]
+    fn what_cannot_be_computed_says_why() {
+        for (formula, why) in [
+            ("$3=@I$1", "Un trait n'est pas une cellule."),
+            ("$3=vsum(@IIII..@>)", "Trait introuvable."),
+            ("$3=@1$1..@2$1", "Une plage seule"),
+            ("$3=1+@1$1..@2$1", "Une plage ne s'emploie que"),
+            ("$3=vmin(@1$1..@1$1)", "Résultat infini."),
+            ("$3=@9$9", "hors du tableau"),
+            ("$3=1+@1$1", "n'est pas un nombre"),
+        ] {
+            let (_, errors) = run("a\tb\tc\n1\t2\t", &[1], &[formula]);
+            assert!(
+                errors.iter().any(|e| e.contains(why)),
+                "{formula} : {errors:?}"
+            );
+        }
+        let (formulas, errors) = read(&["$1=2 :: $2 :: @0$1=3 :: $1=)"]);
+        assert_eq!((formulas.len(), errors.len()), (1, 3), "{errors:?}");
+        // Cible hors du tableau : rien à remplir, rien ne casse.
+        for formula in ["$9=1", "@9$1=1", "@1$9=1", "@>$9=1"] {
+            let (grid, _) = run("a", &[], &[formula]);
+            assert_eq!(grid, [["a"]], "{formula}");
+        }
+    }
+
+    /// Une formule vient d'un fichier : ni un nombre démesuré ni des
+    /// milliers de parenthèses ne doivent arrêter l'application.
+    #[test]
+    fn hostile_formulas_are_refused() {
+        for n in [
+            "9223372036854775807",
+            "9223372036854775808",
+            "99999999999999999999",
+        ] {
+            for formula in [
+                "@-N", "@+N", "$-N", "$+N", "@>+N", "@>-N", "@N$N", "@<..@>-N",
+            ] {
+                let formula = format!("$1=vsum({})", formula.replace('N', n));
+                let (formulas, _) = read(&[&formula]);
+                let _ = recalculate(&mut rows("1\t2"), &Table::default(), &formulas);
+            }
+        }
+        for deep in ["(", "-", "2^", "vsum(", "1+", "1*"] {
+            assert!(Formula::parse(&format!("$1={}1", deep.repeat(200_000))).is_err());
+        }
+        assert!(Formula::parse(&format!("$1={}1{}", "(".repeat(20), ")".repeat(20))).is_ok());
+        // Une longue somme n'est pas une expression profonde pour autant.
+        let long = format!("$1=1{}", "+1".repeat(400));
+        assert_eq!(run("a", &[], &[&long]).0, [["401"]]);
+    }
+
+    /// N'importe quels signes : une erreur au pire, jamais un arrêt.
+    #[test]
+    fn random_formulas_never_break() {
+        const SIGNS: [&str; 24] = [
+            "$", "@", "1", "2", "0", ">", "<", "I", "+", "-", "*", "/", "^", "(", ")", "..",
+            "vsum(", "vmin(", "=", ";%.2f", ".", "e", " ", "é",
+        ];
+        let mut r = crate::random_tests::Random::new(1);
+        for _ in 0..20_000 {
+            let body: String = (0..r.below(12)).map(|_| r.pick(&SIGNS)).collect();
+            let (formulas, _) = read(&[&format!("$1={body}"), &body]);
+            recalculate(&mut rows("1\t2\n\tx"), &Table::default(), &formulas);
+            renumber(&body, &|n| Some(n + 1), &|_| None);
+        }
     }
 }

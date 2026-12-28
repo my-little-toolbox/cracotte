@@ -433,7 +433,7 @@ pub fn from_text(text: &str) -> (Vec<Vec<String>>, Vec<usize>) {
 }
 
 /// `|---+---|`, `|-----|`, `|:--|--:|` (Markdown) : un trait.
-pub fn is_rule_line(line: &str) -> bool {
+fn is_rule_line(line: &str) -> bool {
     let line = line.trim();
     line.starts_with("|-") || line.starts_with("|:-") && line.chars().all(|c| "|:-+ ".contains(c))
 }

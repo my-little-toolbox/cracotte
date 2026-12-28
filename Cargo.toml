@@ -17,6 +17,11 @@ name = "cracotte"
 path = "src/main.rs"
 required-features = ["app"]
 
+[[test]]
+name = "cli"
+path = "tests/cli.rs"
+required-features = ["app"]
+
 [features]
 default = ["app"]
 # L'application de bureau (fenêtre, menus, édition).

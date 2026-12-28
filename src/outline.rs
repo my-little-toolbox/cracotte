@@ -52,31 +52,6 @@ pub fn entries(doc: &Document) -> Vec<Entry> {
     out
 }
 
-/// Titre de la section où se trouve le bloc `index` : lui-même s'il en est
-/// un, sinon le dernier titre au-dessus.
-pub fn heading_of(doc: &Document, index: usize) -> Option<usize> {
-    (0..=index.min(doc.blocks.len().checked_sub(1)?))
-        .rev()
-        .find(|&i| level(doc, i).is_some())
-}
-
-/// Titres qui contiennent le titre `index`, du plus proche au plus loin.
-pub fn ancestors(doc: &Document, index: usize) -> Vec<usize> {
-    let mut out = Vec::new();
-    let Some(mut current) = level(doc, index) else {
-        return out;
-    };
-    for i in (0..index).rev() {
-        if let Some(l) = level(doc, i)
-            && l < current
-        {
-            out.push(i);
-            current = l;
-        }
-    }
-    out
-}
-
 /// D'un titre à l'autre.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Step {
@@ -108,7 +83,7 @@ pub fn step(
         Step::Next => (after..len).find(|&i| heading(i).is_some()),
         Step::Previous => (0..from?).rev().find(|&i| heading(i).is_some()),
         Step::Forward => {
-            let Some(own) = from.and_then(|f| heading_of(doc, f)) else {
+            let Some(own) = from.and_then(|f| doc.entry_heading(f)) else {
                 return (after..len).find(|&i| heading(i).is_some());
             };
             let top = level(doc, own)?;
@@ -116,7 +91,7 @@ pub fn step(
         }
         Step::Back => {
             let from = from?;
-            let own = heading_of(doc, from)?;
+            let own = doc.entry_heading(from)?;
             if own != from {
                 return (0..from).rev().find(|&i| heading(i).is_some());
             }
@@ -173,15 +148,12 @@ mod tests {
                 ("C", "3", false),
             ]
         );
+        assert_eq!(texts(&doc, &doc.ancestors(index(&doc, "A1x"))), ["A", "A1"]);
         assert_eq!(
-            texts(&doc, &ancestors(&doc, index(&doc, "A1x"))),
-            ["A1", "A"]
-        );
-        assert_eq!(
-            heading_of(&doc, index(&doc, "texte a2")),
+            doc.entry_heading(index(&doc, "texte a2")),
             Some(index(&doc, "A2"))
         );
-        assert_eq!(heading_of(&doc, 0), None);
+        assert_eq!(doc.entry_heading(0), None);
     }
 
     fn walk(doc: &Document, from: &str, steps: &[Step]) -> Vec<String> {

@@ -30,6 +30,8 @@ use egui::{
     TextBuffer, TextEdit, Ui, Vec2, vec2,
 };
 
+use crate::context::{self, ContextClick, Target};
+use crate::date::Date;
 use crate::document::{BlockId, Document, Kind, Marker};
 use crate::fold::{Cycle, Folds, Global};
 use crate::ops::{self, Caret, Op};
@@ -64,6 +66,8 @@ pub struct EditorState {
     /// Cible du lien que l'utilisateur vient de suivre (clic, Entrée), à
     /// ouvrir par l'application.
     pub followed: Option<String>,
+    /// Clic droit à l'instant : l'application ouvre son menu contextuel.
+    pub context: Option<ContextClick>,
     /// Lecture seule : curseur, sélection, liens et repli, sans modification.
     pub read_only: bool,
     /// Un champ de ce document a le clavier (mis à jour à chaque image).
@@ -176,15 +180,16 @@ pub fn apply(doc: &mut Document, state: &mut EditorState, op: Op) -> bool {
     result.is_some()
 }
 
+/// Bloc où se trouve le curseur ; `None` dans le titre du document.
+fn current_index(doc: &Document, state: &EditorState) -> Option<usize> {
+    let caret = state.current.filter(|_| !state.in_title)?;
+    doc.index_of(caret.block)
+}
+
 /// Le curseur est dans un bloc de code modifiable : Tab et Maj+Tab
 /// l'indentent au lieu de replier.
 pub fn in_code(doc: &Document, state: &EditorState) -> bool {
-    !state.read_only
-        && !state.in_title
-        && state
-            .current
-            .and_then(|c| doc.index_of(c.block))
-            .is_some_and(|i| doc.blocks[i].kind == Kind::Code)
+    !state.read_only && current_index(doc, state).is_some_and(|i| doc.blocks[i].kind == Kind::Code)
 }
 
 /// Tab (`1`) ou Maj+Tab (`-1`) dans un bloc de code : indentation au
@@ -218,10 +223,7 @@ pub fn indent_code(doc: &mut Document, state: &mut EditorState, delta: i32) -> b
 /// l'imbriquent et le désimbriquent au lieu de replier.
 pub fn in_list(doc: &Document, state: &EditorState) -> bool {
     !state.read_only
-        && !state.in_title
-        && state
-            .current
-            .and_then(|c| doc.index_of(c.block))
+        && current_index(doc, state)
             .is_some_and(|i| matches!(doc.blocks[i].kind, Kind::Item { .. }))
 }
 
@@ -233,10 +235,7 @@ pub fn in_table(doc: &Document, state: &EditorState) -> bool {
 
 /// Bloc du tableau où se trouve le curseur.
 pub fn table_index(doc: &Document, state: &EditorState) -> Option<usize> {
-    if state.in_title {
-        return None;
-    }
-    let index = doc.index_of(state.current?.block)?;
+    let index = current_index(doc, state)?;
     (doc.blocks[index].kind == Kind::Table).then_some(index)
 }
 
@@ -356,12 +355,9 @@ fn visible_headings(doc: &Document, state: &EditorState) -> Vec<usize> {
 /// mène `step` (titres visibles seulement), montré en haut s'il était hors
 /// de la vue. Faux s'il n'y en a pas.
 pub fn heading_step(doc: &Document, state: &mut EditorState, step: outline::Step) -> bool {
-    let from = state
-        .current
-        .filter(|_| !state.in_title)
-        .and_then(|c| doc.index_of(c.block));
+    let from = current_index(doc, state);
     let visible = visible_headings(doc, state);
-    let Some(target) = outline::step(doc, from, step, |i| visible.contains(&i)) else {
+    let Some(target) = outline::step(doc, from, step, |i| visible.binary_search(&i).is_ok()) else {
         return false;
     };
     let caret = Caret {
@@ -488,6 +484,7 @@ pub fn show(ui: &mut Ui, doc: &mut Document, theme: &DocTheme, state: &mut Edito
     // Clic sur une case ou sur l'état d'un titre : appliqué après l'image.
     let mut clicked: Option<(usize, Op)> = None;
     let mut previous = None;
+    let today = Date::today();
     for (position, line) in lines.iter().enumerate() {
         let id = block_id(doc.blocks[line.index].id);
         let focused = ui.memory(|m| m.has_focus(id));
@@ -505,7 +502,7 @@ pub fn show(ui: &mut Ui, doc: &mut Document, theme: &DocTheme, state: &mut Edito
         let kind = doc.blocks[line.index].kind;
         ui.add_space(style::space_before(kind, previous, theme));
         previous = Some(kind);
-        changed |= block(ui, doc, line, id, theme, state, &mut clicked);
+        changed |= block(ui, doc, line, id, (theme, today), state, &mut clicked);
     }
     if let Some((index, op)) = clicked {
         changed |= ops::apply(doc, index, 0, op).is_some();
@@ -555,7 +552,7 @@ fn title(
     } else {
         &mut doc.title
     };
-    let output = (TextEdit::singleline(text)
+    let mut output = (TextEdit::singleline(text)
         .id(id)
         .frame(Frame::new())
         .margin(Margin::ZERO)
@@ -569,6 +566,8 @@ fn title(
         ))
     .show(ui);
     cursor.paint(ui, &output, theme.cursor, theme.background);
+    let click = context::field(ui, &mut output, !state.read_only);
+    state.context = click.or(state.context);
     let response = output.response;
     if std::mem::take(&mut state.title_focus_request) {
         response.request_focus();
@@ -596,7 +595,7 @@ fn block(
     doc: &mut Document,
     line: &Visible,
     id: Id,
-    theme: &DocTheme,
+    (theme, today): (&DocTheme, Date),
     state: &mut EditorState,
     clicked: &mut Option<(usize, Op)>,
 ) -> bool {
@@ -607,7 +606,7 @@ fn block(
     let task = line.task_label(ui, doc, theme);
     let progress = line.progress_galley(ui, doc, theme);
     let badges = line.badges(ui, doc, theme);
-    let planning = line.planning_galley(ui, doc, crate::date::Date::today(), theme);
+    let planning = line.planning_galley(ui, doc, today, theme);
     let number = doc.item_number(line.index);
     let block = &mut doc.blocks[line.index];
     let block_task = block.task;
@@ -755,7 +754,7 @@ fn block(
             cursor.paint(ui, &output, theme.cursor, under);
             output
         };
-        let output = if kind.is_quoted() {
+        let mut output = if kind.is_quoted() {
             let frame = style::quote_frame(kind, theme).show(ui, |ui| field(ui));
             style::quote_decor(ui.painter(), frame.response.rect, kind, theme);
             frame.inner
@@ -787,6 +786,8 @@ fn block(
             }
         }
 
+        let click = context::field(ui, &mut output, !fixed_text);
+        state.context = click.or(state.context);
         track(ui, &output, block.id, (request, reveal), theme, state);
     });
     // Dates du titre (Ctrl+J p, Ctrl+J e), sur la ligne suivante, alignées
@@ -926,8 +927,10 @@ fn code(
             output
         });
         style::code_label(ui.painter(), frame.response.rect, &block.lang, theme);
-        let output = frame.inner;
+        let mut output = frame.inner;
         changed |= output.response.changed();
+        let click = context::field(ui, &mut output, !state.read_only);
+        state.context = click.or(state.context);
         track(ui, &output, block_id, (request, reveal), theme, state);
     });
     changed
@@ -989,7 +992,7 @@ fn table(
         } else {
             &mut block.text
         };
-        let output = TextEdit::multiline(text)
+        let mut output = TextEdit::multiline(text)
             .id(id)
             .frame(Frame::new())
             .margin(Margin::ZERO)
@@ -1018,10 +1021,14 @@ fn table(
             block.follow_text(&before);
             edited_at = output.cursor_range.map(|r| r.primary.index.0);
         }
-        // Un clic dans une cellule y met le curseur : egui le mettrait
+        let click = context::field(ui, &mut output, !state.read_only);
+        state.context = click.or(state.context);
+        // Un clic (droit aussi, hors de la sélection) dans une cellule y met le curseur : egui le mettrait
         // parfois dans la suivante (la tabulation qui les sépare, invisible,
         // occupe la droite d'une cellule courte).
-        if output.response.clicked()
+        let placed = output.response.clicked()
+            || click.is_some_and(|c| c.target == Target::Text { selection: None });
+        if placed
             && let (Some(pos), Some(range)) =
                 (output.response.interact_pointer_pos(), output.cursor_range)
             && let Some((cell, left)) =
@@ -1129,7 +1136,17 @@ fn image(
             }
             Err(message) => style::missing_image(ui.painter(), rect, message, theme),
         }
-        if response.clicked() || request.is_some() {
+        if response.secondary_clicked()
+            && let Some(at) = response.interact_pointer_pos()
+        {
+            state.context = Some(ContextClick {
+                field: id,
+                at,
+                target: Target::Image,
+                editable: !state.read_only,
+            });
+        }
+        if response.clicked() || response.secondary_clicked() || request.is_some() {
             response.request_focus();
             state.focus_request = None;
         }

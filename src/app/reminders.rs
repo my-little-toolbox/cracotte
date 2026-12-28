@@ -59,11 +59,21 @@ impl Reminders {
             return Tick::default();
         }
         self.next_check = Some(now_instant + PERIOD);
+        self.check(buffers, files, minutes, date::now())
+    }
+
+    /// Ce qui approche à l'instant `today`, `now`.
+    fn check(
+        &mut self,
+        buffers: &[Buffer],
+        files: &[PathBuf],
+        minutes: u32,
+        (today, now): (Date, Time),
+    ) -> Tick {
         self.files.reload();
         self.files.sync(files, buffers);
         let sources = self.files.sources(buffers);
         let docs: Vec<&Document> = sources.iter().map(|s| s.doc).collect();
-        let (today, now) = date::now();
         let day = cracotte::agenda::days(&docs, today, 1, today).remove(0);
 
         let mut messages = Vec::new();
@@ -133,6 +143,10 @@ fn deadline_summary(due: usize, late: usize) -> String {
 /// Notification du bureau, sans attendre ; sans `notify-send`, la barre
 /// d'état suffit.
 fn notify(text: &str) {
+    // Les essais n'affichent rien sur le bureau.
+    if cfg!(test) {
+        return;
+    }
     let text = text.to_owned();
     std::thread::spawn(move || {
         let _ = std::process::Command::new("notify-send")
@@ -149,7 +163,7 @@ fn notify(text: &str) {
 
 #[cfg(test)]
 mod tests {
-    use super::deadline_summary;
+    use super::*;
 
     #[test]
     fn the_summary_counts_deadlines() {
@@ -159,5 +173,42 @@ mod tests {
             deadline_summary(2, 1),
             "2 échéances aujourd'hui, 1 en retard"
         );
+    }
+
+    #[test]
+    fn a_meeting_is_announced_once_when_it_comes_near() {
+        let dir = std::env::temp_dir().join(format!("cracotte-rappels-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let file = dir.join("agenda.crac");
+        std::fs::write(
+            &file,
+            "* TODO Réunion\nSCHEDULED: <2026-03-02 10:00>\n* TODO Rendre\nDEADLINE: <2026-03-01>\n",
+        )
+        .unwrap();
+        let files = [file];
+        let mut reminders = Reminders::default();
+        let mut at = |hour, minute, minutes| {
+            let now = (
+                Date::new(2026, 3, 2).unwrap(),
+                Time::new(hour, minute).unwrap(),
+            );
+            reminders.check(&[], &files, minutes, now)
+        };
+        // Au démarrage : le bilan des échéances, une seule fois.
+        let first = at(9, 0, 10);
+        assert_eq!(
+            first.message.as_deref(),
+            Some("Agenda : 1 échéance dépassée (Ctrl+R a).")
+        );
+        assert!(first.recall);
+        assert_eq!(at(9, 49, 10).message, None);
+        // Rappels coupés : rien, même à l'heure.
+        assert_eq!(at(9, 55, 0).message, None);
+        assert_eq!(
+            at(9, 55, 10).message.as_deref(),
+            Some("Rappel : 10:00 Réunion (dans 5 min)")
+        );
+        assert_eq!(at(10, 0, 10).message, None);
+        std::fs::remove_dir_all(&dir).unwrap();
     }
 }

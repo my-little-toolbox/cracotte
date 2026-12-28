@@ -10,10 +10,12 @@ use cracotte::theme::Theme;
 use eframe::egui::containers::menu::{MenuConfig, menu_style};
 use eframe::egui::style::StyleModifier;
 use eframe::egui::{
-    Button, Context, InnerResponse, Margin, MenuBar, Popup, Response, Stroke, Ui, vec2,
+    Align, Button, Context, Id, InnerResponse, LayerId, Layout, Margin, MenuBar, Popup, PopupKind,
+    Pos2, Response, SetOpenCommand, Stroke, Ui, vec2,
 };
 
 use super::cde;
+use super::context_actions::{Groups, Item};
 use super::keymap::{self, Menu};
 use super::window_frame::Action;
 use super::{Command, CracotteApp};
@@ -173,6 +175,54 @@ pub fn window(button: &Response, maximized: bool) -> Option<Action> {
             frame_bevel(ui);
         });
     chosen
+}
+
+/// Ce qu'est devenu le menu contextuel à cette image.
+pub struct Shown {
+    pub open: bool,
+    pub chosen: Option<Command>,
+}
+
+/// Menu contextuel `id`, au point `at` ; `new` : il s'ouvre.
+pub fn context(ctx: &Context, id: Id, at: Pos2, new: bool, groups: Groups) -> Shown {
+    let mut chosen = None;
+    let shown = Popup::new(id, ctx.clone(), at, LayerId::background())
+        .kind(PopupKind::Menu)
+        .layout(Layout::top_down_justified(Align::Min))
+        .open_memory(new.then_some(SetOpenCommand::Bool(true)))
+        .style(look(ctx))
+        .show(|ui| {
+            context_groups(ui, groups, &mut chosen);
+            frame_bevel(ui);
+        });
+    Shown {
+        open: shown.is_some(),
+        chosen,
+    }
+}
+
+fn context_groups(ui: &mut Ui, groups: Groups, chosen: &mut Option<Command>) {
+    let groups = groups.into_iter().filter(|g| !g.is_empty());
+    for (index, group) in groups.enumerate() {
+        if index > 0 {
+            cde::menu_separator(ui);
+        }
+        for line in group {
+            match line {
+                Item::Sub(title, groups) => {
+                    menu(ui, title, |ui| context_groups(ui, groups, chosen));
+                }
+                Item::Action(entry) => {
+                    let button = Button::new(entry.label).shortcut_text(entry.keys);
+                    let response = ui.add_enabled_ui(entry.enabled, |ui| item(ui, button));
+                    if response.inner.clicked() {
+                        *chosen = Some(entry.command);
+                        ui.close();
+                    }
+                }
+            }
+        }
+    }
 }
 
 /// Menu de la barre, ou sous-menu : le contenu est entouré du relief des

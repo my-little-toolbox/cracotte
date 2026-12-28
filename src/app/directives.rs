@@ -60,7 +60,7 @@ impl CracotteApp {
                 return;
             }
         };
-        let Some(index) = self.buffers.iter().position(|b| b.id == prompt.buffer) else {
+        let Some(index) = self.position_of(prompt.buffer) else {
             self.message = "Le document de cette instruction est fermé.".to_owned();
             return;
         };
@@ -103,7 +103,7 @@ impl CracotteApp {
             }
         };
         let (buffer_id, block_id) = (form.buffer, form.block);
-        let Some(index) = self.buffers.iter().position(|b| b.id == buffer_id) else {
+        let Some(index) = self.position_of(buffer_id) else {
             self.message = "Le document de cette instruction est fermé.".to_owned();
             return;
         };

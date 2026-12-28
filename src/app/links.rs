@@ -63,6 +63,10 @@ fn place(path: &str, base: Option<&Path>) -> PathBuf {
 /// Ouvre `what` (fichier ou adresse) avec l'application du système, sans
 /// attendre qu'elle se ferme.
 pub fn xdg_open(what: &std::ffi::OsStr) -> std::io::Result<()> {
+    // Les essais n'ouvrent rien sur le bureau.
+    if cfg!(test) {
+        return Ok(());
+    }
     let mut child = Command::new("xdg-open")
         .arg(what)
         .stdin(Stdio::null())

@@ -5,7 +5,7 @@
 
 use cracotte::formula::Target;
 use cracotte::ops::TableOp;
-use cracotte::table::Sort;
+use cracotte::table::{Sort, grid, locate, position};
 
 use super::*;
 
@@ -111,10 +111,18 @@ impl CracotteApp {
                 }
             }
             TableAsk::Formula(target) => {
+                // Les cellules calculées changent de longueur : le curseur
+                // reste dans la sienne.
+                let caret = buffer.editor.current.filter(|c| c.block == prompt.block);
+                let cell = caret.map(|c| locate(&buffer.doc.blocks[index].text, c.at));
                 let result =
                     cracotte::ops::set_formula(&mut buffer.doc, index, target, &prompt.input);
-                if let Some(caret) = buffer.editor.current {
-                    buffer.editor.focus(caret);
+                if let Some((cell, offset)) = cell {
+                    let rows = grid(&buffer.doc.blocks[index].text);
+                    buffer.editor.focus(cracotte::ops::Caret {
+                        block: prompt.block,
+                        at: position(&rows, cell, offset),
+                    });
                 }
                 buffer.refresh_dirty();
                 let name = target.write();
@@ -153,7 +161,7 @@ impl CracotteApp {
         key: Sort,
         reverse: bool,
     ) {
-        let Some(position) = self.buffers.iter().position(|b| b.id == buffer) else {
+        let Some(position) = self.position_of(buffer) else {
             return;
         };
         self.switch_to(position);
@@ -193,7 +201,7 @@ impl CracotteApp {
             format!("Somme de {count} cellule(s) : {sum} (copiée).")
         };
         if count > 0 {
-            self.clipboard = Some(sum);
+            self.clipboard = Some(egui::OutputCommand::CopyText(sum));
         }
     }
 

@@ -21,6 +21,7 @@
 
 pub mod agenda;
 pub mod code;
+pub mod context;
 pub mod date;
 pub mod document;
 pub mod editor;
@@ -42,6 +43,8 @@ pub mod table;
 pub mod theme;
 
 mod parse;
+#[cfg(test)]
+mod random_tests;
 
 pub use document::Document;
 pub use parse::{parse, serialize, serialize_content};

@@ -12,6 +12,23 @@ impl CracotteApp {
     /// d'accueil, formulaire, Tab et Maj+Tab, puis Échap et les touches du
     /// buffer du bas. Une touche traitée est retirée du flot d'entrée.
     pub(super) fn read_input(&mut self, ctx: &egui::Context, raw_input: &mut egui::RawInput) {
+        // Menu ouvert : Échap le ferme (egui), sans rien faire d'autre ; le
+        // clavier revient ensuite au document (`settle_menu_focus`) ou au champ
+        // du menu contextuel ; une saisie de la barre d'état reste ouverte.
+        if egui::Popup::is_any_open(ctx)
+            && raw_input.events.iter().any(|event| {
+                matches!(
+                    event,
+                    egui::Event::Key {
+                        key: egui::Key::Escape,
+                        pressed: true,
+                        ..
+                    }
+                )
+            })
+        {
+            return;
+        }
         // Question à une lettre : toute frappe lui revient, rien n'atteint
         // le document.
         if let Some(Prompt::Ask(question)) = &self.prompt {
@@ -105,22 +122,6 @@ impl CracotteApp {
             });
             return;
         }
-        // Menu ouvert : Échap le ferme (egui), sans rien faire d'autre ; le
-        // clavier revient ensuite au document (`settle_menu_focus`).
-        if egui::Popup::is_any_open(ctx)
-            && raw_input.events.iter().any(|event| {
-                matches!(
-                    event,
-                    egui::Event::Key {
-                        key: egui::Key::Escape,
-                        pressed: true,
-                        ..
-                    }
-                )
-            })
-        {
-            return;
-        }
         let had_prefix = self.chords.pending().is_some();
         for outcome in self.chords.filter(&mut raw_input.events) {
             match outcome {
@@ -191,6 +192,23 @@ impl CracotteApp {
                     false
                 }
                 _ => true,
+            });
+        }
+        // Ctrl+C et Ctrl+X sur une image sélectionnée ; sur du texte, egui
+        // s'en charge.
+        let on_image = !self.pane_focus
+            && !self.welcome
+            && !self.buffer().editor.in_title
+            && self.current_kind() == Some(Kind::Image);
+        if on_image {
+            raw_input.events.retain(|event| {
+                let cut = match event {
+                    egui::Event::Copy => false,
+                    egui::Event::Cut => true,
+                    _ => return true,
+                };
+                self.queued.push(Command::CopyImage(cut));
+                false
             });
         }
         // Ctrl+V avec une image dans le presse-papiers (pas de texte) : elle

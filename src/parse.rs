@@ -299,9 +299,14 @@ fn write(doc: &Document, without_view: bool) -> String {
     // Dernier bloc de texte écrit : une ligne vide le sépare du suivant ou
     // non, par-dessus ses instructions.
     let mut previous_text: Option<Kind> = None;
-    // Un paragraphe vide ne s'écrit pas : il ne se relirait pas.
-    let blocks = doc.blocks.iter().enumerate().filter(|(_, b)| {
-        !(b.kind == Kind::Paragraph && b.text.is_empty())
+    // Un paragraphe vide ne s'écrit pas, sauf s'il porte des instructions :
+    // sans lui, elles passeraient au bloc précédent.
+    let carries = |index: usize| {
+        (doc.blocks[index + 1..doc.attached_end(index)].iter())
+            .any(|b| !(without_view && crate::instruction::is_view(b)))
+    };
+    let blocks = doc.blocks.iter().enumerate().filter(|(index, b)| {
+        (b.kind != Kind::Paragraph || !b.text.is_empty() || carries(*index))
             && !(without_view && crate::instruction::is_view(b))
     });
     for (index, block) in blocks {
@@ -326,6 +331,7 @@ fn write(doc: &Document, without_view: bool) -> String {
             out.push('\n');
         }
         match block.kind {
+            Kind::Paragraph if block.text.is_empty() => out.push_str("\\\n"),
             Kind::Paragraph => {
                 for line in written(block).split('\n') {
                     out.push_str(&escape(line));
@@ -1140,6 +1146,21 @@ C++	`b`"
                 .collect::<Vec<_>>()
         };
         assert_eq!(view(&back), view(&doc));
+    }
+
+    /// Un paragraphe vidé garde ses instructions : elles ne passent pas au
+    /// bloc d'avant.
+    #[test]
+    fn an_empty_paragraph_keeps_its_instructions() {
+        let mut doc = Document::default();
+        doc.push(Kind::Paragraph, "texte".into());
+        doc.push(Kind::Paragraph, String::new());
+        doc.push(Kind::Directive { local: true }, "note x".into());
+        let text = serialize(&doc);
+        assert_eq!(text, "texte\n\n\\\n@note x\n");
+        let back = parse(&text);
+        assert_eq!(back.blocks.len(), 3);
+        assert_eq!(back.attached_end(1), 3);
     }
 
     #[test]

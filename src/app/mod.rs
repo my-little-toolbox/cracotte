@@ -15,7 +15,9 @@
 //! `layout` (mise en page), `focus` (zone qui a le clavier), `session`
 //! (ouvrir, enregistrer, fermer, quitter), `prompts` (saisies sur le
 //! document), `directives` (formulaire d'une instruction),
-//! `agenda_actions` (agenda), `images` (images du document), `navigation`
+//! `context_menu` et `context_actions` (clic droit), `agenda_actions` (agenda), `images` (images du document), `publish`,
+//! `pdf` et `deploy` (exports et mise en ligne, dans leur fil : `job`),
+//! `navigation`
 //! (plan du document, d'un titre à l'autre) et `themes` (préférences et
 //! thème).
 
@@ -29,6 +31,8 @@ mod cde;
 mod code;
 mod command;
 mod conf;
+mod context_actions;
+mod context_menu;
 mod crypt;
 mod deploy;
 mod directives;
@@ -39,6 +43,7 @@ mod form;
 mod help;
 mod images;
 mod input;
+mod job;
 mod keymap;
 mod layout;
 mod links;
@@ -58,6 +63,8 @@ mod reminders;
 mod scrollbar;
 mod session;
 mod table;
+#[cfg(test)]
+mod tests;
 mod themes;
 mod welcome;
 mod window_frame;
@@ -131,9 +138,17 @@ pub struct CracotteApp {
     chords: keymap::Chords,
     /// Commandes reconnues par `raw_input_hook`, exécutées à l'image.
     queued: Vec<Command>,
-    /// Texte à copier dans le presse-papiers à l'image suivante (somme
-    /// d'une colonne, Ctrl+L +).
-    clipboard: Option<String>,
+    /// À copier dans le presse-papiers (somme d'une colonne, Ctrl+L + ;
+    /// image, Ctrl+C).
+    clipboard: Option<egui::OutputCommand>,
+    /// Copier, couper ou coller choisi dans le menu contextuel : la fenêtre
+    /// le rend en évènement, comme la touche.
+    clipboard_request: Option<context_menu::Clipboard>,
+    /// Dernière image copiée dans un document : collée, elle garde son
+    /// fichier et sa taille.
+    copied_image: Option<images::CopiedImage>,
+    /// Menu contextuel ouvert.
+    context_menu: Option<context_menu::ContextMenu>,
     /// Barre d'état : dernier message.
     message: String,
     allow_close: bool,
@@ -163,8 +178,27 @@ pub struct CracotteApp {
     window: window_frame::WindowFrame,
 }
 
+/// Ce que l'application lit et écrit en dehors des documents : ses essais
+/// lui donnent un dossier à eux, jamais les fichiers de l'utilisateur.
+struct Places {
+    /// Préférences (`~/.config/cracotte/preferences.conf`).
+    settings: Option<PathBuf>,
+    recent: recent::Recent,
+    /// Dossier de départ du choix d'un fichier.
+    start_dir: PathBuf,
+}
+
 impl CracotteApp {
     pub fn new(cc: &eframe::CreationContext<'_>, paths: Vec<PathBuf>) -> Self {
+        let places = Places {
+            settings: preferences::default_path(),
+            recent: recent::Recent::load(),
+            start_dir: start_dir(),
+        };
+        Self::with_places(&cc.egui_ctx, places, paths)
+    }
+
+    fn with_places(ctx: &egui::Context, places: Places, paths: Vec<PathBuf>) -> Self {
         let mut app = Self {
             buffers: Vec::new(),
             active: 0,
@@ -179,15 +213,18 @@ impl CracotteApp {
             pane_rect: None,
             logo: None,
             welcome: paths.is_empty(),
-            recent: recent::Recent::load(),
+            recent: places.recent,
             grip_rect: None,
             settings: preferences::Settings::default(),
-            settings_path: preferences::default_path(),
+            settings_path: places.settings,
             prompt: None,
-            start_dir: start_dir(),
+            start_dir: places.start_dir,
             chords: keymap::Chords::default(),
             queued: Vec::new(),
             clipboard: None,
+            clipboard_request: None,
+            copied_image: None,
+            context_menu: None,
             message: String::new(),
             allow_close: false,
             quitting: None,
@@ -201,7 +238,7 @@ impl CracotteApp {
             window: window_frame::WindowFrame::default(),
         };
         app.load_settings();
-        cde::apply(&cc.egui_ctx, app.settings.theme);
+        cde::apply(ctx, app.settings.theme);
         app.add_buffer(None, Document::default(), None);
         // Fichiers donnés en arguments (le lanceur en passe plusieurs) : le
         // premier remplace le document vide de départ, le dernier est
@@ -218,6 +255,11 @@ impl CracotteApp {
 
     fn buffer_mut(&mut self) -> &mut Buffer {
         &mut self.buffers[self.active]
+    }
+
+    /// Rang du document `id` ; `None` s'il est fermé.
+    fn position_of(&self, id: BufferId) -> Option<usize> {
+        self.buffers.iter().position(|b| b.id == id)
     }
 
     fn any_dirty(&self) -> bool {
@@ -248,8 +290,6 @@ impl CracotteApp {
         self.active = self.buffers.len() - 1;
     }
 }
-
-impl CracotteApp {}
 
 /// Dossier de départ du choix d'un fichier : celui où l'on a lancé
 /// Cracotte depuis un terminal ; lancé depuis le bureau (pas de terminal),
@@ -296,12 +336,23 @@ enum Pane {
 impl eframe::App for CracotteApp {
     /// Clavier lu avant egui : voir `read_input` (input.rs).
     fn raw_input_hook(&mut self, ctx: &egui::Context, raw_input: &mut egui::RawInput) {
+        self.before_frame(ctx, raw_input);
+    }
+
+    fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
+        self.frame(ui);
+    }
+}
+
+impl CracotteApp {
+    fn before_frame(&mut self, ctx: &egui::Context, raw_input: &mut egui::RawInput) {
         cde::apply(ctx, self.settings.theme);
         self.window.release_pointer(ctx, raw_input);
         self.read_input(ctx, raw_input);
     }
 
-    fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
+    /// Une image : le cadre de la fenêtre et ce qu'il entoure.
+    fn frame(&mut self, ui: &mut egui::Ui) {
         let (inside, close) = self.window.show(ui, &self.title);
         if close {
             self.queued.push(Command::Quit);
@@ -312,15 +363,10 @@ impl eframe::App for CracotteApp {
         });
         self.window.settle_focus(ui.ctx());
     }
-}
 
-impl CracotteApp {
     /// Tout ce que le cadre de la fenêtre entoure.
     fn contents(&mut self, ui: &mut egui::Ui) {
         let ctx = ui.ctx().clone();
-        if let Some(text) = self.clipboard.take() {
-            ctx.copy_text(text);
-        }
         let mut commands = std::mem::take(&mut self.queued);
         let theme = self.doc_theme();
         let tick = self.reminders.tick(
@@ -347,13 +393,20 @@ impl CracotteApp {
                 menu::show(ui, self, &mut commands);
                 cde::bar_bevel(ui);
             });
-        Panel::bottom("status_bar")
+        let click = Panel::bottom("status_bar")
             .frame(cde::bar(theme.background))
             .show_separator_line(false)
             .show(ui, |ui| match &mut self.prompt {
                 Some(prompt) => prompt::show(ui, prompt, &theme),
-                None => mode_line::status(ui, self.chords.pending(), &self.message, &theme),
-            });
+                None => {
+                    mode_line::status(ui, self.chords.pending(), &self.message, &theme);
+                    None
+                }
+            })
+            .inner;
+        if let Some(click) = click {
+            self.open_context_menu(click, context_menu::Zone::Field);
+        }
         self.update_search(&ctx);
         self.update_actions();
         self.update_outline();
@@ -428,9 +481,16 @@ impl CracotteApp {
             .frame(Frame::new().fill(theme.background))
             .show(ui, |ui| self.page(ui));
         self.settle_focus(&ctx);
+        self.show_context_menu(&ctx, &mut commands);
 
         for command in commands {
             self.run(command);
+        }
+        if let Some(copied) = self.clipboard.take() {
+            ctx.send_cmd(copied);
+        }
+        if let Some(request) = self.clipboard_request.take() {
+            ctx.send_viewport_cmd(request.request());
         }
         self.settle_menu_focus(&ctx);
         self.handle_close(&ctx);

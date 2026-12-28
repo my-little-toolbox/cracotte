@@ -1,7 +1,9 @@
 //! Mise en page : le document (ou la page d'accueil) et le buffer du bas,
 //! chacun avec sa ligne de mode.
 
+use super::context_menu::Zone;
 use super::*;
+use cracotte::context::Target;
 
 impl CracotteApp {
     /// Le document courant, édité en place, collé aux bords de la fenêtre.
@@ -24,6 +26,7 @@ impl CracotteApp {
             .and_then(std::path::Path::parent)
             .map(PathBuf::from);
         let salt = format!("page-{}", buffer.id);
+        let mut click = None;
         let area = ScrollArea::vertical().auto_shrink(false);
         let output = scrollbar::show(ui, &salt, [false, true].into(), area, |area, ui| {
             area.show(ui, |ui| {
@@ -41,6 +44,7 @@ impl CracotteApp {
                             from_pane: false,
                         });
                     }
+                    click = buffer.editor.context.take();
                 });
             })
         });
@@ -49,6 +53,12 @@ impl CracotteApp {
             output.inner_rect.height(),
             output.content_size.y,
         );
+        // Une saisie de la barre d'état garde le clavier.
+        if let Some(click) = click
+            && self.prompt.is_none()
+        {
+            self.open_context_menu(click, Zone::Document);
+        }
     }
 
     /// Buffer du bas : texte riche en lecture seule (le formulaire d'une
@@ -104,6 +114,7 @@ impl CracotteApp {
             agenda.files.sync(agenda_files, buffers);
         }
         let current = self.active;
+        let mut click = None;
         let panel = CentralPanel::default()
             .frame(Frame::new().fill(theme.background))
             .show(ui, |ui| {
@@ -134,6 +145,12 @@ impl CracotteApp {
                                             from_pane: true,
                                         });
                                     }
+                                    // Une image de l'aide ne se copie pas.
+                                    click = help
+                                        .editor
+                                        .context
+                                        .take()
+                                        .filter(|c| c.target != Target::Image);
                                 }
                                 Pane::Buffers { selected } => {
                                     let clicked = buffer_list::show(
@@ -149,7 +166,7 @@ impl CracotteApp {
                                         commands.push(Command::ListPick(index));
                                     }
                                 }
-                                Pane::Form(form) => form::show(ui, form, &theme),
+                                Pane::Form(form) => click = form::show(ui, form, &theme),
                                 Pane::Actions(pane) => {
                                     if let Some(index) = actions::show(ui, pane, follow, &theme) {
                                         commands.push(Command::ListPick(index));
@@ -195,6 +212,15 @@ impl CracotteApp {
             output.inner_rect.height(),
             output.content_size.y,
         );
+        if let Some(click) = click
+            && self.prompt.is_none()
+        {
+            let zone = match self.pane {
+                Some(Pane::Help(_)) => Zone::Help,
+                _ => Zone::Field,
+            };
+            self.open_context_menu(click, zone);
+        }
     }
 
     /// Touches de la page d'accueil, qui a le clavier : un chiffre ouvre le

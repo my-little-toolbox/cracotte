@@ -54,7 +54,7 @@ impl CracotteApp {
             self.message = "Donnez un nom de fichier.".to_owned();
             return;
         };
-        let Some(index) = self.buffers.iter().position(|b| b.id == prompt.buffer) else {
+        let Some(index) = self.position_of(prompt.buffer) else {
             self.prompt = None;
             return;
         };
@@ -105,14 +105,17 @@ impl CracotteApp {
     }
 
     pub(super) fn close_buffer(&mut self, id: BufferId) {
-        if let Some(index) = self.buffers.iter().position(|b| b.id == id) {
+        if let Some(index) = self.position_of(id) {
             // Un document abandonné reste modifié : rien n'est écrit.
             self.save_view(index);
             self.buffers.remove(index);
             if self.buffers.is_empty() {
                 self.add_buffer(None, Document::default(), None);
             }
-            self.switch_to(self.active.min(self.buffers.len() - 1));
+            // Un autre document que le courant peut se fermer (question
+            // restée ouverte pendant qu'on en change à la souris).
+            let active = self.active - usize::from(index < self.active);
+            self.switch_to(active.min(self.buffers.len() - 1));
         }
     }
 
@@ -175,88 +178,84 @@ impl CracotteApp {
             .to_owned();
             return self.give_up();
         }
-        if let Question::Untag {
-            buffer,
-            block,
-            tags,
-        } = &question
-        {
-            if let Answer::Untag(i) = answer
-                && let Some(tag) = tags.get(i)
-            {
-                self.untag(*buffer, *block, tag);
-            }
-            return;
-        }
-        if let Question::Sort { buffer, block } = &question {
-            if let Answer::Sort(key, reverse) = answer {
-                self.sort_table(*buffer, *block, key, reverse);
-            }
-            return;
-        }
-        if let Question::Deploy { deployment, .. } = question {
-            return self.start_deploy(deployment);
-        }
-        if let Question::Unplan { buffer, block, .. } = &question {
-            if let Answer::Unplan(plan) = answer {
-                self.unplan(*buffer, *block, plan);
-            }
-            return;
-        }
-        if let Question::Image {
-            buffer,
-            block,
-            path,
-        } = question
-        {
-            let embed = answer == Answer::EmbedImage;
-            return self.insert_image_file(buffer, block, &path, embed);
-        }
-        let (Question::Quit { buffer, .. }
-        | Question::Close { buffer, .. }
-        | Question::Overwrite { buffer, .. }
-        | Question::Untag { buffer, .. }
-        | Question::Unplan { buffer, .. }
-        | Question::Image { buffer, .. }
-        | Question::Decrypt { buffer, .. }
-        | Question::Deploy { buffer, .. }
-        | Question::Sort { buffer, .. }) = question;
-        let Some(index) = self.buffers.iter().position(|b| b.id == buffer) else {
-            return self.continue_quit();
-        };
-        let closing = matches!(question, Question::Close { .. });
         match (question, answer) {
-            // `save_to` ferme le document ou passe au suivant ; sans nom, on
-            // le choisit d'abord dans le buffer du bas.
-            (Question::Quit { .. } | Question::Close { .. }, Answer::Save) => {
-                if closing {
-                    self.closing = Some(buffer);
-                }
-                match self.buffers[index].path.clone() {
-                    Some(path) => self.save_to(index, path),
-                    None => {
-                        self.browse(Purpose::SaveAs);
-                        self.message = "Enregistrer d'abord : choisissez où.".to_owned();
-                    }
+            (
+                Question::Untag {
+                    buffer,
+                    block,
+                    tags,
+                },
+                Answer::Untag(i),
+            ) => {
+                if let Some(tag) = tags.get(i) {
+                    self.untag(buffer, block, tag);
                 }
             }
-            (Question::Quit { .. }, Answer::Discard) => {
+            (Question::Sort { buffer, block }, Answer::Sort(key, reverse)) => {
+                self.sort_table(buffer, block, key, reverse);
+            }
+            (Question::Unplan { buffer, block, .. }, Answer::Unplan(plan)) => {
+                self.unplan(buffer, block, plan);
+            }
+            (Question::Deploy { deployment }, Answer::Deploy) => {
+                self.start_deploy(deployment);
+            }
+            (
+                Question::Image {
+                    buffer,
+                    block,
+                    path,
+                },
+                Answer::LinkImage | Answer::EmbedImage,
+            ) => {
+                let embed = answer == Answer::EmbedImage;
+                self.insert_image_file(buffer, block, &path, embed);
+            }
+            (Question::Quit { buffer, .. }, Answer::Save) => self.save_before_leaving(buffer),
+            (Question::Close { buffer, .. }, Answer::Save) => {
+                self.closing = Some(buffer);
+                self.save_before_leaving(buffer);
+            }
+            (Question::Quit { buffer, .. }, Answer::Discard) => {
                 if let Some(skipped) = &mut self.quitting {
                     skipped.push(buffer);
                 }
                 self.continue_quit();
             }
-            (Question::Close { .. }, Answer::Discard) => {
+            (Question::Close { buffer, .. }, Answer::Discard) => {
                 self.close_buffer(buffer);
                 self.message = "Document fermé sans être enregistré.".to_owned();
             }
-            (Question::Overwrite { path, .. }, Answer::Replace) => self.save_to(index, path),
-            (Question::Decrypt { .. }, Answer::Decrypt) => {
-                self.buffers[index].set_key(None);
-                self.switch_to(index);
-                self.run(Command::Save);
+            (Question::Overwrite { buffer, path }, Answer::Replace) => {
+                match self.position_of(buffer) {
+                    Some(index) => self.save_to(index, path),
+                    None => self.continue_quit(),
+                }
+            }
+            (Question::Decrypt { buffer, .. }, Answer::Decrypt) => {
+                if let Some(index) = self.position_of(buffer) {
+                    self.buffers[index].set_key(None);
+                    self.switch_to(index);
+                    self.run(Command::Save);
+                }
             }
             _ => {}
+        }
+    }
+
+    /// Enregistre le document `buffer` avant de le fermer ou de quitter :
+    /// `save_to` le ferme ou passe au suivant ; sans nom, on le choisit
+    /// d'abord dans le buffer du bas.
+    fn save_before_leaving(&mut self, buffer: BufferId) {
+        let Some(index) = self.position_of(buffer) else {
+            return self.continue_quit();
+        };
+        match self.buffers[index].path.clone() {
+            Some(path) => self.save_to(index, path),
+            None => {
+                self.browse(Purpose::SaveAs);
+                self.message = "Enregistrer d'abord : choisissez où.".to_owned();
+            }
         }
     }
 
@@ -404,7 +403,7 @@ impl CracotteApp {
                 let buffer = *buffer;
                 let key = crypt::Key::new(&prompt.input);
                 self.prompt = None;
-                let Some(index) = self.buffers.iter().position(|b| b.id == buffer) else {
+                let Some(index) = self.position_of(buffer) else {
                     return;
                 };
                 self.buffers[index].set_key(Some(key));

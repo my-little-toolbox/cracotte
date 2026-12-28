@@ -102,6 +102,26 @@ fn paragraph(doc: &mut Document, text: String, link: Option<(&str, String)>) {
     doc.blocks.push(block);
 }
 
+/// Avertissements du compte rendu, sous leur titre ; rien sans eux.
+fn warnings(doc: &mut Document, warnings: &[String]) {
+    if warnings.is_empty() {
+        return;
+    }
+    doc.push(Kind::Heading(1), "Avertissements".to_owned());
+    for warning in warnings {
+        paragraph(doc, warning.clone(), None);
+    }
+}
+
+/// Après le nom du fichier : il n'a pas été réécrit.
+fn up_to_date(export: &Export) -> &'static str {
+    if export.written {
+        ""
+    } else {
+        ", déjà à jour"
+    }
+}
+
 /// Compte rendu de l'export d'un document seul.
 fn export_document(export: &Export) -> Document {
     let mut doc = Document::empty();
@@ -111,11 +131,7 @@ fn export_document(export: &Export) -> Document {
         format!(
             "Page autonome (feuille de style et images comprises) : {}{}.",
             export.out.display(),
-            if export.written {
-                ""
-            } else {
-                ", déjà à jour"
-            }
+            up_to_date(export)
         ),
         None,
     );
@@ -129,12 +145,7 @@ fn export_document(export: &Export) -> Document {
         "Pas de site.crac dans le dossier ni au-dessus : seul ce document est exporté.".to_owned(),
         None,
     );
-    if !export.warnings.is_empty() {
-        doc.push(Kind::Heading(1), "Avertissements".to_owned());
-        for warning in &export.warnings {
-            paragraph(&mut doc, warning.clone(), None);
-        }
-    }
+    warnings(&mut doc, &export.warnings);
     paragraph(
         &mut doc,
         "Aide : publier en HTML.".to_owned(),
@@ -153,11 +164,7 @@ pub(super) fn pdf_document(export: &Export, paper: Paper) -> Document {
             "PDF au format {}, pleine largeur : {}{}.",
             paper.label(),
             export.out.display(),
-            if export.written {
-                ""
-            } else {
-                ", déjà à jour"
-            }
+            up_to_date(export)
         ),
         None,
     );
@@ -171,12 +178,7 @@ pub(super) fn pdf_document(export: &Export, paper: Paper) -> Document {
         "Le format du papier se règle dans les préférences : pdf_paper.".to_owned(),
         Some(("préférences", "doc://configuration".to_owned())),
     );
-    if !export.warnings.is_empty() {
-        doc.push(Kind::Heading(1), "Avertissements".to_owned());
-        for warning in &export.warnings {
-            paragraph(&mut doc, warning.clone(), None);
-        }
-    }
+    warnings(&mut doc, &export.warnings);
     paragraph(
         &mut doc,
         "Aide : exporter en PDF.".to_owned(),
@@ -236,12 +238,7 @@ pub(super) fn deploy_document(done: &Deployed, site: &Deployment, dirty: bool) -
             None,
         );
     }
-    if !done.report.warnings.is_empty() {
-        doc.push(Kind::Heading(1), "Avertissements".to_owned());
-        for warning in &done.report.warnings {
-            paragraph(&mut doc, warning.clone(), None);
-        }
-    }
+    warnings(&mut doc, &done.report.warnings);
     paragraph(
         &mut doc,
         "Aide : publier un site.".to_owned(),
@@ -279,12 +276,7 @@ fn report_document(report: &Report, dirty: bool) -> Document {
             None,
         );
     }
-    if !report.warnings.is_empty() {
-        doc.push(Kind::Heading(1), "Avertissements".to_owned());
-        for warning in &report.warnings {
-            paragraph(&mut doc, warning.clone(), None);
-        }
-    }
+    warnings(&mut doc, &report.warnings);
     paragraph(
         &mut doc,
         "Aide : publier un site.".to_owned(),

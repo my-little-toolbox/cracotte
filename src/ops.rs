@@ -558,17 +558,16 @@ pub fn set_image_source(doc: &mut Document, index: usize, source: &picture::Sour
     changed
 }
 
-/// Plan du document : la section du titre `heading` (sous-sections
-/// comprises) passe avant la section précédente de même niveau (`-1`) ou
-/// après la suivante (`+1`), sans sortir de sa section parente. Renvoie
-/// le nouvel indice du titre, `None` s'il n'a pas de voisin de ce côté.
-pub fn move_section(doc: &mut Document, heading: usize, delta: i32) -> Option<usize> {
+/// Ce qui tourne quand la section `heading` se déplace : début, milieu et
+/// fin des deux sections voisines ; `None` si elle n'a pas de voisine de ce
+/// côté.
+pub fn section_span(doc: &Document, heading: usize, delta: i32) -> Option<(usize, usize, usize)> {
     let section = doc.section(heading)?;
     let Kind::Heading(level) = doc.blocks[heading].kind else {
         return None;
     };
     let sibling = |doc: &Document, i: usize| doc.blocks[i].kind == Kind::Heading(level);
-    let (first, middle, last) = if delta < 0 {
+    Some(if delta < 0 {
         let previous = (0..heading)
             .rev()
             .find(|&i| matches!(doc.blocks[i].kind, Kind::Heading(l) if l <= level))?;
@@ -582,7 +581,15 @@ pub fn move_section(doc: &mut Document, heading: usize, delta: i32) -> Option<us
             return None;
         }
         (heading, next, doc.section(next)?.end)
-    };
+    })
+}
+
+/// Plan du document : la section du titre `heading` (sous-sections
+/// comprises) passe avant la section précédente de même niveau (`-1`) ou
+/// après la suivante (`+1`), sans sortir de sa section parente. Renvoie
+/// le nouvel indice du titre, `None` s'il n'a pas de voisin de ce côté.
+pub fn move_section(doc: &mut Document, heading: usize, delta: i32) -> Option<usize> {
+    let (first, middle, last) = section_span(doc, heading, delta)?;
     let id = doc.blocks[heading].id;
     doc.blocks[first..last].rotate_left(middle - first);
     let moved = doc.index_of(id)?;
@@ -592,28 +599,36 @@ pub fn move_section(doc: &mut Document, heading: usize, delta: i32) -> Option<us
     Some(moved)
 }
 
+/// Le titre `heading` et ses sous-titres peuvent changer de niveau sans
+/// sortir des niveaux 1 à `MAX_LEVEL`.
+pub fn can_shift_section(doc: &Document, heading: usize, delta: i32) -> bool {
+    delta != 0
+        && doc.section(heading).is_some_and(|section| {
+            doc.blocks[heading..section.end]
+                .iter()
+                .all(|b| match b.kind {
+                    Kind::Heading(l) => {
+                        (1..=MAX_LEVEL as i64).contains(&(l as i64 + i64::from(delta)))
+                    }
+                    _ => true,
+                })
+        })
+}
+
 /// Plan du document : le titre `heading` et tous ses sous-titres montent
 /// (`-1`, Titre 2 → Titre 1) ou descendent d'un niveau. Faux si l'un d'eux
 /// sortirait des niveaux 1 à `MAX_LEVEL`.
 pub fn shift_section(doc: &mut Document, heading: usize, delta: i32) -> bool {
+    if !can_shift_section(doc, heading, delta) {
+        return false;
+    }
     let Some(section) = doc.section(heading) else {
         return false;
     };
-    let levels: Vec<(usize, usize)> = (heading..section.end)
-        .filter_map(|i| match doc.blocks[i].kind {
-            Kind::Heading(l) => Some((i, l)),
-            _ => None,
-        })
-        .collect();
-    let fits = |l: usize| {
-        let shifted = l as i64 + i64::from(delta);
-        (1..=MAX_LEVEL as i64).contains(&shifted)
-    };
-    if delta == 0 || !levels.iter().all(|&(_, l)| fits(l)) {
-        return false;
-    }
-    for (i, l) in levels {
-        doc.blocks[i].kind = Kind::Heading((l as i64 + i64::from(delta)) as usize);
+    for block in &mut doc.blocks[heading..section.end] {
+        if let Kind::Heading(level) = &mut block.kind {
+            *level = shift(*level, delta, 1, MAX_LEVEL);
+        }
     }
     refresh(doc, heading);
     refresh(doc, section.end - 1);
@@ -652,12 +667,16 @@ pub fn remove_block(doc: &mut Document, index: usize) -> Option<Caret> {
 /// Entrée : coupe le bloc au curseur ; la fin part dans un nouveau bloc.
 /// Un élément de liste vide remonte d'un niveau, ou redevient du texte au
 /// premier (on sort de la liste). Sur une image :
-/// un paragraphe vide après elle.
+/// un paragraphe vide après elle. Un tableau ne se coupe pas (Entrée y est
+/// `table_enter`).
 pub fn split(doc: &mut Document, index: usize, at: usize) -> Option<Caret> {
     if doc.blocks.get(index)?.kind == Kind::Image {
         return apply(doc, index, 0, Op::Insert(NewBlock::Paragraph));
     }
     let block = doc.blocks.get_mut(index)?;
+    if block.kind == Kind::Table {
+        return None;
+    }
     if let Kind::Item { depth, .. } = &mut block.kind
         && block.text.is_empty()
     {

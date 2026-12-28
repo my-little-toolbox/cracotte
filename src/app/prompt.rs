@@ -19,6 +19,7 @@
 
 use std::path::PathBuf;
 
+use cracotte::context::{self, ContextClick, Target};
 use cracotte::date::{self, Date, Timestamp};
 use cracotte::document::{BlockId, Plan};
 use cracotte::site::Deployment;
@@ -577,10 +578,7 @@ pub enum Question {
     /// Retirer le chiffrement du document (Ctrl+F d) ?
     Decrypt { buffer: BufferId, name: String },
     /// Mettre en ligne le site du document courant (Ctrl+F m) ?
-    Deploy {
-        buffer: BufferId,
-        deployment: Deployment,
-    },
+    Deploy { deployment: Deployment },
     /// Comment trier les rangées du tableau `block` (Ctrl+L t) ?
     Sort { buffer: BufferId, block: BlockId },
 }
@@ -838,7 +836,7 @@ impl Prompt {
 /// Dessine la saisie dans la barre d'état : le raccourci à gauche (buffer de
 /// raccourcis), l'invite, puis le champ (aucun pour une question à une
 /// lettre, dont les touches sont lues dans `raw_input_hook`).
-pub fn show(ui: &mut Ui, prompt: &mut Prompt, theme: &DocTheme) {
+pub fn show(ui: &mut Ui, prompt: &mut Prompt, theme: &DocTheme) -> Option<ContextClick> {
     let font = mode_line::font();
     if let Prompt::Ask(question) = prompt {
         let format = |color| TextFormat::simple(font.clone(), color);
@@ -855,13 +853,11 @@ pub fn show(ui: &mut Ui, prompt: &mut Prompt, theme: &DocTheme) {
             mode_line::chord_zone(ui, "", false, theme);
             ui.add(Label::new(job));
         });
-        return;
+        return None;
     }
     let preview = prompt.preview();
     let hidden = matches!(prompt, Prompt::Password(_));
-    let Some((chord, label, input, focus)) = prompt.parts() else {
-        return;
-    };
+    let (chord, label, input, focus) = prompt.parts()?;
     ui.horizontal(|ui| {
         mode_line::chord_zone(ui, chord, false, theme);
         ui.add(Label::new(
@@ -889,7 +885,7 @@ pub fn show(ui: &mut Ui, prompt: &mut Prompt, theme: &DocTheme) {
             state.cursor.set_char_range(Some(CCursorRange::one(end)));
             state.store(ui.ctx(), id);
         }
-        let output = TextEdit::singleline(input)
+        let mut output = TextEdit::singleline(input)
             .id(id)
             .password(hidden)
             .frame(Frame::new())
@@ -916,12 +912,22 @@ pub fn show(ui: &mut Ui, prompt: &mut Prompt, theme: &DocTheme) {
             };
             ui.add(Label::new(RichText::new(text).font(font).color(color)));
         }
+        let click = context::field(ui, &mut output, true).map(|click| match click.target {
+            // Un mot de passe ne se copie pas.
+            Target::Text { .. } if hidden => ContextClick {
+                target: Target::Text { selection: None },
+                ..click
+            },
+            _ => click,
+        });
         let response = output.response;
         // Le champ garde le clavier tant que la saisie dure.
         if std::mem::take(focus) || !response.has_focus() {
             response.request_focus();
         }
-    });
+        click
+    })
+    .inner
 }
 
 #[cfg(test)]

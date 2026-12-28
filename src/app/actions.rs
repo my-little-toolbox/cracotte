@@ -10,13 +10,17 @@
 //! (le mieux), ailleurs dans le libellé, parmi son domaine et ses mots
 //! clefs (`keymap::keywords` : « sauver » trouve « Enregistrer »), ou enfin
 //! « en flou » : ses lettres dans l'ordre, des trous permis (« enrsous »
-//! trouve « Enregistrer sous… »). Les meilleures d'abord.
+//! trouve « Enregistrer sous… »). Les meilleures d'abord ; à égalité, et
+//! sans recherche, celles qui ont un sens là où est le curseur, les mêmes que
+//! dans le menu contextuel (`context_actions::relevant`).
 
+use cracotte::search::unaccent;
 use cracotte::style;
 use cracotte::theme::DocTheme;
 use eframe::egui::text::LayoutJob;
 use eframe::egui::{FontId, TextFormat, Ui};
 
+use super::context_actions::Entry;
 use super::keymap::{self, PREFIXES};
 use super::{Command, list};
 
@@ -61,6 +65,30 @@ pub fn all() -> Vec<Action> {
     actions
 }
 
+/// Toutes les actions, celles de `here` en tête, dans leur ordre ; une
+/// action propre au menu contextuel (ouvrir le lien) s'y ajoute.
+fn ranked(here: Vec<Entry>) -> Vec<Action> {
+    let mut rest = all();
+    let mut actions: Vec<Action> = here
+        .into_iter()
+        .filter_map(|entry| {
+            if keymap::binding_of(&entry.command).is_some() {
+                let at = rest.iter().position(|a| a.command == entry.command)?;
+                return Some(rest.remove(at));
+            }
+            Some(Action {
+                label: entry.label,
+                chord: entry.keys,
+                domain: "Lien",
+                keywords: "url adresse",
+                command: entry.command,
+            })
+        })
+        .collect();
+    actions.append(&mut rest);
+    actions
+}
+
 /// Action retenue par la recherche : son rang dans `all()`, sa note, et
 /// les caractères de son libellé qui correspondent (mis en évidence).
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -75,14 +103,8 @@ pub struct Match {
 fn fold(c: char) -> char {
     let lower = c.to_lowercase().next().unwrap_or(c);
     match lower {
-        'é' | 'è' | 'ê' | 'ë' => 'e',
-        'à' | 'â' | 'ä' => 'a',
-        'î' | 'ï' => 'i',
-        'ô' | 'ö' => 'o',
-        'ù' | 'û' | 'ü' => 'u',
-        'ç' => 'c',
         '’' => '\'',
-        c => c,
+        c => unaccent(c),
     }
 }
 
@@ -184,12 +206,16 @@ pub struct ActionPane {
     query: Option<String>,
     pub matches: Vec<Match>,
     pub selected: usize,
+    /// Des actions du curseur sont en tête.
+    here: bool,
 }
 
 impl ActionPane {
-    pub fn new() -> Self {
+    /// `here` : les actions qui ont un sens là où est le curseur.
+    pub fn new(here: Vec<Entry>) -> Self {
         let mut pane = Self {
-            actions: all(),
+            here: !here.is_empty(),
+            actions: ranked(here),
             query: None,
             matches: Vec::new(),
             selected: 0,
@@ -228,7 +254,12 @@ pub fn show(ui: &mut Ui, pane: &ActionPane, follow: bool, theme: &DocTheme) -> O
         0 => "Aucune action ne correspond.".to_owned(),
         1 => "Une action — Entrée la lance.".to_owned(),
         n if n == pane.actions.len() => {
-            format!("{n} actions — tapez quelques lettres pour filtrer.")
+            let here = if pane.here {
+                ", celles du curseur d'abord"
+            } else {
+                ""
+            };
+            format!("{n} actions{here} — tapez quelques lettres pour filtrer.")
         }
         n => format!("{n} actions sur {} — ↑ ↓ pour choisir.", pane.actions.len()),
     };
@@ -339,7 +370,7 @@ mod tests {
     #[test]
     fn every_prefix_has_its_help_and_the_pane_moves_and_runs() {
         assert_eq!(first("aide fichier"), "Aide : Fichier");
-        let mut pane = ActionPane::new();
+        let mut pane = ActionPane::new(Vec::new());
         assert!(pane.update("quit"));
         assert!(!pane.update("quit"));
         assert_eq!(pane.command(0), Some(Command::Quit));

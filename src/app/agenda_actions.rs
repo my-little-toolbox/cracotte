@@ -28,7 +28,7 @@ impl CracotteApp {
     /// au besoin. L'agenda reste ouvert, le clavier va au document.
     pub(super) fn go_to_entry(&mut self, target: agenda::Target) {
         let index = match &target.origin {
-            agenda::Origin::Buffer(id) => self.buffers.iter().position(|b| b.id == *id),
+            agenda::Origin::Buffer(id) => self.position_of(*id),
             agenda::Origin::File(path) => {
                 self.open(path.clone());
                 self.buffers

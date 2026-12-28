@@ -10,6 +10,8 @@
 
 use std::fmt::Write as _;
 
+use crate::search::unaccent;
+
 /// Jour du calendrier.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct Date {
@@ -829,13 +831,8 @@ fn plain(word: &str) -> String {
         .chars()
         .flat_map(char::to_lowercase)
         .map(|c| match c {
-            'é' | 'è' | 'ê' | 'ë' => 'e',
-            'û' | 'ù' => 'u',
-            'â' | 'à' => 'a',
-            'ô' => 'o',
-            'î' | 'ï' => 'i',
             '’' => '\'',
-            c => c,
+            c => unaccent(c),
         })
         .collect()
 }

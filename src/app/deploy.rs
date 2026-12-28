@@ -18,8 +18,7 @@ use std::io;
 use std::os::unix::fs::DirBuilderExt as _;
 use std::path::{Path, PathBuf};
 use std::process::{Command as Process, Stdio};
-use std::sync::mpsc::{self, Receiver, TryRecvError};
-use std::time::Duration;
+use std::sync::mpsc::Receiver;
 
 use cracotte::site::{self, Deployment, Report};
 
@@ -46,10 +45,10 @@ pub struct Deployed {
 
 /// Envoi en cours, dans son fil.
 pub(super) struct DeployJob {
-    result: Receiver<Result<Deployed, String>>,
-    deployment: Deployment,
+    pub(super) result: Receiver<Result<Deployed, String>>,
+    pub(super) deployment: Deployment,
     /// Un document du site a des modifications non enregistrées.
-    dirty: bool,
+    pub(super) dirty: bool,
 }
 
 impl CracotteApp {
@@ -71,8 +70,7 @@ impl CracotteApp {
         };
         match site::deployment(&root) {
             Ok(deployment) => {
-                let buffer = buffer.id;
-                self.start_prompt(Prompt::Ask(Question::Deploy { buffer, deployment }));
+                self.start_prompt(Prompt::Ask(Question::Deploy { deployment }));
             }
             Err(e) => self.message = format!("Mise en ligne impossible : {e}."),
         }
@@ -87,11 +85,8 @@ impl CracotteApp {
                     .as_deref()
                     .is_some_and(|p| p.starts_with(&deployment.root))
         });
-        let (send, result) = mpsc::channel();
-        let job = deployment.clone();
-        std::thread::spawn(move || {
-            let _ = send.send(deploy(&job, theme));
-        });
+        let target = deployment.clone();
+        let result = job::start(move || deploy(&target, theme));
         self.message = format!("Mise en ligne sur {}…", deployment.remote);
         self.deploy_job = Some(DeployJob {
             result,
@@ -105,13 +100,8 @@ impl CracotteApp {
         let Some(job) = &self.deploy_job else {
             return;
         };
-        let result = match job.result.try_recv() {
-            Ok(result) => result,
-            Err(TryRecvError::Empty) => {
-                ctx.request_repaint_after(Duration::from_millis(100));
-                return;
-            }
-            Err(TryRecvError::Disconnected) => Err("l'envoi s'est arrêté".to_owned()),
+        let Some(result) = job::poll(&job.result, ctx, "l'envoi s'est arrêté") else {
+            return;
         };
         let Some(job) = self.deploy_job.take() else {
             return;

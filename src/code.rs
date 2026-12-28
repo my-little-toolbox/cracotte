@@ -212,7 +212,8 @@ fn entry(name: &str) -> Option<&'static (Language, &'static SyntaxReference)> {
 }
 
 /// Tous les langages connus, par libellé.
-pub fn languages() -> Vec<&'static Language> {
+#[cfg(test)]
+fn languages() -> Vec<&'static Language> {
     table().iter().map(|(l, _)| l).collect()
 }
 

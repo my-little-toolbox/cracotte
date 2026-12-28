@@ -281,6 +281,18 @@ pub fn is_image_path(path: &Path) -> bool {
         .is_some_and(|e| EXTENSIONS.contains(&e.to_lowercase().as_str()))
 }
 
+/// Pixels décodés de `data`, à la taille de l'image.
+pub fn pixels(data: &[u8]) -> Result<ColorImage, String> {
+    let image = image::load_from_memory(data).map_err(|e| e.to_string())?;
+    Ok(color_image(&image))
+}
+
+fn color_image(image: &image::DynamicImage) -> ColorImage {
+    let rgba = image.to_rgba8();
+    let size = [rgba.width() as usize, rgba.height() as usize];
+    ColorImage::from_rgba_unmultiplied(size, rgba.as_raw())
+}
+
 /// Pixels décodés de `data`, réduits si l'image dépasse
 /// `MAX_TEXTURE_SIDE`.
 fn decode(data: &[u8]) -> Result<ColorImage, String> {
@@ -294,9 +306,7 @@ fn decode(data: &[u8]) -> Result<ColorImage, String> {
     } else {
         image
     };
-    let rgba = image.to_rgba8();
-    let size = [rgba.width() as usize, rgba.height() as usize];
-    Ok(ColorImage::from_rgba_unmultiplied(size, rgba.as_raw()))
+    Ok(color_image(&image))
 }
 
 /// Compresse sans perte des pixels (image collée) : WebP ou PNG, le plus

@@ -19,7 +19,10 @@ pub struct Recent {
 impl Recent {
     /// Liste enregistrée ; les fichiers disparus depuis n'y sont plus.
     pub fn load() -> Self {
-        let path = super::conf::state_dir().map(|dir| dir.join("recent-files"));
+        Self::load_from(super::conf::state_dir().map(|dir| dir.join("recent-files")))
+    }
+
+    pub(super) fn load_from(path: Option<PathBuf>) -> Self {
         let files = path
             .as_deref()
             .and_then(|p| std::fs::read(p).ok())

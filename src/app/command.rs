@@ -179,6 +179,18 @@ pub enum Command {
     /// Formule de la colonne (vrai) ou de la cellule du curseur, saisie
     /// dans la barre d'état.
     AskFormula(bool),
+    /// Section du curseur, sous-titres et contenu compris : avant la
+    /// précédente de même niveau (`-1`) ou après la suivante (`1`).
+    SectionMove(i32),
+    /// Section du curseur, sous-titres compris : un niveau plus haut
+    /// (`-1`) ou plus bas (`1`).
+    SectionLevel(i32),
+    /// Copier ce texte (adresse d'un lien).
+    CopyText(String),
+    /// Couper, copier ou coller, du menu contextuel.
+    Clipboard(context_menu::Clipboard),
+    /// Copier l'image sous le curseur ; vrai : et la retirer (couper).
+    CopyImage(bool),
     /// Image collée (Ctrl+V) : l'intégrer au curseur.
     PasteImage,
     /// Intégrer au document l'image liée sous le curseur.
@@ -320,7 +332,13 @@ impl CracotteApp {
                 if self.prompt.is_some() {
                     return;
                 }
-                self.pane = Some(Pane::Actions(Box::new(ActionPane::new())));
+                let here = if self.welcome {
+                    Vec::new()
+                } else {
+                    let buffer = self.buffer();
+                    context_actions::relevant(&buffer.doc, &buffer.editor)
+                };
+                self.pane = Some(Pane::Actions(Box::new(ActionPane::new(here))));
                 self.pane_scroll = Some(Scroll::Top);
                 self.start_prompt(Prompt::Action(ActionPrompt::new()));
             }
@@ -639,6 +657,14 @@ impl CracotteApp {
                     buffer.refresh_dirty();
                 }
             }
+            Command::SectionMove(delta) => self.section_move(delta),
+            Command::SectionLevel(delta) => self.section_level(delta),
+            Command::CopyText(text) => {
+                self.message = format!("Copié : {text}");
+                self.clipboard = Some(egui::OutputCommand::CopyText(text));
+            }
+            Command::Clipboard(op) => self.clipboard_request = Some(op),
+            Command::CopyImage(cut) => self.copy_image(cut),
             Command::PasteImage => self.paste_image(),
             Command::EmbedImage => self.embed_image(),
             Command::ResizeImage(step) => self.resize_image(step),

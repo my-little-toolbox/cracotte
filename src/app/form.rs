@@ -5,6 +5,7 @@
 //! une. Tab (ou ↓) passe au champ suivant, Maj+Tab (ou ↑) au précédent,
 //! Entrée applique au document, Échap renonce. Pas de bouton.
 
+use cracotte::context::{self, ContextClick};
 use cracotte::document::BlockId;
 use cracotte::instruction::Instruction;
 use cracotte::style::{self, BlockCursor};
@@ -109,8 +110,8 @@ impl FormPane {
     }
 }
 
-/// Dessine le formulaire.
-pub fn show(ui: &mut Ui, form: &mut FormPane, theme: &DocTheme) {
+/// Dessine le formulaire ; rend le clic droit dans l'un de ses champs.
+pub fn show(ui: &mut Ui, form: &mut FormPane, theme: &DocTheme) -> Option<ContextClick> {
     super::list::heading(ui, &format!("@{}", form.name), None, theme);
     ui.visuals_mut().selection.bg_fill = theme.selection;
     let font = FontId::monospace(style::TEXT_SIZE);
@@ -123,12 +124,13 @@ pub fn show(ui: &mut Ui, form: &mut FormPane, theme: &DocTheme) {
     };
     let mut index = 0;
     let mut focused = None;
+    let mut click = None;
     let request = std::mem::take(&mut form.focus_request).then_some(form.field);
     let ids: Vec<Id> = (0..form.field_count()).map(|i| form.field_id(i)).collect();
     let mut field = |ui: &mut Ui, text: &mut String, hint: &str, index: &mut usize| {
         let id = ids[*index];
         let cursor = BlockCursor::before(ui);
-        let output = TextEdit::singleline(text)
+        let mut output = TextEdit::singleline(text)
             .id(id)
             .frame(Frame::new())
             .margin(Margin::ZERO)
@@ -142,6 +144,7 @@ pub fn show(ui: &mut Ui, form: &mut FormPane, theme: &DocTheme) {
             )
             .show(ui);
         cursor.paint(ui, &output, theme.cursor, theme.background);
+        click = context::field(ui, &mut output, true).or(click);
         if request == Some(*index) {
             output.response.request_focus();
             ui.scroll_to_rect(output.response.rect, None);
@@ -181,6 +184,7 @@ pub fn show(ui: &mut Ui, form: &mut FormPane, theme: &DocTheme) {
             .font(super::list::small_font())
             .color(theme.done_text),
     ));
+    click
 }
 
 #[cfg(test)]

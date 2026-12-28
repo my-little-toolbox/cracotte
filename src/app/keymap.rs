@@ -448,6 +448,30 @@ pub const BINDINGS: &[Binding] = &[
         Menu::Block,
         op(Op::Move(1)),
     ),
+    bind(
+        ('b', 'm'),
+        "Monter la section",
+        Menu::Block,
+        Command::SectionMove(-1),
+    ),
+    bind(
+        ('b', 'd'),
+        "Descendre la section",
+        Menu::Block,
+        Command::SectionMove(1),
+    ),
+    bind(
+        ('b', '←'),
+        "Section un niveau plus haut",
+        Menu::Block,
+        Command::SectionLevel(-1),
+    ),
+    bind(
+        ('b', '→'),
+        "Section un niveau plus bas",
+        Menu::Block,
+        Command::SectionLevel(1),
+    ),
     // Document
     bind(('d', 'f'), "Rechercher…", Menu::View, Command::Search),
     bind(('d', 'o'), "Autre zone", Menu::View, Command::OtherWindow),
@@ -928,6 +952,10 @@ const KEYWORDS: &[((char, char), &str)] = &[
         ('o', 'c'),
         "source programme langage coloration syntaxique insérer",
     ),
+    (('b', 'm'), "déplacer chapitre haut"),
+    (('b', 'd'), "déplacer chapitre bas"),
+    (('b', '←'), "promouvoir désindenter chapitre niveau"),
+    (('b', '→'), "rétrograder indenter chapitre niveau"),
     (('o', 'e'), "photo picture embarquer"),
     (('l', 'n'), "table grille tableur insérer convertir csv"),
     (('l', 'r'), "ligne table ajouter"),
@@ -988,11 +1016,12 @@ pub fn prefix_page(prefix: char) -> &'static str {
 /// Accord de la commande `command`, tiré de `BINDINGS` (`Ctrl+D f`) : un
 /// texte affiché ne répète jamais une liaison. Vide si aucune ne la porte.
 pub fn chord_of(command: &Command) -> String {
-    BINDINGS
-        .iter()
-        .find(|b| b.command == *command)
-        .map(chord_text)
-        .unwrap_or_default()
+    binding_of(command).map(chord_text).unwrap_or_default()
+}
+
+/// Ligne de `BINDINGS` de la commande `command`.
+pub fn binding_of(command: &Command) -> Option<&'static Binding> {
+    BINDINGS.iter().find(|b| b.command == *command)
 }
 
 /// `Ctrl+K k`.

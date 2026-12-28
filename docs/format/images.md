@@ -43,7 +43,9 @@ UklGRuIAAABXRUJQVlA4TNUAAAAvH8AHEB8gEEjyn9wmZDLjv2zAUQRJcgSqF2NKsCJ+
 - Un fichier d'image intégré est gardé **tel quel** : un PNG ou un JPEG
   est déjà compressé, rien ne le réduirait sans perte de qualité. Une
   image **collée**, qui arrive en pixels, est compressée sans perte en
-  WebP ou en PNG, le plus petit des deux.
+  WebP ou en PNG, le plus petit des deux. Copiée d'un document ouvert à
+  un autre, une image garde son fichier et ses clefs ; un lien relatif est
+  réécrit pour le dossier du nouveau document.
 - Les données ne sont écrites **qu'une fois** par image, même affichée
   plusieurs fois (`@image.embed` du même nom), et seulement si une image
   les affiche encore : retirer la dernière image les retire du fichier à

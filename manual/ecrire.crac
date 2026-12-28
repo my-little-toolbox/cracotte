@@ -21,7 +21,21 @@ Replie et déplie la section du curseur, comme dans le mode Org : repliée (le t
 ** Maj+Tab
 Replie et déplie tout le document : vue d'ensemble (les titres de premier niveau), puis tous les titres (sans le texte), puis tout déplié. Aussi Ctrl+D c. Dans une liste, Maj+Tab désimbrique l'élément.
 ** Ctrl+C, Ctrl+X, Ctrl+V
-Copier, couper, coller. Une image copiée se colle dans le document (voir [les objets](doc://objets)).
+Copier, couper, coller. Une image aussi se copie, se coupe et se colle, d'un document à l'autre (voir [les objets](doc://objets)).
+** Clic droit
+Ouvre le menu contextuel : couper, copier, coller, puis les actions propres à ce qui est sous la souris. Il s'ouvre sur tout texte (document, aide, saisie de la barre d'état, formulaire) et sur les images. Dans la sélection, il agit sur elle ; ailleurs, le curseur va d'abord sous la souris. Une entrée grisée n'a rien à faire ici : pas de sélection, ou un texte qui ne se modifie pas. Échap ou un clic ailleurs ferme le menu.
+
+Dans le document, selon l'endroit cliqué :
+- un lien : l'ouvrir, le modifier, copier son adresse, le supprimer (dans l'aide : l'ouvrir ou copier son adresse) ;
+- une date : la modifier, l'avancer ou la reculer d'un jour, la rendre active ou inactive ;
+- du texte : sa mise en forme (la sélection, sinon le mot), un lien ;
+- un titre : replier sa section, la déplacer, changer son niveau ; tâche, dates et étiquettes ;
+- une liste : cocher, imbriquer, désimbriquer ;
+- un tableau : la rangée, la colonne, la cellule ;
+- un bloc de code : son langage ; une image : sa taille, l'intégrer, ses propriétés ;
+- tout bloc : le monter, le descendre, le transformer, insérer après lui.
+
+Chaque ligne rappelle son raccourci.
 ** Ctrl+Z
 Annule la dernière frappe, à l'intérieur d'un bloc seulement.
 

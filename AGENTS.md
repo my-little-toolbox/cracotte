@@ -65,6 +65,14 @@ page par sujet. Une page courte par sujet, jamais un fourre-tout.
   défilement appliqué par `Scroll`), le rend au premier clic dans le
   document ou par Ctrl+D o. Zone sans le clavier : ligne de mode
   `mode_line_inactive` du thème.
+- **Menu contextuel** (demandé) : le clic droit ouvre le même menu sur tout
+  texte et sur les images : presse-papiers, puis ce qui a un sens pour le
+  lien, la date et la sorte de bloc cliqués, et rien d'autre
+  (`app/context_actions.rs` ; libellés et raccourcis tirés de `BINDINGS`).
+  Une nouvelle commande sur un bloc y a sa place ; la recherche d'actions
+  met les mêmes en tête (demandé). Tout nouveau champ de saisie
+  passe par `context::field` après `TextEdit::show`, et son `ContextClick`
+  par `open_context_menu`.
 - **Raccourcis composés** (décidé avec l'utilisateur) : Ctrl+<préfixe
   mnémonique> puis une touche (`Ctrl+K k` coche, `Ctrl+T +` monte un titre).
   Ctrl+C, Ctrl+V, Ctrl+X restent au presse-papiers : jamais de préfixe
@@ -92,7 +100,28 @@ cargo fmt --check
 cargo clippy --all-targets -- -D warnings
 cargo test
 cargo build --lib --no-default-features   # la bibliothèque seule, sans eframe
+tools/coverage.sh                         # couverture par fichier (ou : lignes jamais exécutées d'un fichier)
 ```
+
+## Tests
+
+Tout changement a le sien, au plus près de ce qu'il change (demandé : « on
+doit se blinder là-dessus ») :
+
+- **Fonction pure** : dans son fichier (`ops.rs`, `parse.rs`, `formula.rs`…).
+- **Format et `ops`** au hasard, graines fixes : `src/random_tests.rs`. Un
+  nouveau signe ou une nouvelle opération s'ajoute à ses listes.
+- **Interface** : `src/app/tests/`, la vraie application sans fenêtre
+  (`Bench` : `write`, `chord("k k")`, `click_on`, `sees`, `says`, `is`,
+  `file`). `everything.rs` essaie toutes les commandes de `BINDINGS` sur
+  chaque sorte de bloc, et des gestes au hasard.
+- **Terminal** (`--site`, `--deploy`) : `tests/cli.rs`.
+
+Les essais ne touchent jamais au bureau ni aux préférences de
+l'utilisateur : fichiers donnés par `Places` (`CracotteApp::with_places`),
+`xdg_open` et `notify` sans effet sous `cfg!(test)`. Tout nouveau programme
+lancé par l'application suit la même règle. Un bug corrigé laisse un essai
+qui échouait avant lui.
 
 ## Règles
 
@@ -201,10 +230,11 @@ curseurs. L'éditeur retire du flot d'entrée les touches qu'il traite
 touche : pas de gestionnaire de fenêtres ; `type --delay 40`),
 `import -window root`. Travailler sur une copie de `exemples/demo.crac`.
 **`cargo build` avant** : `clippy` et `test` ne recompilent pas
-`target/debug/cracotte`. Arrêter les processus par `pkill -x` (`pkill -f`
-tue le shell dont la commande contient le motif).
+`target/debug/cracotte`. Arrêter les processus par leur numéro
+(`kill $P`), jamais par `pkill` : il fermerait aussi la fenêtre de
+l'utilisateur.
 
 ## Dépôt
 
-`git init` fait, aucun commit, aucun dépôt distant (l'utilisateur l'ajoutera).
-Ne pas committer sans demande.
+Branche `master`, dépôt distant `origin` (GitHub, `my-little-toolbox/cracotte`).
+Ni commit ni envoi sans demande.

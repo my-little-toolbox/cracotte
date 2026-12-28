@@ -401,3 +401,149 @@ pub fn show(
     }
     followed
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::theme::Theme;
+
+    /// Aperçu sans fenêtre : ce qu'une application comme Wasabi en montre.
+    struct Preview {
+        ctx: egui::Context,
+        doc: Document,
+        theme: DocTheme,
+        state: ViewState,
+        painted: Vec<(String, egui::Rect)>,
+        followed: Option<String>,
+        time: f64,
+    }
+
+    impl Preview {
+        fn new(text: &str, theme: DocTheme) -> Self {
+            let mut preview = Self {
+                ctx: egui::Context::default(),
+                doc: crate::parse(text),
+                theme,
+                state: ViewState::default(),
+                painted: Vec::new(),
+                followed: None,
+                time: 0.0,
+            };
+            preview.frame(Vec::new());
+            preview.frame(Vec::new());
+            preview
+        }
+
+        fn frame(&mut self, events: Vec<egui::Event>) {
+            self.time += 0.1;
+            let input = egui::RawInput {
+                screen_rect: Some(egui::Rect::from_min_size(
+                    egui::Pos2::ZERO,
+                    egui::vec2(500.0, 1600.0),
+                )),
+                time: Some(self.time),
+                events,
+                ..Default::default()
+            };
+            let mut followed = None;
+            let mut output = self.ctx.run_ui(input, |ui| {
+                followed = show(ui, &self.doc, &self.theme, &mut self.state).or(followed.take());
+            });
+            output.textures_delta.clear();
+            self.followed = followed.or(self.followed.take());
+            self.painted.clear();
+            for clipped in &output.shapes {
+                texts(&clipped.shape, &mut self.painted);
+            }
+        }
+
+        fn sees(&self, text: &str) -> bool {
+            self.painted.iter().any(|(t, _)| t.contains(text))
+        }
+
+        fn click(&mut self, text: &str) {
+            let (_, rect) = (self.painted.iter())
+                .find(|(t, _)| t.contains(text))
+                .unwrap_or_else(|| panic!("« {text} » n'est pas affiché"));
+            let pos = rect.left_center() + egui::vec2(4.0, 0.0);
+            for pressed in [true, false] {
+                self.frame(vec![
+                    egui::Event::PointerMoved(pos),
+                    egui::Event::PointerButton {
+                        pos,
+                        button: egui::PointerButton::Primary,
+                        pressed,
+                        modifiers: egui::Modifiers::NONE,
+                    },
+                ]);
+            }
+            self.frame(Vec::new());
+        }
+    }
+
+    fn texts(shape: &egui::Shape, out: &mut Vec<(String, egui::Rect)>) {
+        match shape {
+            egui::Shape::Vec(shapes) => shapes.iter().for_each(|s| texts(s, out)),
+            egui::Shape::Text(t) => {
+                let rect = t.galley.rect.translate(t.pos.to_vec2());
+                out.push((t.galley.text().to_owned(), rect));
+            }
+            _ => {}
+        }
+    }
+
+    /// Chaque sorte de bloc se montre, dans chaque thème, à la taille de
+    /// l'éditeur comme en réduit, même dans une zone très étroite.
+    #[test]
+    fn the_demo_is_shown_in_every_theme_and_size() {
+        let demo = include_str!("../exemples/demo.crac");
+        let themes = Theme::ALL
+            .into_iter()
+            .map(Theme::colors)
+            .chain([DocTheme::from_visuals(&egui::Visuals::light())])
+            .chain([DocTheme::from_visuals(&egui::Visuals::dark())]);
+        for theme in themes {
+            for text_size in [theme.text_size, 9.0] {
+                let preview = Preview::new(demo, DocTheme { text_size, ..theme });
+                let title = preview.doc.title.clone();
+                assert!(preview.sees(&title));
+                let first = |kind: fn(Kind) -> bool| {
+                    let block = preview.doc.blocks.iter().find(|b| kind(b.kind)).unwrap();
+                    block.text.lines().next().unwrap().to_owned()
+                };
+                for text in [
+                    first(|k| matches!(k, Kind::Heading(_))),
+                    first(|k| matches!(k, Kind::Item { .. })),
+                    first(|k| k == Kind::Code),
+                    first(|k| k == Kind::Quote),
+                ] {
+                    assert!(preview.sees(&text), "« {text} »");
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn a_click_on_a_heading_folds_it() {
+        let mut preview = Preview::new("* Un\nDessous\n* Deux\nFin\n", Theme::Classic.colors());
+        preview.click("Un");
+        assert!(!preview.sees("Dessous") && preview.sees("Fin"));
+        preview.click("Un");
+        assert!(preview.sees("Dessous"));
+        assert_eq!(preview.followed, None);
+    }
+
+    #[test]
+    fn a_click_on_a_link_gives_its_target() {
+        let text = "[ici](doc://a)\n\n| [cellule](doc://b) | x |\n\n> [cité](doc://c)\n";
+        for (link, target) in [
+            ("ici", "doc://a"),
+            ("cellule", "doc://b"),
+            ("cité", "doc://c"),
+        ] {
+            let mut preview = Preview::new(text, Theme::Emacs.colors());
+            preview.click(link);
+            assert_eq!(preview.followed.as_deref(), Some(target));
+        }
+    }
+}

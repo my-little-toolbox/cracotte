@@ -302,4 +302,34 @@ mod tests {
         assert!(COST.is_reasonable());
         const { assert!(COST.memory >= 64 * 1024 && COST.passes >= 3) };
     }
+
+    /// Un fichier coupé ou abîmé n'importe où est refusé, sans arrêt.
+    #[test]
+    fn a_damaged_file_is_always_refused() {
+        let text = key("pw").seal("contenu secret, assez long pour faire plusieurs lignes\n");
+        for cut in 0..text.trim_end().len() {
+            assert!(open("pw", &text[..cut]).is_err(), "coupé à {cut}");
+        }
+        for (from, to, why) in [
+            ("kdf argon2id", "kdf scrypt", "ligne kdf"),
+            (" t=1", "", "paramètre t"),
+            ("p=1", "p=x", "paramètre p"),
+            ("t=1", "t=0", "hors limites"),
+            ("salt=", "salt=%", "sel"),
+            ("cipher x", "cipher y", "ligne cipher"),
+            ("nonce=", "nonce=A", "nonce"),
+            ("\n\n", "\nintrus\n", "ligne vide"),
+            ("\n\n", "\n\n%", "base64"),
+        ] {
+            let error = open("pw", &text.replacen(from, to, 1)).unwrap_err();
+            assert!(error.to_string().contains(why), "{from:?} : {error}");
+        }
+        assert!(Error::WrongPassword.to_string().contains("incorrect"));
+    }
+
+    /// Ni la clef ni le mot de passe ne sortent dans un message de débogage.
+    #[test]
+    fn the_key_is_never_printed() {
+        assert_eq!(format!("{:?}", key("pw")), "Key(…)");
+    }
 }

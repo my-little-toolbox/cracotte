@@ -157,4 +157,17 @@ mod tests {
         assert_eq!(std::fs::read_to_string(&victim).unwrap(), "intact");
         std::fs::remove_dir_all(dir).unwrap();
     }
+
+    /// Une écriture qui échoue laisse l'ancien contenu, et rien à côté.
+    #[test]
+    fn a_failed_write_changes_nothing() {
+        let dir = std::env::temp_dir().join(format!("cracotte-conf-echec-{}", std::process::id()));
+        // Un dossier porte le nom du fichier : le renommage est refusé.
+        std::fs::create_dir_all(dir.join("prefs/dedans")).unwrap();
+        assert!(write_config(&dir.join("prefs"), "x").is_err());
+        let left: Vec<_> = std::fs::read_dir(&dir).unwrap().flatten().collect();
+        assert_eq!(left.len(), 1, "{left:?}");
+        assert!(write_config(Path::new("/"), "x").is_err());
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
 }

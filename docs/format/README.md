@@ -56,7 +56,9 @@ Le site statique tiré d'un dossier de documents (`site.crac`, `menu.crac`,
 ## Enregistrement
 
 Le fichier est réécrit à partir du document : une ligne vide entre deux
-blocs, sauf entre deux éléments de liste et après un titre ; paragraphes vides omis.
+blocs, sauf entre deux éléments de liste et après un titre ; paragraphes vides
+omis, sauf s'ils portent une instruction (ils s'écrivent `\`, voir
+[instructions](instructions.md)).
 Écrire puis relire redonne le même document (test
 `writing_then_reading_gives_the_same_document`).
 

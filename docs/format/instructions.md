@@ -15,7 +15,9 @@ l'ajoute de lui-même.
 - **Locale** : collée sous un bloc (titre, paragraphe, case), sans ligne
   vide entre eux, elle concerne ce bloc et le suit quand il se déplace.
   Sous un titre, elle vient après sa ligne de dates. Plusieurs
-  instructions locales peuvent se suivre.
+  instructions locales peuvent se suivre. Un paragraphe vide qui en porte
+  une s'écrit `\`, seul sur sa ligne : sans lui, elle passerait au bloc
+  précédent.
 - **Du document** : en tête du fichier, ou après une ligne vide. Celles qui
   se suivent, sans ligne vide, le sont toutes.
 

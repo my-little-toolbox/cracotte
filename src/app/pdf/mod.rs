@@ -14,8 +14,7 @@
 mod markup;
 mod world;
 
-use std::sync::mpsc::{self, Receiver, TryRecvError};
-use std::time::Duration;
+use std::sync::mpsc::Receiver;
 
 use cracotte::export::Export;
 use typst_layout::PagedDocument;
@@ -107,15 +106,13 @@ impl CracotteApp {
         let paper = self.settings.pdf_paper;
         let markup = markup::markup(&buffer.doc, &path, paper);
         let out = path.with_extension("pdf");
-        let (send, result) = mpsc::channel();
         let target = out.clone();
         let (source, images) = (markup.source, markup.images);
-        std::thread::spawn(move || {
-            let written = render(source, images).and_then(|pdf| {
+        let result = job::start(move || {
+            render(source, images).and_then(|pdf| {
                 cracotte::site::write_if_changed(&target, &pdf)
                     .map_err(|e| format!("{} : {e}", target.display()))
-            });
-            let _ = send.send(written);
+            })
         });
         self.pdf_job = Some(PdfJob {
             result,
@@ -134,13 +131,8 @@ impl CracotteApp {
         let Some(job) = &self.pdf_job else {
             return;
         };
-        let result = match job.result.try_recv() {
-            Ok(result) => result,
-            Err(TryRecvError::Empty) => {
-                ctx.request_repaint_after(Duration::from_millis(100));
-                return;
-            }
-            Err(TryRecvError::Disconnected) => Err("la mise en page s'est arrêtée".to_owned()),
+        let Some(result) = job::poll(&job.result, ctx, "la mise en page s'est arrêtée") else {
+            return;
         };
         let Some(mut job) = self.pdf_job.take() else {
             return;

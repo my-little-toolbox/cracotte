@@ -68,6 +68,8 @@ plage : `vsum`, `vmean`, `vmin`, `vmax`, `vcount`. Une cellule vide vaut 0 ;
 dans une plage, les cellules vides ou sans nombre sont ignorées. Une
 expression faite d'une seule référence recopie la cellule, texte compris.
 Un nombre se lit `12`, `-3,5`, `3.5`, `1 000`, `2e3`.
+Une expression a au plus 1000 signes, un numéro de rangée ou de colonne
+au plus 1 000 000.
 
 Après `;`, le format du résultat : `;%.2f` (deux décimales), `;%d`
 (entier). Sans format, un entier s'écrit sans décimale, sinon avec dix au

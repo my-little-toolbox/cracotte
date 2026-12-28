@@ -17,8 +17,10 @@ Un clic sur l'image la sélectionne : elle s'encadre et montre ses poignées. Le
 Tirez l'une des trois poignées d'une image sélectionnée (ou survolée) : le bord droit change la largeur, le bord bas la hauteur, le coin bas droit les deux en gardant les proportions. La taille s'enregistre avec le document quand on lâche la poignée. Une image ne dépasse jamais la largeur de la page : plus large, elle s'affiche réduite.
 ** Sur une image sélectionnée
 Entrée ajoute un paragraphe après elle. Retour arrière ou Suppr la retirent du document (le fichier d'une image liée reste où il est).
+** Ctrl+C, Ctrl+X — Copier, couper une image
+L'image sélectionnée va dans le presse-papiers ; Ctrl+X la retire du document. Le clic droit sur l'image propose la même chose. Collée dans un autre document ouvert, elle reste ce qu'elle était : son fichier d'origine, sa taille, et son lien si elle est liée (le chemin suit le dossier du nouveau document). Les autres programmes, et un autre Cracotte lancé à part, la reçoivent en simples pixels. Une image introuvable ne se copie ni ne se coupe.
 ** Ctrl+V — Coller une image
-Une image copiée (capture d'écran, image d'une page web…) se colle au curseur, intégrée au document. Elle s'insère après le bloc du curseur ; un paragraphe vide lui laisse sa place.
+Une image copiée (capture d'écran, image d'une page web…) se colle au curseur, intégrée au document ; le clic droit le propose aussi. Elle s'insère après le bloc du curseur ; un paragraphe vide lui laisse sa place.
 
 * Les blocs de code
 ** Écrire du code

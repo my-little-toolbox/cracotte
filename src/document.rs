@@ -412,14 +412,6 @@ impl Block {
         crate::inline::settle(&self.text, &self.links, &self.stamps, &mut self.marks);
     }
 
-    /// Styles du caractère `at` (bits de `Style::bit`).
-    pub fn styles_at(&self, at: usize) -> u8 {
-        self.marks
-            .iter()
-            .filter(|m| m.start <= at && at < m.end)
-            .fold(0, |set, m| set | m.style.bit())
-    }
-
     /// Échéance d'un titre qui n'est pas FAIT, si elle est dépassée ou
     /// proche (dans les jours de son alerte, `-3d`, ou 14 par défaut) :
     /// jours qui restent, négatif si elle est passée. Même règle que
@@ -539,17 +531,6 @@ impl Kind {
     /// code, citation, boîte. On en sort par les flèches.
     pub fn is_multiline(self) -> bool {
         matches!(self, Kind::Code | Kind::Quote | Kind::Callout(_))
-    }
-
-    /// Case à cocher (élément de liste dont la marque est une case).
-    pub fn is_checkbox(self) -> bool {
-        matches!(
-            self,
-            Kind::Item {
-                marker: Marker::Check,
-                ..
-            }
-        )
     }
 
     /// Citation ou boîte : `> …` dans le fichier.

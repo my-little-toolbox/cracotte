@@ -100,7 +100,8 @@ elle, un `.crac` aurait l'icône d'un fichier texte. Wasabi a la même.
   raccourci oublié : la frappe, dans la barre d'état, filtre toutes les
   commandes (début de mot, mots clefs comme « sauver » pour Enregistrer,
   ou lettres dans l'ordre comme « enrsous »), sans égard aux accents ; le
-  buffer du bas les propose avec leur raccourci. ↑ ↓ choisissent, Entrée
+  buffer du bas les propose avec leur raccourci, celles qui ont un sens
+  au curseur d'abord (les mêmes que dans le menu contextuel). ↑ ↓ choisissent, Entrée
   ou un clic lance, Échap renonce.
 - **Plan du document** (`Ctrl+T t`, menu *Aller*) pour les longs
   documents : les titres, en retrait et numérotés, dans le buffer du bas,
@@ -180,12 +181,18 @@ elle, un `.crac` aurait l'icône d'un fichier texte. Wasabi a la même.
 - **Images** (PNG, JPEG, WebP, GIF), blocs à part dans la page :
   `Ctrl+O i` en choisit une dans le buffer du bas, puis la barre d'état
   demande `[l]ier, [i]ntégrer, [o]ups` ; `Ctrl+V` colle une image copiée
-  (capture d'écran), intégrée. Un clic sélectionne l'image ; ses poignées
+  (capture d'écran), intégrée ; `Ctrl+C` et `Ctrl+X` copient et coupent
+  l'image sélectionnée, collée telle quelle dans un autre document. Un clic sélectionne l'image ; ses poignées
   (bord droit, bord bas, coin bas droit) la redimensionnent, `Ctrl+O +` /
   `-` / `o` aussi au clavier ; sa taille s'enregistre (`@image.size`).
   Une image intégrée garde son fichier tel quel (une image collée est
   compressée sans perte, WebP ou PNG) ; ses données, en base64, sont
   rangées une seule fois en fin de fichier (`@data`), hors du texte.
+- **Menu contextuel** (clic droit) sur tout texte et sur les images :
+  couper, copier, coller, puis les actions de ce qui est cliqué : lien,
+  date, mise en forme, section d'un titre, liste, rangée et colonne d'un
+  tableau, langage du code, taille d'une image ; monter, descendre,
+  transformer un bloc, insérer après lui.
 - **Blocs de code** colorés selon leur langage, parmi deux cents environ
   (grammaires de Sublime Text par `syntect`, jeu de `bat` : assembleurs
   x86_64 et ARM, C, Rust, Python, SQL, Shell…) : `Ctrl+O c` demande le
@@ -282,7 +289,7 @@ touche. Le préfixe en attente s'affiche dans le buffer de raccourcis, en bas
 | Ctrl+E | Tâche (« État ») | `e` changer d'état, `t` à faire, `f` fait, `s` sans état, `a` `b` `c` priorité A/B/C, `+` `-` monter / baisser la priorité, `p` sans priorité, `%` avancement en pourcentage / fraction, `m` montrer les tâches à faire |
 | Ctrl+P | Paragraphe | `n` nouveau paragraphe, `t` transformer en texte, `c` en citation, `i` / `a` / `d` en boîte d'information / d'avertissement / de danger |
 | Ctrl+M | Mise en forme | `g` gras, `i` italique, `s` souligné, `b` barré, `c` code dans le texte, `e` effacer la mise en forme (sur la sélection, ou le mot du curseur ; de nouveau : retiré) |
-| Ctrl+B | Bloc | `↑` monter le bloc, `↓` descendre |
+| Ctrl+B | Bloc | `↑` monter le bloc, `↓` descendre, `m` / `d` monter / descendre la section, `←` / `→` section un niveau plus haut / plus bas |
 | Ctrl+N | Lien | `n` créer un lien, `e` le modifier, `d` le supprimer |
 | Ctrl+O | Objet | `c` bloc de code (ou changer son langage), `i` insérer une image (liée ou intégrée), `e` intégrer l'image liée, `+` / `-` agrandir / réduire l'image, `o` taille d'origine |
 | Ctrl+L | Tableau (« tabLeau ») | `n` nouveau tableau (ou convertir le paragraphe), `r` / `s` insérer une rangée au-dessus / au-dessous, `c` insérer une colonne à gauche, `d` supprimer la rangée, `x` supprimer la colonne, `↑` / `↓` monter / descendre la rangée, `←` / `→` déplacer la colonne, `-` trait sous la rangée, `a` alignement de la colonne, `v` vider la cellule, `t` trier les rangées, `+` somme de la colonne, `f` formule de la colonne, `:` formule de la cellule |
@@ -383,6 +390,7 @@ src/html.rs             document → HTML (pages du site), feuille de style
 src/site.rs             site statique d'un dossier : menu, liens, images, sortie
 src/export.rs           un document seul → page HTML autonome, ou à imprimer en PDF
 src/style.rs            apparence commune à l'éditeur et au rendu
+src/context.rs          clic droit : champ ou image touché, sélection gardée
 src/theme.rs            thèmes (CDE Classic, Emacs, Solaris) : couleurs des documents
 src/icon.rs             logo (fenêtre, accueil, À propos)
 src/main.rs             application de bureau (fonctionnalité `app`, par défaut)
@@ -394,7 +402,9 @@ src/app/focus.rs        zone qui a le clavier (document ou buffer du bas)
 src/app/session.rs      ouvrir, enregistrer, fermer, quitter, suivre un lien
 src/app/prompts.rs      saisies sur le document : lien, étiquettes, dates, recherche
 src/app/directives.rs   formulaire d'une instruction : ouverture et application
-src/app/images.rs       images : insérer, lier ou intégrer, coller, taille au clavier
+src/app/context_menu.rs menu contextuel (clic droit) : ouverture, commande choisie
+src/app/context_actions.rs ce que le menu contextuel propose, selon ce qui est cliqué
+src/app/images.rs       images : insérer, lier ou intégrer, copier, coller, taille au clavier
 src/app/code.rs         blocs de code : saisie du langage (Ctrl+O c)
 src/app/table.rs        tableaux : taille, formules, tri, somme (Ctrl+L)
 src/app/agenda_actions.rs agenda : vues, entrées, fichiers de l'agenda
@@ -439,7 +449,6 @@ packaging/linux/        installation : lanceur, type MIME, AppStream
 - Pas de mise en forme dans le texte (gras, italique, code) : seuls les
   liens et les dates sont des passages à part.
 - La recherche (`Ctrl+D f`) ne remplace pas.
-- Ctrl+B ↑/↓ déplace un bloc seul, pas un titre avec toute sa section.
 
 ## Pistes
 

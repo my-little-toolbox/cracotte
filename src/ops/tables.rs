@@ -109,7 +109,7 @@ fn formula_blocks(doc: &Document, index: usize) -> Vec<(usize, String)> {
 
 /// Formules du tableau `index` (celles qui se lisent) et erreurs de
 /// lecture.
-pub fn table_formulas(doc: &Document, index: usize) -> (Vec<Formula>, Vec<String>) {
+fn table_formulas(doc: &Document, index: usize) -> (Vec<Formula>, Vec<String>) {
     let blocks = formula_blocks(doc, index);
     let lines: Vec<&str> = blocks.iter().map(|(_, f)| f.as_str()).collect();
     formula::read(&lines)
@@ -408,14 +408,6 @@ pub fn table_op(doc: &mut Document, index: usize, at: usize, op: TableOp) -> Opt
     (changed || recalculated).then(|| caret_in(doc, index, target, offset))
 }
 
-/// Cellule du caractère `at` du tableau `index`, comme l'écrivent les
-/// formules : `@2$3`.
-pub fn cell_name(doc: &Document, index: usize, at: usize) -> Option<String> {
-    let block = table_at(doc, index)?;
-    let (cell, _) = table::locate(&block.text, at);
-    Some(format!("@{}${}", cell.row + 1, cell.col + 1))
-}
-
 /// Somme des nombres de la colonne du curseur, entre les traits qui
 /// entourent sa rangée (comme `C-c +` d'Org) : la somme et le nombre de
 /// cellules comptées.
@@ -695,7 +687,6 @@ mod tests {
         assert_eq!(doc.blocks[1].table.rules, [1]);
         assert_eq!(caret.block, doc.blocks[1].id);
         assert_eq!(table_sum(&doc, 0, 14), Some((30.0, 1)));
-        assert_eq!(cell_name(&doc, 0, 14).as_deref(), Some("@2$2"));
     }
 
     #[test]
