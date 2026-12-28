@@ -3,9 +3,16 @@
 //! chemin. Voir `docs/site.md`.
 //!
 //! - `site.crac` : titre du site (`@title`), réglages (`@site.lang`,
-//!   `@site.theme`, `@site.css`) ; son texte est le pied de page.
+//!   `@site.theme`, `@site.css`) ; son texte est le pied de page. Et où le
+//!   mettre en ligne (`@site.deploy`, `@site.domain` : `deployment`).
 //! - `index.crac` : l'accueil, `index.html`.
 //! - `menu.crac` : la barre de navigation, un titre par entrée.
+//! - `style.css` : règles ajoutées après la feuille de style produite, pour
+//!   en changer ce qu'on veut (`@site.css` la remplace tout entière).
+//! - `script.js` : facultatif, recopié et chargé par chaque page. Sans lui,
+//!   aucun JavaScript.
+//! - `favicon.svg`, `favicon.png`, `favicon.ico` : facultatifs, icône du
+//!   site dans le navigateur.
 //! - `@page.toc`, `@page.draft` dans une page : table des matières, page
 //!   non publiée.
 //!
@@ -28,7 +35,7 @@ use crate::document::Document;
 use crate::html::{self, Img, Resolve};
 use crate::instruction::Instruction;
 use crate::picture::{self, Picture, Source};
-use crate::theme::DocTheme;
+use crate::theme::Theme;
 
 /// Réglages et pied de page du site.
 pub const SITE: &str = "site.crac";
@@ -38,8 +45,18 @@ pub const INDEX: &str = "index.crac";
 pub const MENU: &str = "menu.crac";
 /// Dossier de sortie par défaut, dans le dossier du site.
 pub const OUTPUT: &str = "public";
-/// Feuille de style produite.
+/// Feuille de style produite ; dans le dossier du site, celle de
+/// l'utilisateur, ajoutée à la suite.
 pub const STYLE: &str = "style.css";
+/// Script de l'utilisateur, dans le dossier du site : facultatif.
+pub const SCRIPT: &str = "script.js";
+/// Icônes du site, dans son dossier : facultatives. De la plus simple à la
+/// meilleure : à choix égal, un navigateur prend la dernière.
+pub const FAVICONS: [(&str, &str); 3] = [
+    ("favicon.ico", "image/x-icon"),
+    ("favicon.png", "image/png"),
+    ("favicon.svg", "image/svg+xml"),
+];
 /// Dossier des images intégrées (et des images liées hors du site).
 pub const IMAGES: &str = "images";
 
@@ -66,8 +83,126 @@ pub fn find_root(start: &Path) -> Option<PathBuf> {
         .map(Path::to_path_buf)
 }
 
-/// Publie le dossier `src` dans `out` (créé au besoin).
-pub fn build(src: &Path, out: &Path) -> Result<Report, String> {
+/// Où mettre un site en ligne : `@site.deploy` et `@site.domain` de son
+/// `site.crac`. L'envoi lui-même est l'affaire de l'application.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Deployment {
+    /// Dossier du site.
+    pub root: PathBuf,
+    /// Dépôt git, `git@github.com:compte/depot.git` ou `https://…`.
+    pub remote: String,
+    /// Nom de domaine personnel.
+    pub domain: Option<String>,
+}
+
+/// Lit où mettre en ligne le site du dossier `src`, tel qu'il est
+/// enregistré.
+pub fn deployment(src: &Path) -> Result<Deployment, String> {
+    let root = fs::canonicalize(src).map_err(|e| format!("{} : {e}", src.display()))?;
+    let mut warnings = Vec::new();
+    let site = read_doc(&root, Path::new(SITE), &mut warnings).ok_or_else(|| {
+        warnings
+            .pop()
+            .unwrap_or_else(|| format!("pas de {SITE} dans {}", root.display()))
+    })?;
+    let settings = Settings::read(&site);
+    let remote = settings.deploy.ok_or_else(|| {
+        format!("{SITE} ne dit pas où (Ctrl+D n : site.deploy git@github.com:compte/depot.git, puis enregistrer)")
+    })?;
+    check_remote(&remote)?;
+    if let Some(domain) = &settings.domain
+        && !is_domain(domain)
+    {
+        return Err(format!(
+            "@site.domain : « {domain} » n'est pas un nom de domaine (exemple.org)"
+        ));
+    }
+    Ok(Deployment {
+        root,
+        remote,
+        domain: settings.domain,
+    })
+}
+
+impl Deployment {
+    /// Compte et dépôt, si le dépôt est sur GitHub.
+    fn github(&self) -> Option<(&str, &str)> {
+        let path = [
+            "git@github.com:",
+            "ssh://git@github.com/",
+            "https://github.com/",
+        ]
+        .iter()
+        .find_map(|p| self.remote.strip_prefix(p))?
+        .trim_matches('/');
+        let (owner, name) = path.strip_suffix(".git").unwrap_or(path).split_once('/')?;
+        (!owner.is_empty() && !name.is_empty() && !name.contains('/')).then_some((owner, name))
+    }
+
+    /// Adresse du site en ligne, quand elle se déduit du dépôt.
+    pub fn url(&self) -> Option<String> {
+        if let Some(domain) = &self.domain {
+            return Some(format!("https://{domain}/"));
+        }
+        let (owner, name) = self.github()?;
+        let host = format!("{}.github.io", owner.to_lowercase());
+        Some(if name.eq_ignore_ascii_case(&host) {
+            format!("https://{host}/")
+        } else {
+            format!("https://{host}/{name}/")
+        })
+    }
+
+    /// Page de GitHub où l'on active Pages.
+    pub fn pages_settings(&self) -> Option<String> {
+        let (owner, name) = self.github()?;
+        Some(format!("https://github.com/{owner}/{name}/settings/pages"))
+    }
+}
+
+/// Un dépôt distant, par SSH ou HTTPS, sans mot de passe ni jeton : ils
+/// seraient en clair dans le document.
+fn check_remote(remote: &str) -> Result<(), String> {
+    let plain = !remote.starts_with('-') && !remote.contains(|c: char| c.is_whitespace());
+    let known = if let Some(rest) = remote.strip_prefix("https://") {
+        if rest
+            .split('/')
+            .next()
+            .is_some_and(|host| host.contains('@'))
+        {
+            return Err(
+                "@site.deploy : pas d'identifiant ni de jeton dans l'adresse, git les connaît"
+                    .to_owned(),
+            );
+        }
+        rest.contains('/')
+    } else if let Some(rest) = remote.strip_prefix("ssh://") {
+        rest.contains('/')
+    } else {
+        // `moi@serveur:chemin` ; `ext::…` et `/un/dossier` n'en sont pas.
+        remote.split_once(':').is_some_and(|(host, path)| {
+            host.contains('@') && !host.contains('/') && !path.is_empty() && !path.starts_with(':')
+        })
+    };
+    if plain && known {
+        Ok(())
+    } else {
+        Err(format!(
+            "@site.deploy : « {remote} » n'est pas un dépôt distant (git@github.com:compte/depot.git)"
+        ))
+    }
+}
+
+fn is_domain(text: &str) -> bool {
+    text.contains('.')
+        && text.split('.').all(|part| {
+            !part.is_empty() && part.chars().all(|c| c.is_ascii_alphanumeric() || c == '-')
+        })
+}
+
+/// Publie le dossier `src` dans `out` (créé au besoin), aux couleurs de
+/// `current` sauf si le site choisit les siennes (`@site.theme`).
+pub fn build(src: &Path, out: &Path, current: Theme) -> Result<Report, String> {
     let root = fs::canonicalize(src).map_err(|e| format!("{} : {e}", src.display()))?;
     if !root.is_dir() {
         return Err(format!("{} n'est pas un dossier", root.display()));
@@ -107,15 +242,15 @@ pub fn build(src: &Path, out: &Path) -> Result<Report, String> {
     let menu =
         read_doc(&root, Path::new(MENU), &mut report.warnings).unwrap_or_else(Document::empty);
     let settings = Settings::read(&site);
-    let theme = settings.theme.as_deref().and_then(|id| {
-        let theme = tartan::Catalog::discover().get(id);
-        if theme.is_none() {
+    let theme = match settings.theme.as_deref() {
+        Some(id) => Theme::from_id(id).unwrap_or_else(|| {
             report
                 .warnings
                 .push(format!("{SITE} : thème « {id} » introuvable"));
-        }
-        theme.map(|t| DocTheme::from_theme(&t, &DocTheme::egui_light()))
-    });
+            current
+        }),
+        None => current,
+    };
     let nav = html::nav_items(&menu);
     // Dossiers liés, et leurs sous-dossiers : chacun a sa page de liste.
     let listed = listed_dirs(&root, &docs, &[&menu, &site]);
@@ -138,20 +273,42 @@ pub fn build(src: &Path, out: &Path) -> Result<Report, String> {
         count: 0,
     };
 
-    // Feuille de style : celle du site, ou produite.
+    // Feuille de style : celle de `@site.css`, ou produite, suivie du
+    // `style.css` du site : à égalité, ses règles l'emportent.
     let css = match &settings.css {
         Some(path) => match ctx.copy_inside(Path::new(""), path, SITE) {
             Some(rel) => rel,
             None => STYLE.into(),
         },
         None => {
-            ctx.write(
-                Path::new(STYLE),
-                html::stylesheet(theme.as_ref()).as_bytes(),
-            );
+            let mut css = html::stylesheet(&theme.colors()).into_bytes();
+            let own = root.join(STYLE);
+            if own.is_file() {
+                match fs::read(&own) {
+                    Ok(rules) => {
+                        css.extend_from_slice(b"\n/* style.css du site. */\n");
+                        css.extend_from_slice(&rules);
+                    }
+                    Err(e) => ctx.warnings.push(format!("{STYLE} : {e}")),
+                }
+            }
+            ctx.write(Path::new(STYLE), &css);
             STYLE.into()
         }
     };
+
+    // Fichiers facultatifs de la racine, recopiés s'ils existent.
+    let mut optional = |name: &str| {
+        root.join(name)
+            .is_file()
+            .then(|| ctx.copy_inside(Path::new(""), name, SITE))
+            .flatten()
+    };
+    let script = optional(SCRIPT);
+    let icons: Vec<(PathBuf, &str)> = FAVICONS
+        .iter()
+        .filter_map(|&(name, mime)| Some((optional(name)?, mime)))
+        .collect();
 
     // Les pages des documents, puis celles des dossiers listés qui n'ont
     // pas d'index.crac.
@@ -197,6 +354,11 @@ pub fn build(src: &Path, out: &Path) -> Result<Report, String> {
         // (un avertissement signale l'absence d'index.crac).
         let home = Some(href(depth, Path::new("index.html")));
         let css = href(depth, &css);
+        let script = script.as_deref().map(|s| href(depth, s));
+        let icons: Vec<(String, &str)> = icons
+            .iter()
+            .map(|(rel, mime)| (href(depth, rel), *mime))
+            .collect();
         let title = if doc.title.is_empty() {
             source
                 .file_stem()
@@ -211,6 +373,8 @@ pub fn build(src: &Path, out: &Path) -> Result<Report, String> {
             home: home.as_deref(),
             title: &title,
             css: html::Css::Link(&css),
+            script: script.as_deref(),
+            icons: &icons,
             nav: &nav,
             main: &main,
             footer: &footer,
@@ -399,6 +563,8 @@ struct Settings {
     lang: String,
     theme: Option<String>,
     css: Option<String>,
+    deploy: Option<String>,
+    domain: Option<String>,
 }
 
 impl Settings {
@@ -407,12 +573,16 @@ impl Settings {
             lang: "fr".to_owned(),
             theme: None,
             css: None,
+            deploy: None,
+            domain: None,
         };
         for (key, value) in keys(site, "site") {
             match key.as_str() {
                 "lang" if !value.is_empty() => out.lang = value,
                 "theme" if !value.is_empty() => out.theme = Some(value),
                 "css" if !value.is_empty() => out.css = Some(value),
+                "deploy" if !value.is_empty() => out.deploy = Some(value),
+                "domain" if !value.is_empty() => out.domain = Some(value),
                 _ => {}
             }
         }
@@ -816,6 +986,42 @@ mod tests {
     }
 
     #[test]
+    fn the_site_says_where_it_goes_online() {
+        let src = temp("deploy");
+        let read = |text: &str| {
+            fs::write(src.join(SITE), text).unwrap();
+            deployment(&src)
+        };
+        assert!(read("@title Mon site").unwrap_err().contains("site.deploy"));
+        let site = read("@title Mon site\n@site.deploy git@github.com:Moi/notes.git").unwrap();
+        assert_eq!(site.url().unwrap(), "https://moi.github.io/notes/");
+        assert_eq!(
+            site.pages_settings().unwrap(),
+            "https://github.com/Moi/notes/settings/pages"
+        );
+        let site = read("@site.deploy https://github.com/moi/moi.github.io").unwrap();
+        assert_eq!(site.url().unwrap(), "https://moi.github.io/");
+        let site =
+            read("@site.deploy git@github.com:moi/notes.git\n@site.domain exemple.org").unwrap();
+        assert_eq!(site.url().unwrap(), "https://exemple.org/");
+        // Ailleurs que sur GitHub, l'adresse ne se devine pas.
+        let site = read("@site.deploy moi@serveur:site.git").unwrap();
+        assert_eq!((site.url(), site.pages_settings()), (None, None));
+        for bad in [
+            "ext::sh -c x",
+            "ext::sh",
+            "/tmp/depot.git",
+            "file:///tmp/depot.git",
+            "--upload-pack=x@y:z",
+            "https://jeton@github.com/moi/notes.git",
+        ] {
+            assert!(read(&format!("@site.deploy {bad}")).is_err(), "{bad}");
+        }
+        assert!(read("@site.deploy a@b:c\n@site.domain pas/bon").is_err());
+        let _ = fs::remove_dir_all(&src);
+    }
+
+    #[test]
     fn a_folder_becomes_a_site() {
         let src = temp("site");
         fs::write(
@@ -845,7 +1051,7 @@ mod tests {
         )
         .unwrap();
         let out = src.join(OUTPUT);
-        let report = build(&src, &out).unwrap();
+        let report = build(&src, &out, Theme::Emacs).unwrap();
         assert_eq!(report.pages, 2);
         let index = fs::read_to_string(out.join("index.html")).unwrap();
         assert!(index.contains("<html lang=\"en\">"));
@@ -867,11 +1073,11 @@ mod tests {
         );
         // Rien n'a changé : rien n'est réécrit, et la sortie n'est pas
         // publiée à son tour.
-        let again = build(&src, &out).unwrap();
+        let again = build(&src, &out, Theme::Emacs).unwrap();
         assert_eq!((again.pages, again.written), (2, 0));
         // Sans index.crac, pas d'accueil : on le dit.
         fs::remove_file(src.join(INDEX)).unwrap();
-        let report = build(&src, &out).unwrap();
+        let report = build(&src, &out, Theme::Emacs).unwrap();
         assert!(
             report
                 .warnings
@@ -881,6 +1087,79 @@ mod tests {
         // Le titre du site mène quand même à l'accueil.
         let une = fs::read_to_string(out.join("notes/une.html")).unwrap();
         assert!(une.contains("<p class=\"site\"><a href=\"../index.html\">Mon site</a></p>"));
+        let _ = fs::remove_dir_all(&src);
+    }
+
+    #[test]
+    fn the_style_is_the_theme_then_the_site_rules() {
+        let src = temp("style");
+        fs::write(src.join(INDEX), "Accueil.").unwrap();
+        let out = src.join(OUTPUT);
+        let style = |theme| {
+            let report = build(&src, &out, theme).unwrap();
+            let css = fs::read_to_string(out.join(STYLE)).unwrap();
+            (css, report.warnings)
+        };
+        let of = |theme: Theme| html::stylesheet(&theme.colors());
+        // Le thème actuel, sauf si le site choisit le sien.
+        assert_eq!(style(Theme::Solaris).0, of(Theme::Solaris));
+        fs::write(src.join(SITE), "@site.theme cde/classic").unwrap();
+        assert_eq!(style(Theme::Solaris).0, of(Theme::Classic));
+        fs::write(src.join(SITE), "@site.theme fluo").unwrap();
+        let (css, warnings) = style(Theme::Solaris);
+        assert_eq!(css, of(Theme::Solaris));
+        assert_eq!(warnings, ["site.crac : thème « fluo » introuvable"]);
+        // `style.css` s'ajoute après les règles du thème.
+        fs::write(src.join(SITE), "").unwrap();
+        fs::write(src.join(STYLE), "a { color: red; }\n").unwrap();
+        let (css, _) = style(Theme::Emacs);
+        assert!(css.starts_with(&of(Theme::Emacs)));
+        assert!(css.ends_with("a { color: red; }\n"));
+        // `@site.css` remplace tout.
+        fs::write(src.join(SITE), "@site.css style.css").unwrap();
+        assert_eq!(style(Theme::Emacs).0, "a { color: red; }\n");
+        let _ = fs::remove_dir_all(&src);
+    }
+
+    #[test]
+    fn a_script_is_loaded_only_if_the_site_has_one() {
+        let src = temp("script");
+        fs::create_dir(src.join("notes")).unwrap();
+        fs::write(src.join("notes/une.crac"), "Une.").unwrap();
+        let out = src.join(OUTPUT);
+        let page = || {
+            build(&src, &out, Theme::Emacs).unwrap();
+            fs::read_to_string(out.join("notes/une.html")).unwrap()
+        };
+        assert!(!page().contains("<script"));
+        fs::write(src.join(SCRIPT), "let a = 1;\n").unwrap();
+        assert!(page().contains("<script src=\"../script.js\"></script>\n"));
+        assert_eq!(
+            fs::read_to_string(out.join(SCRIPT)).unwrap(),
+            "let a = 1;\n"
+        );
+        let _ = fs::remove_dir_all(&src);
+    }
+
+    #[test]
+    fn a_favicon_is_linked_only_if_the_site_has_one() {
+        let src = temp("favicon");
+        fs::create_dir(src.join("notes")).unwrap();
+        fs::write(src.join("notes/une.crac"), "Une.").unwrap();
+        let out = src.join(OUTPUT);
+        let page = || {
+            build(&src, &out, Theme::Emacs).unwrap();
+            fs::read_to_string(out.join("notes/une.html")).unwrap()
+        };
+        assert!(!page().contains("rel=\"icon\""));
+        fs::write(src.join("favicon.png"), png(1)).unwrap();
+        fs::write(src.join("favicon.svg"), "<svg/>").unwrap();
+        assert!(page().contains(concat!(
+            "<link rel=\"icon\" type=\"image/png\" href=\"../favicon.png\">\n",
+            "<link rel=\"icon\" type=\"image/svg+xml\" href=\"../favicon.svg\">\n",
+        )));
+        assert_eq!(fs::read(out.join("favicon.png")).unwrap(), png(1));
+        assert!(out.join("favicon.svg").is_file());
         let _ = fs::remove_dir_all(&src);
     }
 
@@ -920,7 +1199,7 @@ mod tests {
         fs::write(src.join("notes/vieux/d.crac"), "@title Note D").unwrap();
         fs::write(src.join("autres/e.crac"), "E.").unwrap();
         let out = src.join(OUTPUT);
-        let report = build(&src, &out).unwrap();
+        let report = build(&src, &out, Theme::Emacs).unwrap();
         assert!(report.warnings.is_empty(), "{:?}", report.warnings);
 
         let notes = fs::read_to_string(out.join("notes/index.html")).unwrap();
@@ -969,7 +1248,7 @@ mod tests {
         )
         .unwrap();
         let out = src.join(OUTPUT);
-        let report = build(&src, &out).unwrap();
+        let report = build(&src, &out, Theme::Emacs).unwrap();
         assert!(report.warnings.is_empty(), "{:?}", report.warnings);
         let index = fs::read_to_string(out.join("index.html")).unwrap();
         assert!(index.contains("<a href=\"projets/index.html\">Projets</a>"));
@@ -997,7 +1276,7 @@ mod tests {
         fs::write(src.join("b.crac"), embedded("img1", &dark)).unwrap();
         fs::write(src.join("c.crac"), embedded("img7", &red)).unwrap();
         let out = src.join(OUTPUT);
-        build(&src, &out).unwrap();
+        build(&src, &out, Theme::Emacs).unwrap();
         let images = files_in(&out.join(IMAGES));
         assert_eq!(images.len(), 2, "{images:?}");
         let red_file = out.join(image_name(&red, "image/png"));
@@ -1026,7 +1305,7 @@ mod tests {
         )
         .unwrap();
         let out = src.join(OUTPUT);
-        let report = build(&src, &out).unwrap();
+        let report = build(&src, &out, Theme::Emacs).unwrap();
         let index = fs::read_to_string(out.join("page.html")).unwrap();
         assert!(
             index.contains("<img src=\"photos/chat.png\" alt=\"\" width=\"20\" height=\"10\">")

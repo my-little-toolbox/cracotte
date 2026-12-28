@@ -1,80 +1,76 @@
 //! Barre de menus, tirée de la table des raccourcis (`keymap::BINDINGS`) :
 //! chaque raccourci y figure, son texte complet en face (`Ctrl+F o`).
 //!
-//! Menus déroulants de CDE (Motif), couleurs de `Chrome` : relief
+//! Menus déroulants de CDE (Motif), couleurs de `cde.rs` : relief
 //! autour du menu, entrée survolée ou sous-menu ouvert enfoncé, flèches de
 //! sous-menu en relief, séparateurs
 //! gravés, sous-menus collés au menu parent. Pas de titre de menu.
 
+use cracotte::theme::Theme;
 use eframe::egui::containers::menu::{MenuConfig, menu_style};
 use eframe::egui::style::StyleModifier;
-use eframe::egui::{Button, InnerResponse, Margin, MenuBar, Response, Stroke, Ui, vec2};
+use eframe::egui::{
+    Button, Context, InnerResponse, Margin, MenuBar, Popup, Response, Stroke, Ui, vec2,
+};
 
-use super::cde::{self, Chrome};
+use super::cde;
 use super::keymap::{self, Menu};
+use super::window_frame::Action;
 use super::{Command, CracotteApp};
 
-/// Style des menus déroulants (et de leurs sous-menus, qui en héritent) :
-/// composants `menu`, `menu-item` et `menu-item:hover` du thème.
-fn config(chrome: &std::sync::Arc<Chrome>) -> MenuConfig {
-    let chrome = chrome.clone();
-    MenuConfig::new()
-        .submenu_gap(0.0)
-        .style(StyleModifier::new(move |style| {
-            menu_style(style);
-            let text = chrome.menu.color.unwrap_or(chrome.text);
-            let hover = cde::fill(
-                &chrome.menu_item_hover,
-                style.visuals.widgets.hovered.weak_bg_fill,
-            );
-            let hover_text = chrome.menu_item_hover.color.unwrap_or(text);
-            let v = &mut style.visuals;
-            v.window_fill = cde::fill(&chrome.menu, v.window_fill);
-            v.window_stroke = Stroke::NONE;
-            // Couleur par état (`menu-item:hover { color }`), pas imposée.
-            v.override_text_color = None;
-            v.widgets.inactive.fg_stroke.color = text;
-            v.widgets.noninteractive.fg_stroke.color = text;
-            for state in [
-                &mut v.widgets.hovered,
-                &mut v.widgets.active,
-                &mut v.widgets.open,
-            ] {
-                state.weak_bg_fill = hover;
-                state.bg_fill = hover;
-                state.bg_stroke = Stroke::NONE;
-                state.fg_stroke = Stroke::new(1.0, hover_text);
-            }
-            style.spacing.menu_margin = chrome.menu.padding.map_or(Margin::same(3), |p| p.margin());
-            style.spacing.button_padding = cde::padding(&chrome.menu_item, (8.0, 3.0));
-            style.spacing.item_spacing = vec2(0.0, 0.0);
-        }))
+/// Style des menus déroulants (et de leurs sous-menus, qui en héritent).
+fn config(ctx: &Context) -> MenuConfig {
+    MenuConfig::new().submenu_gap(0.0).style(look(ctx))
+}
+
+fn look(ctx: &Context) -> StyleModifier {
+    let palette = cde::palette(ctx);
+    StyleModifier::new(move |style| {
+        menu_style(style);
+        let v = &mut style.visuals;
+        v.window_fill = palette.menu.fill;
+        v.window_stroke = Stroke::NONE;
+        v.override_text_color = None;
+        v.widgets.inactive.fg_stroke.color = palette.menu.text;
+        v.widgets.noninteractive.fg_stroke.color = palette.menu.text;
+        for state in [
+            &mut v.widgets.hovered,
+            &mut v.widgets.active,
+            &mut v.widgets.open,
+        ] {
+            state.weak_bg_fill = palette.menu_hover;
+            state.bg_fill = palette.menu_hover;
+            state.bg_stroke = Stroke::NONE;
+            state.fg_stroke = Stroke::new(1.0, palette.menu.text);
+        }
+        style.spacing.menu_margin = Margin::same(cde::MENU_MARGIN);
+        style.spacing.button_padding = cde::MENU_ITEM_PADDING;
+        style.spacing.item_spacing = vec2(0.0, 0.0);
+    })
 }
 
 pub fn show(ui: &mut Ui, app: &CracotteApp, commands: &mut Vec<Command>) {
-    let chrome = Chrome::of(ui.ctx());
-    MenuBar::new().config(config(&chrome)).ui(ui, |ui| {
+    let palette = cde::palette(ui.ctx());
+    MenuBar::new().config(config(ui.ctx())).ui(ui, |ui| {
         // Les boutons de la barre se comportent comme les entrées des menus :
         // ni le survol sable du reste de l'application, ni contour.
-        let text = chrome.menu_bar.color.unwrap_or(chrome.text);
-        let hover_text = chrome.menu_bar_item_hover.color.unwrap_or(text);
         let v = ui.visuals_mut();
         v.override_text_color = None;
-        for (state, color) in [
-            (&mut v.widgets.inactive, text),
-            (&mut v.widgets.hovered, hover_text),
-            (&mut v.widgets.active, hover_text),
-            (&mut v.widgets.open, hover_text),
+        for state in [
+            &mut v.widgets.inactive,
+            &mut v.widgets.hovered,
+            &mut v.widgets.active,
+            &mut v.widgets.open,
         ] {
             state.weak_bg_fill = eframe::egui::Color32::TRANSPARENT;
             state.bg_fill = eframe::egui::Color32::TRANSPARENT;
             state.bg_stroke = Stroke::NONE;
-            state.fg_stroke = Stroke::new(1.0, color);
+            state.fg_stroke = Stroke::new(1.0, palette.menu.text);
             state.expansion = 0.0;
         }
         // Mêmes marges que les entrées des menus déroulants (`config`) ; les
         // entrées se touchent, comme dans un menu.
-        ui.spacing_mut().button_padding = cde::padding(&chrome.menu_bar_item, (8.0, 3.0));
+        ui.spacing_mut().button_padding = cde::MENU_ITEM_PADDING;
         ui.spacing_mut().item_spacing.x = 0.0;
         menu(ui, "Fichier", |ui| entries(ui, Menu::File, commands));
         menu(ui, "Édition", |ui| {
@@ -109,18 +105,14 @@ pub fn show(ui: &mut Ui, app: &CracotteApp, commands: &mut Vec<Command>) {
             entries(ui, Menu::View, commands);
             cde::menu_separator(ui);
             menu(ui, "Thème", |ui| {
-                // egui clair et sombre (intégrés), puis les thèmes tartan.
-                for (index, (id, label)) in app.theme_choices().into_iter().enumerate() {
-                    if index == super::themes::BUILTIN_THEMES.len() {
-                        cde::menu_separator(ui);
-                    }
-                    let mark = if app.settings.theme == id {
+                for theme in Theme::ALL {
+                    let mark = if app.settings.theme == theme {
                         "◆"
                     } else {
                         "◇"
                     };
-                    if item(ui, Button::new(format!("{mark} {label}"))).clicked() {
-                        commands.push(Command::SetTheme(id));
+                    if item(ui, Button::new(format!("{mark} {}", theme.label()))).clicked() {
+                        commands.push(Command::SetTheme(theme));
                         ui.close();
                     }
                 }
@@ -153,11 +145,42 @@ pub fn show(ui: &mut Ui, app: &CracotteApp, commands: &mut Vec<Command>) {
     });
 }
 
+/// Menu de la fenêtre (`window_frame.rs`), sous son bouton `button` ; rend
+/// l'action choisie.
+pub fn window(button: &Response, maximized: bool) -> Option<Action> {
+    let mut chosen = None;
+    Popup::menu(button)
+        .gap(0.0)
+        .style(look(&button.ctx))
+        .show(|ui| {
+            let mut entry = |ui: &mut Ui, label: &str, keys: String, enabled, action| {
+                let button = Button::new(label).shortcut_text(keys);
+                let response = ui.add_enabled_ui(enabled, |ui| item(ui, button)).inner;
+                if response.clicked() {
+                    chosen = Some(action);
+                    ui.close();
+                }
+            };
+            let none = String::new;
+            entry(ui, "Restaurer", none(), maximized, Action::ToggleMaximized);
+            entry(ui, "Réduire", none(), true, Action::Minimize);
+            entry(ui, "Agrandir", none(), !maximized, Action::ToggleMaximized);
+            cde::menu_separator(ui);
+            let quit = keymap::in_menu(Menu::File)
+                .find(|b| b.command == Command::Quit)
+                .map_or_else(none, keymap::chord_text);
+            entry(ui, "Fermer", quit, true, Action::Close);
+            frame_bevel(ui);
+        });
+    chosen
+}
+
 /// Menu de la barre, ou sous-menu : le contenu est entouré du relief des
-/// menus ; le bouton qui l'ouvre, survolé ou ouvert, est enfoncé sur le bleu
-/// canard foncé, à l'identique dans la barre et dans les menus ; dans un
+/// menus ; le bouton qui l'ouvre, survolé ou ouvert, est enfoncé sur un fond
+/// plus foncé, à l'identique dans la barre et dans les menus ; dans un
 /// menu, il porte une flèche en relief.
 fn menu(ui: &mut Ui, label: &str, add: impl FnOnce(&mut Ui)) -> InnerResponse<Option<()>> {
+    let palette = cde::palette(ui.ctx());
     let in_menu = eframe::egui::containers::menu::is_in_menu(ui);
     // Place réservée sous le libellé pour le fond de l'entrée choisie.
     let backdrop = ui.painter().add(eframe::egui::Shape::Noop);
@@ -168,24 +191,14 @@ fn menu(ui: &mut Ui, label: &str, add: impl FnOnce(&mut Ui)) -> InnerResponse<Op
     let open = shown.inner.is_some();
     let rect = shown.response.rect;
     let selected = open || shown.response.hovered();
-    let chrome = Chrome::of(ui.ctx());
-    // Dans la barre : `menu-bar-item:hover` ; dans un menu : `menu-item:hover`.
-    let hover = if in_menu {
-        &chrome.menu_item_hover
-    } else {
-        &chrome.menu_bar_item_hover
-    };
     if selected {
-        if let Some(background) = hover.background {
-            ui.painter().set(
-                backdrop,
-                eframe::egui::Shape::rect_filled(rect, 0.0, background),
-            );
-        }
-        tartan::bevel(ui.painter(), rect, hover.bevels());
+        ui.painter().set(
+            backdrop,
+            eframe::egui::Shape::rect_filled(rect, 0.0, palette.menu_hover),
+        );
+        cde::menu_bevel(ui.painter(), rect, false);
     }
-    // Sans `menu-arrow` dans le thème, la flèche d'egui reste.
-    if in_menu && chrome.arrow != tartan::ComponentStyle::default() {
+    if in_menu {
         // La flèche d'egui est remplacée par celle de Motif, en relief.
         let size = 11.0;
         let arrow = eframe::egui::Rect::from_center_size(
@@ -193,9 +206,9 @@ fn menu(ui: &mut Ui, label: &str, add: impl FnOnce(&mut Ui)) -> InnerResponse<Op
             vec2(size, size),
         );
         let fill = if selected {
-            cde::fill(&chrome.menu_item_hover, chrome.panel)
+            palette.menu_hover
         } else {
-            cde::fill(&chrome.menu, chrome.panel)
+            palette.menu.fill
         };
         ui.painter().rect_filled(arrow.expand(2.0), 0.0, fill);
         cde::menu_arrow(ui.painter(), arrow);
@@ -214,8 +227,7 @@ fn item(ui: &mut Ui, button: Button<'_>) -> Response {
 
 /// Relief autour du menu déroulant, marges comprises.
 fn frame_bevel(ui: &Ui) {
-    let margin = Chrome::of(ui.ctx()).menu.padding.map_or(3.0, |p| p.left);
-    let rect = ui.min_rect().expand(margin);
+    let rect = ui.min_rect().expand(f32::from(cde::MENU_MARGIN));
     cde::menu_bevel(&ui.ctx().layer_painter(ui.layer_id()), rect, true);
 }
 

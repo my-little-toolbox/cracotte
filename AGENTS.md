@@ -32,7 +32,11 @@ page par sujet. Une page courte par sujet, jamais un fourre-tout.
 - Le titre du document est **facultatif** : un nouveau document n'en a
   pas, aucun texte par défaut.
 - **Ni barre d'outils ni boutons** : une commande passe par un menu ou un
-  raccourci. Le document colle aux bords de la fenêtre.
+  raccourci. Le document colle au cadre de la fenêtre.
+- **Cadre de fenêtre de CDE** (demandé) : dessiné par `app/window_frame.rs`
+  (dimensions relevées sur le CDE de Solaris), sans décoration du bureau.
+  Seuls boutons admis : ceux de sa barre de titre. Un clic dessus ne prend
+  pas le clavier au document.
 - **Aucune boîte de dialogue** (demandé) : toute interaction passe par le
   buffer du bas ou par une saisie dans la barre d'état (`app/prompt.rs`),
   de préférence une réponse d'**une seule lettre** (`prompt::Question`),
@@ -112,14 +116,20 @@ cargo build --lib --no-default-features   # la bibliothèque seule, sans eframe
    **et** à `preferences.rs` (`parse` et `serialize`), et à la page
    `manual/configuration.crac`. Ce qui n'est pas un réglage (fichiers
    récents, `app/recent.rs`) va dans `$XDG_STATE_HOME/cracotte/`
-   (`conf::state_dir`). Les thèmes sont ceux de tartan
-   (`../tartan`, partagés avec Wasabi) : une couleur du document est un
-   champ de `DocTheme`, lu dans un composant `cracotte-*` (déclaré dans
-   `tartan::COMPONENTS`, décrit dans les thèmes de `../tartan/themes`) et
-   titré dans `manual/configuration.crac` (test). L'habillage (`app/cde.rs`,
-   `Chrome`) lit les composants communs ; les `cracotte-modal-*` de tartan
-   sont sans effet (plus de boîte de dialogue). Les tests et les essais sous Xvfb utilisent un `XDG_CONFIG_HOME` et un `XDG_STATE_HOME` isolés, jamais celui de
-   l'utilisateur.
+   (`conf::state_dir`). Trois thèmes, CDE Classic, CDE Emacs et CDE Solaris
+   (`Theme`, `src/theme.rs`), écrits dans le code et propres à Cracotte :
+   ni feuille de style, ni thème partagé avec Wasabi, ni egui
+   clair/sombre (demandé). Une couleur du document est un champ de
+   `DocTheme`, à donner dans `CLASSIC`, `EMACS`, `SOLARIS` et `from_visuals`
+   (employé par Wasabi, et par `paper` pour le PDF). Le site et l'export HTML prennent le
+   thème actuel (sauf `@site.theme`) ; un `style.css` à la racine du site
+   s'ajoute après lui, un `script.js` est chargé s'il existe (demandé) :
+   aucun autre JavaScript dans les pages.
+   L'habillage (`app/cde.rs`) a les mêmes formes dans tous les thèmes ; ses
+   couleurs sont une `Palette` : `DEFAULT` (Classic, Emacs) ou `SOLARIS`,
+   lue par `cde::palette(ctx)`. Les tests
+   et les essais sous Xvfb utilisent un `XDG_CONFIG_HOME` et un
+   `XDG_STATE_HOME` isolés, jamais celui de l'utilisateur.
 6. Aucune perte de données : écriture par `app/files.rs` (temporaire puis
    renommage), confirmation avant d'abandonner des modifications ou de
    remplacer un fichier. Un document chiffré (`app/crypt.rs`, clef dans
@@ -127,9 +137,9 @@ cargo build --lib --no-default-features   # la bibliothèque seule, sans eframe
    teste `cracotte::is_encrypted` (mot de passe dans la barre d'état,
    masqué) ; la bibliothèque ne déchiffre jamais.
 7. Couleurs : celles du document dans `theme.rs` (`DocTheme`), celles de
-   l'habillage dans `app/cde.rs` (`Chrome`, tiré du thème tartan ou d'egui),
-   jamais de constante de couleur. Vérifier `cde/classic`, `cde/emacs` et
-   egui clair/sombre (habillage plat, barres d'egui).
+   l'habillage dans `app/cde.rs`, jamais de constante de couleur ailleurs.
+   Reliefs et flèches : `app/bevel.rs`. Vérifier `cde/classic`,
+   `cde/emacs` et `cde/solaris`.
    Toute zone qui défile passe par `app/scrollbar.rs` (barres de Motif
    dessinées par-dessus celles d'egui, rendues inertes ; mécanique reprise
    de Wasabi), jamais `ScrollArea::show` seul.

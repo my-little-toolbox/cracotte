@@ -36,18 +36,6 @@ impl Token {
         Token::Function,
     ];
 
-    /// Fin du nom de son composant de thème (`cracotte-code-keyword`).
-    pub fn component(self) -> &'static str {
-        match self {
-            Token::Keyword => "keyword",
-            Token::Type => "type",
-            Token::String => "string",
-            Token::Comment => "comment",
-            Token::Number => "number",
-            Token::Function => "function",
-        }
-    }
-
     /// Classe CSS du passage dans le HTML (`<span class="k">`).
     pub fn class(self) -> &'static str {
         match self {

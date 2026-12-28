@@ -24,9 +24,6 @@ app = ["dep:eframe", "dep:resvg", "dep:argon2", "dep:chacha20poly1305", "dep:zer
 
 [dependencies]
 egui = { version = "0.37", default-features = false }
-# Thèmes communs à Wasabi et Cracotte (mini-CSS). Par chemin tant que le dépôt
-# GitHub n'existe pas ; ensuite : tartan = { git = "https://github.com/…/tartan" }.
-tartan = { path = "../tartan" }
 # Fuseau local, pour la date du jour (`date::Date::today`).
 libc = "0.2"
 # Images des documents (`@image`) : lecture des PNG, JPEG, WebP et GIF, et

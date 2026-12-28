@@ -1,6 +1,6 @@
 //! Cracotte : documents à la manière du mode Org d'Emacs, édités en WYSIWYG.
 //!
-//! La bibliothèque ne dépend que d'egui (plus tartan pour les thèmes,
+//! La bibliothèque ne dépend que d'egui (plus
 //! libc pour le fuseau local, image pour les images des documents, syntect
 //! et two-face pour la coloration du code), jamais d'eframe, pour être
 //! intégrée à une autre application egui
@@ -9,11 +9,9 @@
 //!
 //! ```ignore
 //! let doc = cracotte::parse(&texte);
-//! // Couleurs d'un thème tartan (`cde/emacs`…), ou d'egui sans thème.
-//! let theme = match tartan::current(ctx) {
-//!     Some(t) => cracotte::theme::DocTheme::from_theme(&t, &cracotte::theme::DocTheme::egui_dark()),
-//!     None => cracotte::theme::DocTheme::egui_dark(),
-//! };
+//! // Couleurs d'un thème de Cracotte, ou celles de l'application :
+//! // `DocTheme::from_visuals(ui.visuals())`.
+//! let theme = cracotte::theme::Theme::Emacs.colors();
 //! // Texte plus petit (15 points par défaut) pour une zone étroite.
 //! let theme = cracotte::theme::DocTheme { text_size: 11.0, ..theme };
 //! cracotte::style::frame(&theme).show(ui, |ui| {

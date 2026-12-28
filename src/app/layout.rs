@@ -67,7 +67,7 @@ impl CracotteApp {
         };
         let (fill, _) = theme.mode_line_colors(active);
         Panel::bottom("pane_mode_line")
-            .frame(cde::mode_line_frame(ui.ctx(), fill))
+            .frame(cde::bar(fill))
             .show_separator_line(false)
             .show(ui, |ui| match pane {
                 Pane::Help(help) => {

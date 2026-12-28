@@ -3,7 +3,7 @@
 //! n'est lu ni écrit ici, les cibles des liens et des images passent par
 //! `Resolve`, que fournit l'appelant (le site les recopie, les renomme…).
 //!
-//! Le HTML reste sobre : pas de JavaScript, une feuille de style courte
+//! Le HTML reste sobre : pas de JavaScript (sauf le `script.js` du site), une feuille de style courte
 //! (`stylesheet`) dont les tailles viennent de `style` et les couleurs,
 //! facultatives, d'un `DocTheme`. Sans feuille, la page se lit encore.
 
@@ -166,6 +166,11 @@ pub struct Page<'a> {
     pub title: &'a str,
     /// Feuille de style.
     pub css: Css<'a>,
+    /// Script du site, chemin relatif à la page.
+    pub script: Option<&'a str>,
+    /// Icônes du site (onglet du navigateur) : chemin relatif à la page et
+    /// type MIME.
+    pub icons: &'a [(String, &'static str)],
     /// Menu (`nav`), corps (`body`) et pied de page (`body` de `site.crac`).
     pub nav: &'a str,
     pub main: &'a str,
@@ -202,6 +207,17 @@ pub fn page(p: &Page) -> String {
         Css::Inline(css) => {
             let _ = writeln!(out, "<style>\n{}</style>", css.replace("</", "<\\/"));
         }
+    }
+    for (href, mime) in p.icons {
+        let _ = writeln!(
+            out,
+            "<link rel=\"icon\" type=\"{mime}\" href=\"{}\">",
+            attr(href)
+        );
+    }
+    // Avant le corps : il peut choisir un thème sans que la page clignote.
+    if let Some(src) = p.script {
+        let _ = writeln!(out, "<script src=\"{}\"></script>", attr(src));
     }
     out.push_str("<meta name=\"generator\" content=\"Cracotte\">\n</head>\n<body>\n");
     if !p.site_title.is_empty() || !p.nav.is_empty() {
@@ -627,11 +643,8 @@ pub fn attr(s: &str) -> String {
 }
 
 /// Feuille de style du site. Tailles relatives à celle du texte, comme
-/// dans l'éditeur (`style::font`) ; couleurs de `theme`, ou celles du
-/// navigateur sans thème.
-pub fn stylesheet(theme: Option<&DocTheme>) -> String {
-    let base = DocTheme::egui_light();
-    let t = theme.unwrap_or(&base);
+/// dans l'éditeur (`style::font`) ; couleurs de `t`.
+pub fn stylesheet(t: &DocTheme) -> String {
     let em = |kind: Kind| crate::style::font(kind, t).size / t.text_size;
     let hex = |c: egui::Color32| format!("#{:02x}{:02x}{:02x}", c.r(), c.g(), c.b());
     let mut css = String::new();
@@ -699,8 +712,6 @@ blockquote {{ margin: 0.6em 0; padding: 0 0 0 0.9em; border-left: 3px solid rgba
         warning = hex(crate::style::callout_color(crate::document::Callout::Warning, t)),
         danger = hex(crate::style::callout_color(crate::document::Callout::Danger, t)),
     );
-    // Coloration du code : celle du thème, ou d'egui clair sans thème
-    // (le code se lit mieux en couleurs, quel que soit le fond).
     for token in crate::code::Token::ALL {
         let _ = writeln!(
             css,
@@ -710,11 +721,9 @@ blockquote {{ margin: 0.6em 0; padding: 0 0 0 0.9em; border-left: 3px solid rgba
         );
     }
     let _ = writeln!(css, "pre.code .c {{ font-style: italic; }}");
-    if let Some(t) = theme {
-        let c = |c: egui::Color32| format!("#{:02x}{:02x}{:02x}", c.r(), c.g(), c.b());
-        let _ = write!(
-            css,
-            "\
+    let _ = write!(
+        css,
+        "\
 html {{ background: {bg}; color: {fg}; }}
 header nav li ul {{ background: {bg}; }}
 a {{ color: {link}; }}
@@ -727,20 +736,19 @@ li.done {{ color: {done}; }}
 time {{ color: {stamp}; }}
 pre.code, :not(pre) > code, .callout {{ background: {code_bg}; color: {code_fg}; }}
 ",
-            bg = c(t.background),
-            fg = c(t.text),
-            link = c(t.link),
-            title = c(t.title),
-            l1 = c(t.level(1)),
-            l2 = c(t.level(2)),
-            l3 = c(t.level(3)),
-            l4 = c(t.level(4)),
-            done = c(t.done_text),
-            stamp = c(crate::style::stamp_color(true, t)),
-            code_bg = c(t.code_background),
-            code_fg = c(t.code_text),
-        );
-    }
+        bg = hex(t.background),
+        fg = hex(t.text),
+        link = hex(t.link),
+        title = hex(t.title),
+        l1 = hex(t.level(1)),
+        l2 = hex(t.level(2)),
+        l3 = hex(t.level(3)),
+        l4 = hex(t.level(4)),
+        done = hex(t.done_text),
+        stamp = hex(crate::style::stamp_color(true, t)),
+        code_bg = hex(t.code_background),
+        code_fg = hex(t.code_text),
+    );
     css
 }
 
@@ -809,11 +817,10 @@ mod tests {
             html.contains("<pre class=\"code\"><code>&lt;b&gt;</code></pre>"),
             "{html}"
         );
-        let css = stylesheet(Some(&DocTheme::egui_dark()));
+        let css = stylesheet(&crate::theme::Theme::Emacs.colors());
         for token in crate::code::Token::ALL {
             assert!(css.contains(&format!("pre.code .{} {{ color: #", token.class())));
         }
-        assert!(stylesheet(None).contains("pre.code .k { color: #"));
     }
 
     #[test]
@@ -979,6 +986,8 @@ mod tests {
             home: Some("index.html"),
             title: "Page",
             css: Css::Link("style.css"),
+            script: None,
+            icons: &[],
             nav: "<nav></nav>\n",
             main: "<p>corps</p>\n",
             footer: "",
@@ -991,10 +1000,8 @@ mod tests {
 
     #[test]
     fn the_stylesheet_follows_the_theme() {
-        let plain = stylesheet(None);
-        assert!(!plain.contains("background: #"));
-        let theme = DocTheme::egui_dark();
-        let css = stylesheet(Some(&theme));
+        let theme = crate::theme::Theme::Emacs.colors();
+        let css = stylesheet(&theme);
         let hex = format!(
             "#{:02x}{:02x}{:02x}",
             theme.link.r(),

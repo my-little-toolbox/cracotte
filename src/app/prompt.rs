@@ -21,6 +21,7 @@ use std::path::PathBuf;
 
 use cracotte::date::{self, Date, Timestamp};
 use cracotte::document::{BlockId, Plan};
+use cracotte::site::Deployment;
 use cracotte::table::Sort;
 use cracotte::theme::DocTheme;
 use eframe::egui::text::{CCursor, CCursorRange, LayoutJob, TextFormat};
@@ -536,6 +537,8 @@ pub enum Answer {
     EmbedImage,
     /// Enregistrer le document en clair (déchiffré).
     Decrypt,
+    /// Mettre le site en ligne.
+    Deploy,
     /// Trier les rangées d'un tableau ainsi (`true` : à l'envers).
     Sort(cracotte::table::Sort, bool),
     /// « Oups » (ou Échap) : on renonce à ce qui a posé la question.
@@ -573,6 +576,11 @@ pub enum Question {
     },
     /// Retirer le chiffrement du document (Ctrl+F d) ?
     Decrypt { buffer: BufferId, name: String },
+    /// Mettre en ligne le site du document courant (Ctrl+F m) ?
+    Deploy {
+        buffer: BufferId,
+        deployment: Deployment,
+    },
     /// Comment trier les rangées du tableau `block` (Ctrl+L t) ?
     Sort { buffer: BufferId, block: BlockId },
 }
@@ -592,6 +600,10 @@ const LINK_OR_EMBED: &[(char, &str, Answer)] = &[
 ];
 const DECRYPT: &[(char, &str, Answer)] = &[
     ('e', "enregistrer en clair", Answer::Decrypt),
+    ('o', "oups", Answer::Cancel),
+];
+const DEPLOY: &[(char, &str, Answer)] = &[
+    ('p', "publier", Answer::Deploy),
     ('o', "oups", Answer::Cancel),
 ];
 const SORT: &[(char, &str, Answer)] = &[
@@ -621,6 +633,7 @@ impl Question {
             Question::Overwrite { .. } => fixed(REPLACE),
             Question::Image { .. } => fixed(LINK_OR_EMBED),
             Question::Decrypt { .. } => fixed(DECRYPT),
+            Question::Deploy { .. } => fixed(DEPLOY),
             Question::Sort { .. } => fixed(SORT),
             // `[1] projet, [2] urgent, [o]ups`.
             Question::Untag { tags, .. } => {
@@ -687,6 +700,11 @@ impl Question {
             Question::Decrypt { name, .. } => {
                 format!("Enregistrer « {name} » sans chiffrement, lisible par tous ? ")
             }
+            Question::Deploy { deployment, .. } => format!(
+                "Mettre le site en ligne sur {}, branche {} ? ",
+                deployment.remote,
+                super::deploy::BRANCH
+            ),
             Question::Sort { .. } => "Trier sur cette colonne : ".to_owned(),
         }
     }

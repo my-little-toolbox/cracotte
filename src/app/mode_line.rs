@@ -25,7 +25,7 @@ fn line(ui: &mut Ui, mut text: String, theme: &DocTheme, active: bool) {
     ui.add(
         Label::new(RichText::new(text).font(font()).color(color)).wrap_mode(TextWrapMode::Extend),
     );
-    cde::mode_line_bevel(ui);
+    cde::bar_bevel(ui);
 }
 
 /// Position de la fenêtre dans son contenu, comme Emacs : `All` (tout est
@@ -95,7 +95,7 @@ pub fn document(
             clicked
         })
         .inner;
-    cde::mode_line_bevel(ui);
+    cde::bar_bevel(ui);
     clicked
 }
 

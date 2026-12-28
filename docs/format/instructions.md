@@ -49,7 +49,7 @@ principale.
 | `@fold children` | titre | seulement ses sous-titres (repliés) à l'ouverture |
 | `@logo` | document | (manuel) le logo de l'application en tête de la page |
 | `@image.…` | bloc | une image (voir [images](images.md)) : affichée dans la page, pas cachée |
-| `@site.lang`, `@site.theme`, `@site.css` | document | (`site.crac`) réglages du site statique (voir [Publier un site](../site.md)) |
+| `@site.lang`, `@site.theme`, `@site.css`, `@site.deploy`, `@site.domain` | document | (`site.crac`) réglages du site statique (voir [Publier un site](../site.md)) |
 | `@page.toc`, `@page.draft`, `@page.date` | document | (page d'un site) table des matières, page non publiée, date dans les listes de dossier (voir [Publier un site](../site.md)) |
 
 `@fold` et `@cursor` sont **l'état d'affichage** : l'éditeur les tient à

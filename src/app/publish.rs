@@ -5,10 +5,11 @@
 //! (`cracotte::export`). Le compte rendu s'affiche dans le buffer du bas,
 //! avec un lien pour ouvrir le résultat.
 
+use super::deploy::{self, Deployed};
 use super::pdf::Paper;
 use cracotte::document::{Kind, Link};
 use cracotte::export::Export;
-use cracotte::site::{self, Report};
+use cracotte::site::{self, Deployment, Report};
 use std::path::Path;
 
 use super::*;
@@ -31,7 +32,7 @@ impl CracotteApp {
 
     fn publish_site(&mut self, root: &Path) {
         let dirty = self.buffer().is_dirty();
-        match site::build(root, &root.join(site::OUTPUT)) {
+        match site::build(root, &root.join(site::OUTPUT), self.settings.theme) {
             Ok(report) => {
                 self.message = format!(
                     "Site publié : {} pages dans {}{}.",
@@ -56,7 +57,7 @@ impl CracotteApp {
                 "Document chiffré : pas d'export en HTML, qui l'écrirait en clair.".to_owned();
             return;
         }
-        match cracotte::export::export(&buffer.doc, path) {
+        match cracotte::export::export(&buffer.doc, path, self.settings.theme) {
             Ok(export) => {
                 self.message = format!(
                     "Document exporté dans {}{}.",
@@ -184,6 +185,71 @@ pub(super) fn pdf_document(export: &Export, paper: Paper) -> Document {
     doc
 }
 
+/// Compte rendu d'une mise en ligne.
+pub(super) fn deploy_document(done: &Deployed, site: &Deployment, dirty: bool) -> Document {
+    let mut doc = Document::empty();
+    doc.title = "Site en ligne".to_owned();
+    paragraph(
+        &mut doc,
+        if done.pushed {
+            format!(
+                "{} pages envoyées sur {}, branche {}.",
+                done.report.pages,
+                site.remote,
+                deploy::BRANCH
+            )
+        } else {
+            format!(
+                "Rien à envoyer : la branche {} de {} a déjà ces {} pages.",
+                deploy::BRANCH,
+                site.remote,
+                done.report.pages
+            )
+        },
+        None,
+    );
+    if let Some(url) = site.url() {
+        paragraph(
+            &mut doc,
+            format!(
+                "Adresse du site : {url} (les changements y paraissent après une minute ou deux)."
+            ),
+            Some((&url, url.clone())),
+        );
+    }
+    if done.first
+        && let Some(settings) = site.pages_settings()
+    {
+        paragraph(
+            &mut doc,
+            format!(
+                "Premier envoi : il reste à activer GitHub Pages, une fois pour toutes. Dans les réglages du dépôt, choisissez « Deploy from a branch », branche {}, dossier / (root).",
+                deploy::BRANCH
+            ),
+            Some(("les réglages du dépôt", settings)),
+        );
+    }
+    if dirty {
+        paragraph(
+            &mut doc,
+            "Un document du site a des modifications non enregistrées : c'est la version du disque qui est en ligne (Ctrl+F s, puis Ctrl+F m).".to_owned(),
+            None,
+        );
+    }
+    if !done.report.warnings.is_empty() {
+        doc.push(Kind::Heading(1), "Avertissements".to_owned());
+        for warning in &done.report.warnings {
+            paragraph(&mut doc, warning.clone(), None);
+        }
+    }
+    paragraph(
+        &mut doc,
+        "Aide : publier un site.".to_owned(),
+        Some(("publier un site", "doc://site".to_owned())),
+    );
+    doc
+}
+
 /// Compte rendu d'une publication.
 fn report_document(report: &Report, dirty: bool) -> Document {
     let mut doc = Document::empty();
@@ -264,6 +330,39 @@ mod tests {
             .unwrap();
         assert_eq!(open.links[0].target, "file:///tmp/notes.pdf");
         assert!(!doc.blocks.iter().any(|b| b.text == "Avertissements"));
+    }
+
+    #[test]
+    fn the_first_deployment_says_how_to_turn_pages_on() {
+        let site = Deployment {
+            root: "/tmp/site".into(),
+            remote: "git@github.com:moi/notes.git".to_owned(),
+            domain: None,
+        };
+        let mut done = Deployed {
+            report: Report {
+                pages: 2,
+                ..Default::default()
+            },
+            pushed: true,
+            first: true,
+        };
+        let targets = |doc: Document| -> Vec<String> {
+            doc.blocks
+                .iter()
+                .flat_map(|b| b.links.iter().map(|l| l.target.clone()))
+                .collect()
+        };
+        assert_eq!(
+            targets(deploy_document(&done, &site, false)),
+            [
+                "https://moi.github.io/notes/",
+                "https://github.com/moi/notes/settings/pages",
+                "doc://site"
+            ]
+        );
+        done.first = false;
+        assert_eq!(targets(deploy_document(&done, &site, false)).len(), 2);
     }
 
     #[test]

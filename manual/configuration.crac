@@ -2,13 +2,13 @@
 
 [← Sommaire de l'aide](doc://index)
 
-Cracotte range sa configuration selon la norme freedesktop, dans le dossier $XDG_CONFIG_HOME/cracotte/, c'est-à-dire ~/.config/cracotte/ en général : un simple fichier texte, une ligne clé=valeur par réglage ; une ligne qui commence par # est un commentaire. Les thèmes, eux, sont partagés avec Wasabi (voir plus bas).
+Cracotte range sa configuration selon la norme freedesktop, dans le dossier $XDG_CONFIG_HOME/cracotte/, c'est-à-dire ~/.config/cracotte/ en général : un simple fichier texte, une ligne clé=valeur par réglage ; une ligne qui commence par # est un commentaire.
 
 * Les préférences
 Le fichier preferences.conf retient le thème choisi, la hauteur du buffer du bas, les rappels, le format du papier des PDF et les fichiers de l'agenda. Cracotte l'écrit dès qu'un réglage change ; inutile de le modifier à la main.
 
 ** theme
-Identifiant du thème : egui-light ou egui-dark (thèmes d'egui, toujours présents), ou famille/variante pour un thème tartan, par exemple cde/emacs ou cde/classic.
+Identifiant du thème : cde/emacs (par défaut), cde/classic ou cde/solaris. Voir les thèmes, plus bas.
 ** pane_height
 Hauteur du buffer du bas, en points ; réglée en faisant glisser la ligne de mode du document.
 ** reminder_minutes
@@ -21,80 +21,14 @@ Un fichier de l'agenda, par son chemin complet ; une ligne agenda= par fichier. 
 * Les fichiers récents
 La page d'accueil propose les cinq derniers fichiers ouverts ou enregistrés. Ce n'est pas un réglage : la liste se range, toujours selon freedesktop, dans $XDG_STATE_HOME/cracotte/recent-files, c'est-à-dire ~/.local/state/cracotte/recent-files en général, un chemin par ligne, le plus récent d'abord. On peut supprimer ce fichier pour vider la liste.
 
-* Les thèmes tartan
-Les thèmes sont communs à Cracotte et à Wasabi : ce sont des feuilles de style, à la manière de CSS, du projet tartan. Une modification se voit dans les deux applications ; chacune garde son propre choix de thème. Ils se rangent dans $XDG_DATA_HOME/tartan/, c'est-à-dire ~/.local/share/tartan/ en général, puis dans les dossiers de $XDG_DATA_DIRS (/usr/local/share/tartan/, /usr/share/tartan/). Sans thème installé, Cracotte prend egui sombre.
+* Les thèmes
+Cracotte a trois thèmes, intégrés au programme : il n'y a rien à installer. Ils se choisissent dans Affichage › Thème, ou l'un après l'autre par Ctrl+D t. L'habillage de la fenêtre (cadre, menus, reliefs, barres de défilement) est celui de CDE dans les trois : CDE Emacs et CDE Classic partagent ses couleurs par défaut, CDE Solaris a les siennes.
 
-Un thème est une famille (un dossier : cde, chicago) qui fixe la forme dans style.css ; chaque autre fichier .css du dossier est une variante, qui importe la forme et change des couleurs. L'identifiant d'une variante est famille/nom du fichier. Elle apparaît dans Affichage › Thème au démarrage suivant. Une ligne invalide est ignorée, et signalée dans la barre d'état au démarrage. Exemple, dans ~/.local/share/tartan/cde/ocean.css :
-
-/* Ma variante */
-\@import "style.css";
-\@variant "Océan";
-:root { --page: #102030; --ink: #dce6ee; --doc-link: #7fffd4; }
-
-** Syntaxe
-Commentaires /* … */, @import "fichier"; @theme "Nom" (la famille), @variant "Nom" (la variante), variables :root { --nom: valeur; } employées par var(--nom). Une règle s'écrit composant { propriété: valeur; } ou composant:état ; états hover, active, open, focus, selected, disabled, inactive. Un état hérite du composant ; la dernière règle l'emporte.
-** Propriétés
-background et color (#rgb, #rrggbb ou #rrggbbaa), padding et margin (1 à 4 longueurs, comme en CSS), border (largeur couleur), radius, font-size, bevel (couches séparées par des virgules : largeur haut-gauche bas-droite), bevel-corners (top-left ou bottom-right : arête qui reçoit les coins opposés), pattern (fond tramé d'un pixel sur deux), arrow-shape (relief : triangle de Motif ; glyph : bouton carré à petite flèche, comme Windows 95), mode (web ou system, pour les boîtes de dialogue de Wasabi).
-** Composants communs
-window, panel, menu-bar, menu-bar-item, menu, menu-item, menu-separator, menu-arrow, button, dialog-button, toolbar-button, field, list, list-item, scrollbar, scrollbar-thumb, scrollbar-arrow, tooltip, tab, status-bar, progress, dialog, dialog-title, link.
-** Boîtes de dialogue
-Cracotte n'en affiche aucune : ses questions se posent dans la barre d'état, et l'on y répond d'une lettre. Les composants cracotte-modal-open et cracotte-modal-save-as (ouvrir et enregistrer sous passent par le buffer du bas), cracotte-modal-discard, cracotte-modal-overwrite et cracotte-modal-error de tartan sont donc sans effet.
-
-* Les composants du document
-Propres à Cracotte, ils portent son nom en préfixe.
-** cracotte-document
-Fond (background), texte (color) et marges (padding) du document.
-** cracotte-title
-Titre du document.
-** cracotte-heading-1
-Titres de niveau 1 (et 5).
-** cracotte-heading-2
-Titres de niveau 2 (et 6).
-** cracotte-heading-3
-Titres de niveau 3.
-** cracotte-heading-4
-Titres de niveau 4.
-** cracotte-checkbox
-Contour des cases ; :selected, la coche et l'avancement complet.
-** cracotte-item
-:selected, le texte d'une case cochée, d'un titre FAIT, et le texte d'aide.
-** cracotte-progress-count
-Avancement incomplet [1/3], trait d'une case en partie faite.
-** cracotte-todo-keyword
-État À FAIRE d'un titre ; :selected, l'état FAIT.
-** cracotte-priority
-Couleur d'accent : dates actives, dates d'un titre (prévu, échéance), priorité dans l'agenda, numéros de la page d'accueil.
-** cracotte-priority-a
-Pastille de la priorité A : fond (rouge) et couleur de la lettre.
-** cracotte-priority-b
-Pastille de la priorité B : fond (orange) et couleur de la lettre.
-** cracotte-priority-c
-Pastille de la priorité C : fond (jaune) et couleur de la lettre.
-** cracotte-tag
-Fond des badges des étiquettes d'un titre (leur texte prend le fond du document) ; :inactive, contour et texte des étiquettes héritées des titres au-dessus.
-** cracotte-directive
-Instructions affichées par Ctrl+D @, et noms des champs de leur formulaire.
-** cracotte-link
-Liens.
-** cracotte-code
-Bloc de code (Ctrl+O c) : fond (background) et texte (color). Les couleurs du code servent aussi au site publié.
-** cracotte-code-keyword
-Code : mots-clés (fn, def, if, return…), instructions d'assembleur (mov, jmp…), balises HTML.
-** cracotte-code-type
-Code : types et classes, registres d'assembleur, variables ($HOME), clefs (JSON, YAML, propriétés CSS), attributs HTML.
-** cracotte-code-string
-Code : chaînes de caractères.
-** cracotte-code-comment
-Code : commentaires.
-** cracotte-code-number
-Code : nombres et constantes (true, None, null…).
-** cracotte-code-function
-Code : noms de fonctions, à l'appel comme à la définition ; étiquettes d'assembleur.
-** cracotte-cursor
-Curseur (background).
-** cracotte-selection
-Fond de la sélection, préfixe en attente.
-** cracotte-mode-line
-Ligne de mode de la zone qui a le clavier ; :inactive, celle de l'autre zone.
+** CDE Emacs
+Le thème par défaut (cde/emacs) : le document aux couleurs d'Emacs, texte couleur de blé sur fond gris-vert foncé.
+** CDE Classic
+Le document sur le sable de CDE (cde/classic), texte noir.
+** CDE Solaris
+Les couleurs du CDE de Solaris (cde/solaris) : menus et barres gris-bleu, cadre de la fenêtre active rose, document en noir sur papier crème.
 
 [← Sommaire de l'aide](doc://index)

@@ -1,6 +1,6 @@
 ---
 name: reglage-theme
-description: Ajouter un réglage persistant ou une couleur de thème (tartan) à Cracotte.
+description: Ajouter un réglage persistant ou une couleur de thème à Cracotte.
 ---
 
 # Réglages et couleurs
@@ -15,15 +15,15 @@ description: Ajouter un réglage persistant ou une couleur de thème (tartan) à
 
 ## Couleur du document
 
-1. Champ de `DocTheme` (`src/theme.rs`), valeurs egui clair/sombre, lu dans
-   un composant `cracotte-*` (`color(...)`, `state(..., "selected")`).
-2. Composant déclaré dans `tartan::COMPONENTS` (`../tartan`) et décrit dans
-   les thèmes de `../tartan/themes` (cde/classic, cde/emacs).
-3. Titre du composant dans `manual/configuration.crac` (test
-   `the_manual_documents_every_component`).
+1. Champ de `DocTheme` (`src/theme.rs`), avec sa valeur dans `CLASSIC`,
+   `EMACS`, `SOLARIS` (les trois thèmes) et `from_visuals` (couleurs d'une application
+   qui intègre le rendu, comme Wasabi).
+2. Si elle sert au site, l'ajouter à `html::stylesheet`.
 
 ## Habillage
 
-Couleurs de l'interface : `Chrome` (`app/cde.rs`). Jamais de constante de
-couleur. Toute zone qui défile : `app/scrollbar.rs`. Vérifier `cde/classic`,
-`cde/emacs`, egui clair et sombre (skill `test-visuel`).
+Marges et reliefs de l'interface : `app/cde.rs`, communs aux thèmes. Une
+couleur est un champ de `cde::Palette`, à donner dans `DEFAULT` (Classic,
+Emacs) et `SOLARIS`, lue par `cde::palette(ctx)`. Aucune couleur ailleurs. Toute zone qui
+défile : `app/scrollbar.rs`. Vérifier `cde/classic`, `cde/emacs` et `cde/solaris` (skill
+`test-visuel`).

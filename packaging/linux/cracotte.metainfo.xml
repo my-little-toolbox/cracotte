@@ -17,7 +17,7 @@
       <li>Avancement des sections, repli des titres</li>
       <li>Liens vers le web, des fichiers, d'autres documents et l'aide</li>
       <li>Documents en texte brut (.crac), lisibles et versionnables</li>
-      <li>Thèmes CSS partagés avec Wasabi (CDE Emacs, CDE Classic), egui clair et sombre</li>
+      <li>Trois thèmes : CDE Emacs, CDE Classic et CDE Solaris</li>
     </ul>
   </description>
   <launchable type="desktop-id">cracotte.desktop</launchable>

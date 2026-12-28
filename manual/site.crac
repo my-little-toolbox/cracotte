@@ -2,7 +2,7 @@
 
 [← Sommaire de l'aide](doc://index)
 
-Un dossier de documents peut devenir un petit site web statique, sobre : du texte, des titres, des listes, des images, une barre de navigation, sans JavaScript. Chaque document .crac devient une page HTML, au même chemin (notes/2026.crac donne notes/2026.html). Un document hors d'un site s'exporte seul, en une page autonome (voir Exporter un document seul). On continue d'écrire dans la page, comme d'habitude ; le HTML n'est qu'un résultat.
+Un dossier de documents peut devenir un petit site web statique, sobre : du texte, des titres, des listes, des images, une barre de navigation, sans JavaScript (sauf le vôtre, voir script.js). Chaque document .crac devient une page HTML, au même chemin (notes/2026.crac donne notes/2026.html). Un document hors d'un site s'exporte seul, en une page autonome (voir Exporter un document seul). On continue d'écrire dans la page, comme d'habitude ; le HTML n'est qu'un résultat.
 
 * Le dossier du site
 Le dossier du site est celui qui contient un document site.crac. Ctrl+F w, dans n'importe quel document du dossier ou de ses sous-dossiers, publie tout le site dans son dossier public. Rien n'y est jamais supprimé ; un fichier qui n'a pas changé n'est pas réécrit (une copie vers le serveur, par rsync, n'envoie que ce qui a changé).
@@ -12,8 +12,19 @@ Ne sont pas publiés : site.crac et menu.crac, les documents chiffrés, les doss
 ** site.crac
 Son titre (Ctrl+T d) est le titre du site, en tête de chaque page et lien vers l'accueil (index.html, tiré d'index.crac). Son texte est le pied de page commun. Ses instructions, cachées, s'ajoutent par Ctrl+D n : tapez site.lang fr puis Entrée (Ctrl+D @ les montre, Ctrl+D i les modifie) :
 \@site.lang fr : la langue des pages (fr par défaut).
-\@site.theme cde/emacs : les couleurs d'un thème de Cracotte (voir [la configuration](doc://configuration)) ; sans lui, celles du navigateur.
-\@site.css style.css : une feuille de style à vous, recopiée à la place de celle que produit Cracotte.
+\@site.theme cde/emacs : les couleurs d'un thème de Cracotte (voir [la configuration](doc://configuration)) ; sans lui, celles du thème actuel.
+\@site.css perso.css : une feuille de style à vous, recopiée à la place de celle que produit Cracotte.
+\@site.deploy git@github.com:compte/depot.git : le dépôt où Ctrl+F m met le site en ligne.
+\@site.domain exemple.org : le nom de domaine du site en ligne, si vous en avez un.
+
+** style.css
+Le site a les couleurs du thème actuel (Affichage › Thème), sauf si @site.theme en fixe un. Pour les retoucher, posez un fichier style.css à la racine du site, à côté de site.crac : ses règles s'ajoutent après celles du thème et l'emportent sur elles ; tout le reste ne change pas. Avec @site.css, seule la feuille désignée est employée.
+
+** script.js
+Facultatif. Un fichier script.js à la racine du site est recopié et chargé par toutes les pages, avant leur contenu. Sans lui, les pages n'ont aucun JavaScript.
+
+** favicon.svg, favicon.png, favicon.ico
+Facultatif. L'icône du site, dans l'onglet du navigateur et les marque-pages : un de ces fichiers (ou plusieurs) à la racine du site est recopié et déclaré par toutes les pages.
 
 ** menu.crac
 La barre de navigation, écrite comme un document. Chaque titre de niveau 1 est une entrée ; s'il contient un lien (Ctrl+N n, vers un document crac://), l'entrée y mène. Sous lui, ses titres de niveau 2 et les liens de ses paragraphes et cases forment son sous-menu, qui s'ouvre au survol ou au clavier : le texte du lien en est le libellé. Un lien placé avant tout titre est une entrée à lui seul. Par exemple, un titre « Projets » suivi d'une ligne [Cracotte](crac://cracotte.crac) donne une entrée Projets avec un sous-menu Cracotte. L'entrée de la page affichée est en gras ; celle d'un dossier le reste sur toutes les pages de ce dossier.
@@ -44,12 +55,28 @@ Dans un site, publie le site du document courant. La barre d'état dit combien d
 
 Hors d'un site (pas de site.crac dans le dossier ni au-dessus), seul le document courant est exporté : voir ci-dessous. Un document jamais enregistré ne se publie pas : la barre d'état demande de l'enregistrer d'abord.
 
+* Ctrl+F m — Mettre le site en ligne…
+Envoie le site du document courant sur GitHub Pages (ou un autre hébergeur qui sert la branche gh-pages d'un dépôt git), à l'aide du programme git et de votre accès habituel au dépôt (clef SSH…). Cracotte ne demande et ne retient ni mot de passe ni jeton.
+
+** La première fois
+Créez un dépôt sur GitHub ; avec un compte gratuit, il doit être public. Il peut ne servir qu'au site : seules les pages produites y sont envoyées, jamais vos documents .crac.
+Dans site.crac, ajoutez l'instruction site.deploy git@github.com:compte/depot.git (Ctrl+D n), puis enregistrez.
+Ctrl+F m, puis p.
+Le compte rendu donne alors un lien vers les réglages du dépôt : choisissez « Deploy from a branch », la branche gh-pages et le dossier / (root).
+
+** Ensuite
+Ctrl+F m, puis p : [p]ublier, ou [o]ups (Échap aussi) pour renoncer. L'envoi se fait pendant que vous continuez à écrire ; le compte rendu donne l'adresse du site et les avertissements, les mêmes que ceux de Ctrl+F w. GitHub met une minute ou deux à montrer les changements. Si rien n'a changé, rien n'est envoyé.
+
+Le site en ligne est refait à neuf, sans passer par le dossier public : une page supprimée, renommée ou devenue brouillon n'y est plus. Il vient des fichiers enregistrés, comme avec Ctrl+F w. Une page sans @page.date a dans les listes la date de son fichier.
+
+La branche gh-pages est entièrement remplacée à chaque envoi et ne garde pas d'historique : n'y modifiez rien à la main. Si son dernier changement ne vient pas de Cracotte, elle n'est pas touchée, et la barre d'état le dit. Pour un nom de domaine personnel, passez donc par @site.domain, et non par les seuls réglages de GitHub, qui écriraient dans la branche.
+
 * Exporter un document seul
 Sans site.crac, Ctrl+F w fait du document courant une seule page HTML, du même nom et au même endroit que son fichier : notes.crac donne notes.html, à côté. La page est autonome : sa feuille de style est dedans, ses images aussi (intégrées ou liées), elle s'envoie ou se copie seule. Le document exporté est celui de l'écran, même s'il n'est pas enregistré. Un fichier déjà à jour n'est pas réécrit.
 
-Le document devient la page comme dans un site (titre, sections, cases, code coloré, @page.toc pour une table des matières), sans en-tête, menu ni pied de page, avec les couleurs du navigateur. Un lien crac://autre.crac mène à autre.html, à côté, qu'on exporte à son tour ; un lien file:// mène au fichier, là où il est ; les liens vers l'aide (doc://) redeviennent du texte. Le buffer du bas donne un lien qui ouvre la page et les avertissements (document lié absent, image introuvable…). Un document chiffré ne s'exporte pas : la page serait en clair.
+Le document devient la page comme dans un site (titre, sections, cases, code coloré, @page.toc pour une table des matières), sans en-tête, menu ni pied de page, avec les couleurs du thème actuel. Un lien crac://autre.crac mène à autre.html, à côté, qu'on exporte à son tour ; un lien file:// mène au fichier, là où il est ; les liens vers l'aide (doc://) redeviennent du texte. Le buffer du bas donne un lien qui ouvre la page et les avertissements (document lié absent, image introuvable…). Un document chiffré ne s'exporte pas : la page serait en clair.
 
 * Depuis un terminal
-cracotte --site dossier publie le site du dossier dans dossier/public ; cracotte --site dossier sortie, dans un autre dossier. Les avertissements s'affichent un par ligne, sans ouvrir de fenêtre.
+cracotte --site dossier publie le site du dossier dans dossier/public ; cracotte --site dossier sortie, dans un autre dossier. cracotte --deploy dossier met le site en ligne, sans poser de question. Les couleurs sont celles du thème choisi dans Cracotte. Les avertissements s'affichent un par ligne, sans ouvrir de fenêtre.
 
 [← Sommaire de l'aide](doc://index)

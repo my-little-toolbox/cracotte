@@ -1,11 +1,11 @@
 //! Couleurs (et marges) d'un document, dans l'éditeur comme dans le rendu.
 //!
-//! Elles viennent d'un thème tartan (composants `cracotte-*` : voir la
-//! famille CDE, `tartan/themes/cde/`), ou, pour les thèmes « egui clair »
-//! et « egui sombre », du style d'egui (`from_visuals`). Seule exception :
-//! egui n'a ni vert « fait », ni couleurs de priorité, ni coloration
-//! syntaxique ; celles des thèmes egui sont nommées ici (`EGUI_DONE`,
-//! `EGUI_PILLS`, `EGUI_SYNTAX`), et nulle part ailleurs.
+//! Cracotte a trois thèmes, de la famille CDE (`Theme`) : leurs couleurs sont
+//! dans `CLASSIC`, `EMACS` et `SOLARIS`. Une application qui intègre le rendu peut
+//! préférer les couleurs de sa propre interface (`DocTheme::from_visuals`,
+//! employé par Wasabi). egui n'a alors ni vert « fait », ni couleurs de
+//! priorité, ni coloration syntaxique : `VISUALS_DONE`, `VISUALS_PILLS` et
+//! `VISUALS_SYNTAX` les complètent.
 
 use egui::ecolor::Hsva;
 use egui::{Color32, Margin, Rgba, Visuals};
@@ -40,8 +40,7 @@ pub struct DocTheme {
     /// Couleur d'accent : dates actives, dates d'un titre (prévu,
     /// échéance), priorité dans l'agenda, numéros de la page d'accueil.
     pub priority: Color32,
-    /// Pastilles des priorités A, B, C (rouge, orange, jaune pour les
-    /// thèmes egui ; un thème tartan choisit les siennes).
+    /// Pastilles des priorités A, B, C (rouge, orange, jaune).
     pub priorities: [Pill; 3],
     /// Fond des badges des étiquettes d'un titre.
     pub tag: Color32,
@@ -77,15 +76,205 @@ const fn pill(background: Color32, text: Color32) -> Pill {
     Pill { background, text }
 }
 
-/// Vert des tâches faites, sur egui sombre puis clair.
-const EGUI_DONE: [Color32; 2] = [
+/// Couleur opaque `0xrrggbb`.
+const fn rgb(c: u32) -> Color32 {
+    Color32::from_rgb((c >> 16) as u8, (c >> 8) as u8, c as u8)
+}
+
+/// Marges autour du document.
+const PADDING: Margin = Margin::symmetric(22, 16);
+
+/// Thème de Cracotte : il donne les couleurs du document, et celles de
+/// l'habillage de la fenêtre (`app/cde.rs`).
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub enum Theme {
+    /// Le document sur le sable de CDE.
+    Classic,
+    /// Le document aux couleurs d'Emacs, sur fond `DarkSlateGray`.
+    #[default]
+    Emacs,
+    /// CDE aux couleurs de Solaris : papier crème, gris-bleu et violet.
+    Solaris,
+}
+
+impl Theme {
+    /// Dans l'ordre du menu Affichage › Thème.
+    pub const ALL: [Theme; 3] = [Theme::Classic, Theme::Emacs, Theme::Solaris];
+
+    /// Identifiant, dans les préférences et `@site.theme`.
+    pub fn id(self) -> &'static str {
+        match self {
+            Theme::Classic => "cde/classic",
+            Theme::Emacs => "cde/emacs",
+            Theme::Solaris => "cde/solaris",
+        }
+    }
+
+    pub fn from_id(id: &str) -> Option<Self> {
+        Self::ALL.into_iter().find(|t| t.id() == id)
+    }
+
+    /// Nom affiché.
+    pub fn label(self) -> &'static str {
+        match self {
+            Theme::Classic => "CDE Classic",
+            Theme::Emacs => "CDE Emacs",
+            Theme::Solaris => "CDE Solaris",
+        }
+    }
+
+    /// Le thème suivant ; après le dernier, le premier.
+    pub fn next(self) -> Self {
+        Self::ALL[(self as usize + 1) % Self::ALL.len()]
+    }
+
+    /// Couleurs du document.
+    pub fn colors(self) -> DocTheme {
+        match self {
+            Theme::Classic => CLASSIC,
+            Theme::Emacs => EMACS,
+            Theme::Solaris => SOLARIS,
+        }
+    }
+}
+
+const CLASSIC: DocTheme = DocTheme {
+    background: rgb(0xdcd0c6),
+    text: rgb(0x000000),
+    title: rgb(0x1e4e5e),
+    levels: [rgb(0x1e5a6e), rgb(0x7a3e1a), rgb(0x2e6e4e), rgb(0x6e2e5a)],
+    checkbox: rgb(0x000000),
+    done: rgb(0x2e7d32),
+    done_text: rgb(0x6e625a),
+    todo: rgb(0xa0283c),
+    todo_keyword: rgb(0xb01e1e),
+    done_keyword: rgb(0x2e7d32),
+    priority: rgb(0x6e2e8a),
+    priorities: [
+        pill(rgb(0xc62828), rgb(0xffffff)),
+        pill(rgb(0xe67e22), rgb(0x000000)),
+        pill(rgb(0xf2c94c), rgb(0x000000)),
+    ],
+    tag: rgb(0x5a4a1e),
+    inherited_tag: rgb(0x8a7e74),
+    directive: rgb(0x3e6e8a),
+    cursor: rgb(0x000000),
+    selection: rgb(0x78b0c0),
+    link: rgb(0x1e4e8e),
+    code_background: rgb(0xebe3dc),
+    code_text: rgb(0x000000),
+    syntax: [
+        rgb(0x7a1e6e),
+        rgb(0x6e4e00),
+        rgb(0x2e6e2e),
+        rgb(0x6e625a),
+        rgb(0xa0402a),
+        rgb(0x1e4e8e),
+    ],
+    mode_line: rgb(0x5496a8),
+    mode_line_text: rgb(0x000000),
+    mode_line_inactive: rgb(0xa89a90),
+    mode_line_inactive_text: rgb(0x3a3a3a),
+    padding: PADDING,
+    text_size: crate::style::TEXT_SIZE,
+};
+
+/// Les couleurs sont celles des faces d'Emacs (`org-todo`, `font-lock-…`).
+const EMACS: DocTheme = DocTheme {
+    background: rgb(0x2f4f4f), // DarkSlateGray
+    text: rgb(0xf5deb3),       // wheat
+    title: rgb(0xafeeee),      // PaleTurquoise
+    // LightSkyBlue, LightGoldenrod, Cyan, chocolate1.
+    levels: [rgb(0x87cefa), rgb(0xeedd82), rgb(0x00ffff), rgb(0xff7f24)],
+    checkbox: rgb(0xffffff),
+    done: rgb(0x98fb98), // PaleGreen
+    done_text: rgb(0x9fb0a8),
+    todo: rgb(0xffc0cb), // Pink
+    todo_keyword: rgb(0xffc0cb),
+    done_keyword: rgb(0x98fb98),
+    priority: rgb(0x00ffff),
+    priorities: [
+        pill(rgb(0xff4040), rgb(0x000000)),
+        pill(rgb(0xff8c00), rgb(0x000000)),
+        pill(rgb(0xffd700), rgb(0x000000)),
+    ],
+    tag: rgb(0xeedd82),
+    inherited_tag: rgb(0x9fb0a8),
+    directive: rgb(0x7fffd4), // Aquamarine
+    cursor: rgb(0xda70d6),    // orchid
+    selection: rgb(0x0000cd), // blue3
+    link: rgb(0x00ffff),
+    code_background: rgb(0x243d3d),
+    code_text: rgb(0xf5deb3),
+    syntax: [
+        rgb(0x00ffff),
+        rgb(0x98fb98),
+        rgb(0xffa07a),
+        rgb(0xff7f24),
+        rgb(0x7fffd4),
+        rgb(0x87cefa),
+    ],
+    mode_line: rgb(0xbfbfbf),
+    mode_line_text: rgb(0x000000),
+    mode_line_inactive: rgb(0x4d4d4d), // grey30
+    mode_line_inactive_text: rgb(0xcccccc),
+    padding: PADDING,
+    text_size: crate::style::TEXT_SIZE,
+};
+
+/// Fond, lignes de mode et sélection sont relevés sur le CDE de Solaris
+/// (éditeur de texte, boutons des espaces de travail) ; les autres couleurs
+/// s'accordent à son violet et à son rose.
+const SOLARIS: DocTheme = DocTheme {
+    background: rgb(0xfff7ef),
+    text: rgb(0x000000),
+    title: rgb(0x29294a),
+    levels: [rgb(0x524a8c), rgb(0xa03a6b), rgb(0x2e6e5a), rgb(0x7a4e1a)],
+    checkbox: rgb(0x000000),
+    done: rgb(0x2e7d32),
+    done_text: rgb(0x5a636b),
+    todo: rgb(0xa0283c),
+    todo_keyword: rgb(0xb01e1e),
+    done_keyword: rgb(0x2e7d32),
+    priority: rgb(0x8a2e6e),
+    priorities: [
+        pill(rgb(0xc62828), rgb(0xffffff)),
+        pill(rgb(0xe67e22), rgb(0x000000)),
+        pill(rgb(0xf2c94c), rgb(0x000000)),
+    ],
+    tag: rgb(0x63639c),
+    inherited_tag: rgb(0x7b8494),
+    directive: rgb(0x4a6a8c),
+    cursor: rgb(0xb54a7b), // rose du cadre de la fenêtre
+    selection: rgb(0xb5b5d6),
+    link: rgb(0x2a3fa0),
+    code_background: rgb(0xe6e8ef),
+    code_text: rgb(0x000000),
+    syntax: [
+        rgb(0x8a2e6e),
+        rgb(0x6e4e00),
+        rgb(0x2e6e2e),
+        rgb(0x5a636b),
+        rgb(0xa0402a),
+        rgb(0x2a3fa0),
+    ],
+    mode_line: rgb(0x63639c),
+    mode_line_text: rgb(0xffffff),
+    mode_line_inactive: rgb(0xadb5c6),
+    mode_line_inactive_text: rgb(0x000000),
+    padding: PADDING,
+    text_size: crate::style::TEXT_SIZE,
+};
+
+/// Vert des tâches faites, sur fond sombre puis clair.
+const VISUALS_DONE: [Color32; 2] = [
     Color32::from_rgb(0x98, 0xfb, 0x98),
     Color32::from_rgb(0x2e, 0x7d, 0x32),
 ];
 
-/// Pastilles des priorités A, B, C (rouge, orange, jaune), sur egui sombre
+/// Pastilles des priorités A, B, C (rouge, orange, jaune), sur fond sombre
 /// puis clair.
-const EGUI_PILLS: [[Pill; 3]; 2] = [
+const VISUALS_PILLS: [[Pill; 3]; 2] = [
     [
         pill(Color32::from_rgb(0xef, 0x53, 0x50), Color32::BLACK),
         pill(Color32::from_rgb(0xff, 0xa7, 0x26), Color32::BLACK),
@@ -99,8 +288,8 @@ const EGUI_PILLS: [[Pill; 3]; 2] = [
 ];
 
 /// Coloration syntaxique (mots-clés, types, chaînes, commentaires,
-/// nombres, fonctions), sur egui sombre puis clair.
-const EGUI_SYNTAX: [[Color32; 6]; 2] = [
+/// nombres, fonctions), sur fond sombre puis clair.
+const VISUALS_SYNTAX: [[Color32; 6]; 2] = [
     [
         Color32::from_rgb(0xc6, 0x78, 0xdd),
         Color32::from_rgb(0xe5, 0xc0, 0x7b),
@@ -120,10 +309,11 @@ const EGUI_SYNTAX: [[Color32; 6]; 2] = [
 ];
 
 impl DocTheme {
-    /// Couleurs tirées du style d'egui.
+    /// Couleurs tirées du style d'egui, pour un document affiché dans une
+    /// autre application.
     pub fn from_visuals(v: &Visuals) -> Self {
         let variant = usize::from(!v.dark_mode);
-        let done = EGUI_DONE[variant];
+        let done = VISUALS_DONE[variant];
         Self {
             background: v.panel_fill,
             text: v.text_color(),
@@ -141,7 +331,7 @@ impl DocTheme {
             todo_keyword: v.error_fg_color,
             done_keyword: done,
             priority: v.strong_text_color(),
-            priorities: EGUI_PILLS[variant],
+            priorities: VISUALS_PILLS[variant],
             tag: v.strong_text_color(),
             inherited_tag: v.weak_text_color(),
             directive: v.weak_text_color(),
@@ -150,99 +340,21 @@ impl DocTheme {
             link: v.hyperlink_color,
             code_background: v.code_bg_color,
             code_text: v.text_color(),
-            syntax: EGUI_SYNTAX[variant],
+            syntax: VISUALS_SYNTAX[variant],
             mode_line: v.widgets.inactive.weak_bg_fill,
             mode_line_text: v.text_color(),
             // Pas `faint_bg_color` : egui la définit additive (alpha nul),
             // ce qui donne du noir sur un fond vide.
             mode_line_inactive: v.panel_fill,
             mode_line_inactive_text: v.weak_text_color(),
-            padding: Margin::symmetric(22, 16),
+            padding: PADDING,
             text_size: crate::style::TEXT_SIZE,
         }
     }
 
-    pub fn egui_light() -> Self {
+    /// Couleurs sur papier blanc : PDF.
+    pub fn paper() -> Self {
         Self::from_visuals(&Visuals::light())
-    }
-
-    pub fn egui_dark() -> Self {
-        Self::from_visuals(&Visuals::dark())
-    }
-
-    /// Couleurs d'un thème tartan ; ce qu'il ne décrit pas vient de
-    /// `fallback`.
-    pub fn from_theme(theme: &tartan::Theme, fallback: &Self) -> Self {
-        let color = |c: &str| theme.style(c).color;
-        let background = |c: &str| theme.style(c).background;
-        let state = |c: &str, s: &str| theme.state(c, s);
-        let heading = |level: usize, or: Color32| {
-            color(&format!("cracotte-heading-{}", level + 1)).unwrap_or(or)
-        };
-        let f = fallback;
-        Self {
-            background: background("cracotte-document").unwrap_or(f.background),
-            text: color("cracotte-document").unwrap_or(f.text),
-            title: color("cracotte-title").unwrap_or(f.title),
-            levels: [
-                heading(0, f.levels[0]),
-                heading(1, f.levels[1]),
-                heading(2, f.levels[2]),
-                heading(3, f.levels[3]),
-            ],
-            checkbox: color("cracotte-checkbox").unwrap_or(f.checkbox),
-            done: state("cracotte-checkbox", "selected")
-                .color
-                .unwrap_or(f.done),
-            done_text: state("cracotte-item", "selected")
-                .color
-                .unwrap_or(f.done_text),
-            todo: color("cracotte-progress-count").unwrap_or(f.todo),
-            todo_keyword: color("cracotte-todo-keyword").unwrap_or(f.todo_keyword),
-            done_keyword: state("cracotte-todo-keyword", "selected")
-                .color
-                .unwrap_or(f.done_keyword),
-            priority: color("cracotte-priority").unwrap_or(f.priority),
-            priorities: [0, 1, 2].map(|i| {
-                let style = theme.style(&format!("cracotte-priority-{}", ["a", "b", "c"][i]));
-                pill(
-                    style.background.unwrap_or(f.priorities[i].background),
-                    style.color.unwrap_or(f.priorities[i].text),
-                )
-            }),
-            tag: color("cracotte-tag").unwrap_or(f.tag),
-            inherited_tag: state("cracotte-tag", "inactive")
-                .color
-                .unwrap_or(f.inherited_tag),
-            directive: color("cracotte-directive").unwrap_or(f.directive),
-            cursor: background("cracotte-cursor").unwrap_or(f.cursor),
-            selection: background("cracotte-selection").unwrap_or(f.selection),
-            link: color("cracotte-link").unwrap_or(f.link),
-            code_background: background("cracotte-code").unwrap_or(f.code_background),
-            code_text: color("cracotte-code").unwrap_or(f.code_text),
-            syntax: {
-                let mut syntax = f.syntax;
-                for (slot, token) in syntax.iter_mut().zip(crate::code::Token::ALL) {
-                    if let Some(c) = color(&format!("cracotte-code-{}", token.component())) {
-                        *slot = c;
-                    }
-                }
-                syntax
-            },
-            mode_line: background("cracotte-mode-line").unwrap_or(f.mode_line),
-            mode_line_text: color("cracotte-mode-line").unwrap_or(f.mode_line_text),
-            mode_line_inactive: state("cracotte-mode-line", "inactive")
-                .background
-                .unwrap_or(f.mode_line_inactive),
-            mode_line_inactive_text: state("cracotte-mode-line", "inactive")
-                .color
-                .unwrap_or(f.mode_line_inactive_text),
-            padding: theme
-                .style("cracotte-document")
-                .padding
-                .map_or(f.padding, tartan::Sides::margin),
-            text_size: f.text_size,
-        }
     }
 
     /// Couleur d'un passage de code.
@@ -314,10 +426,14 @@ fn luminance(c: Color32) -> f32 {
 mod tests {
     use super::*;
 
-    /// Les lignes de mode d'egui sont opaques et se distinguent du texte.
+    /// Les lignes de mode sont opaques et se distinguent du texte, dans les
+    /// thèmes comme aux couleurs d'une autre application.
     #[test]
-    fn egui_mode_lines_are_opaque() {
-        for theme in [DocTheme::egui_light(), DocTheme::egui_dark()] {
+    fn mode_lines_are_opaque() {
+        let mut themes: Vec<DocTheme> = Theme::ALL.map(Theme::colors).into();
+        themes.push(DocTheme::from_visuals(&Visuals::light()));
+        themes.push(DocTheme::from_visuals(&Visuals::dark()));
+        for theme in themes {
             for active in [true, false] {
                 let (fill, text) = theme.mode_line_colors(active);
                 assert_eq!(fill.a(), 255, "{fill:?}");
@@ -325,6 +441,16 @@ mod tests {
             }
             assert_ne!(theme.mode_line, theme.mode_line_inactive);
         }
+    }
+
+    #[test]
+    fn themes_are_found_by_id_and_cycle() {
+        for theme in Theme::ALL {
+            assert_eq!(Theme::from_id(theme.id()), Some(theme));
+            assert_ne!(theme.next(), theme);
+        }
+        assert_eq!(Theme::Solaris.next(), Theme::Classic);
+        assert_eq!(Theme::from_id("chicago/95"), None);
     }
 
     /// Les lettres de l'arc-en-ciel se lisent sur tout fond, et restent
@@ -340,7 +466,7 @@ mod tests {
         ] {
             let theme = DocTheme {
                 background,
-                ..DocTheme::egui_light()
+                ..DocTheme::paper()
             };
             let colors = theme.rainbow(8);
             assert_eq!(colors.len(), 8);
@@ -354,21 +480,5 @@ mod tests {
                 assert_ne!(pair[0], pair[1]);
             }
         }
-    }
-
-    #[test]
-    fn a_theme_overrides_only_what_it_describes() {
-        let sheet = tartan::css::parse(
-            "cracotte-document { background: #2f4f4f; padding: 16px 22px; }\n\
-             cracotte-mode-line:inactive { background: #4d4d4d; }",
-            "t.css",
-        );
-        let theme = tartan::Theme::from_sheets("t/t", &[sheet]);
-        let fallback = DocTheme::egui_light();
-        let doc = DocTheme::from_theme(&theme, &fallback);
-        assert_eq!(doc.background, Color32::from_rgb(0x2f, 0x4f, 0x4f));
-        assert_eq!(doc.mode_line_inactive, Color32::from_rgb(0x4d, 0x4d, 0x4d));
-        assert_eq!(doc.text, fallback.text);
-        assert_eq!(doc.padding, Margin::symmetric(22, 16));
     }
 }

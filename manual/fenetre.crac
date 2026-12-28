@@ -2,9 +2,20 @@
 
 [← Sommaire de l'aide](doc://index)
 
-De haut en bas : la barre de menus, le document courant et sa ligne de mode, le buffer du bas s'il est ouvert et sa ligne de mode, puis la barre d'état.
+Dans le cadre de la fenêtre, de haut en bas : la barre de menus, le document courant et sa ligne de mode, le buffer du bas s'il est ouvert et sa ligne de mode, puis la barre d'état.
 
 Un menu se ferme par Échap ou par un clic à côté ; le curseur revient alors dans le document, là où il était, sauf si la commande choisie l'envoie ailleurs.
+
+* Le cadre de la fenêtre
+Cracotte dessine lui-même son cadre, celui de CDE, à la place de la décoration du bureau. Il change de couleur quand la fenêtre perd le clavier ; un clic dessus laisse le curseur du document où il est.
+** Barre de titre
+La faire glisser déplace la fenêtre ; un double-clic l'agrandit, ou lui rend sa taille.
+** Bouton de gauche
+Ouvre le menu de la fenêtre : Restaurer, Réduire, Agrandir, Fermer (comme Ctrl+F q). Un double-clic ferme la fenêtre. Comme dans CDE, il n'y a pas d'autre bouton pour fermer ; si des documents sont modifiés, la barre d'état demande quoi en faire.
+** Boutons de droite
+Le petit carré réduit la fenêtre, le grand l'agrandit ; il reste enfoncé tant qu'elle est agrandie, et un nouveau clic lui rend sa taille.
+** Bordure
+Se saisit pour redimensionner la fenêtre ; les angles, délimités par des entailles, le font dans les deux sens.
 
 * La page d'accueil
 Lancé sans fichier, Cracotte affiche d'abord, au centre de la zone de texte, comme l'accueil de Vim : son logo, son nom aux couleurs de l'arc-en-ciel, sa version, puis les cinq derniers fichiers ouverts ou enregistrés, numérotés.

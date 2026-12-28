@@ -40,6 +40,7 @@ impl CracotteApp {
         });
         if let Some(Some(pos)) = click
             && !self.grip_rect.is_some_and(|r| r.contains(pos))
+            && !self.window.contains(pos)
         {
             let in_pane = self.pane_rect.is_some_and(|r| r.contains(pos));
             if in_pane != self.pane_focus {

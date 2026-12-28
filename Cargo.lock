@@ -669,7 +669,6 @@ dependencies = [
  "libc",
  "resvg 0.50.0",
  "syntect",
- "tartan",
  "two-face 0.5.3+bat-0.27.0",
  "typst",
  "typst-layout",
@@ -3935,13 +3934,6 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "8eab9a99a024a169fe8a903cf9d4a3b3601109bcc13bd9e3c6fff259138626c4"
 dependencies = [
  "libc",
-]
-
-[[package]]
-name = "tartan"
-version = "0.1.0"
-dependencies = [
- "egui",
 ]
 
 [[package]]

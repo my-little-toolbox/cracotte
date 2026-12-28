@@ -169,6 +169,7 @@ impl CracotteApp {
                 Question::Unplan { .. } => "Aucune date retirée.",
                 Question::Image { .. } => "Aucune image insérée.",
                 Question::Decrypt { .. } => "Le document reste chiffré.",
+                Question::Deploy { .. } => "Rien n'a été mis en ligne.",
                 Question::Sort { .. } => "Rien n'a été trié.",
             }
             .to_owned();
@@ -193,6 +194,9 @@ impl CracotteApp {
             }
             return;
         }
+        if let Question::Deploy { deployment, .. } = question {
+            return self.start_deploy(deployment);
+        }
         if let Question::Unplan { buffer, block, .. } = &question {
             if let Answer::Unplan(plan) = answer {
                 self.unplan(*buffer, *block, plan);
@@ -215,6 +219,7 @@ impl CracotteApp {
         | Question::Unplan { buffer, .. }
         | Question::Image { buffer, .. }
         | Question::Decrypt { buffer, .. }
+        | Question::Deploy { buffer, .. }
         | Question::Sort { buffer, .. }) = question;
         let Some(index) = self.buffers.iter().position(|b| b.id == buffer) else {
             return self.continue_quit();

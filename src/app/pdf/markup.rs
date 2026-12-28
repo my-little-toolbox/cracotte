@@ -34,7 +34,7 @@ pub struct Markup {
 
 /// Le document `doc`, enregistré en `source`, au format `paper`.
 pub fn markup(doc: &Document, source: &Path, paper: Paper) -> Markup {
-    let theme = DocTheme::egui_light();
+    let theme = DocTheme::paper();
     let mut w = Writer {
         out: String::new(),
         images: Vec::new(),

@@ -23,8 +23,11 @@ pkill -x cracotte; pkill -x Xvfb             # jamais pkill -f
 
 - Redonner le focus (`windowfocus`) avant chaque série de touches.
 - Clic : `xdotool mousemove X Y click 1` (coordonnées de la capture).
+- Déplacer, redimensionner, réduire ou agrandir la fenêtre (`window_frame.rs`)
+  demande un gestionnaire de fenêtres : `xfwm4 --compositor=off` sous
+  `dbus-run-session`, `HOME` isolé.
 - Vérifier aussi l'effet sur disque (`head $S/a.crac`) et que le processus
   vit ou s'est arrêté (`pgrep -x cracotte`).
 - Thèmes à passer en revue pour un changement de couleur : `cde/classic`,
-  `cde/emacs`, egui clair et sombre (`xdotool key ctrl+d t` passe au thème
+  `cde/emacs` et `cde/solaris` (`xdotool key ctrl+d t` passe au thème
   suivant, ou `XDG_CONFIG_HOME` avec un `preferences.conf` préparé).

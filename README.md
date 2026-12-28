@@ -2,8 +2,7 @@
 
 Prise de notes **WYSIWYG** à la manière du mode Org d'Emacs, en Rust et
 egui, habillée façon **CDE** (Common Desktop Environment), avec le thème
-**CDE Emacs** (fond `DarkSlateGray`, texte `wheat`), thèmes partagés avec
-Wasabi par [tartan](../tartan).
+**CDE Emacs** (fond `DarkSlateGray`, texte `wheat`).
 
 On écrit directement dans la page, comme dans un traitement de texte : pas
 de balisage à taper. Le fichier `.crac` n'est que le format d'enregistrement
@@ -49,7 +48,7 @@ programme, le lanceur `cracotte.desktop` (menu des applications), l'icône
 documents** : `application/x-cracotte`, extension `.crac`, sous-type de
 `text/plain` (`packaging/linux/cracotte-mime.xml`). Les `.crac` s'ouvrent
 alors dans Cracotte depuis le gestionnaire de fichiers ; un éditeur de texte
-reste proposé. Les préférences et les thèmes sont conservés à la
+reste proposé. Les préférences sont conservées à la
 désinstallation.
 
 Icône des documents : `assets/icons/document.svg` (page blanche et logo de
@@ -75,10 +74,17 @@ elle, un `.crac` aurait l'icône d'un fichier texte. Wasabi a la même.
   JavaScript, une page HTML par document, avec une barre de navigation
   tirée de `menu.crac` (sous-menus au survol). Images intégrées sorties en
   fichiers sous un nom tiré de leur contenu, fichiers liés recopiés, liens
-  entre documents récrits, couleurs d'un thème au choix. Exemple :
+  entre documents récrits, couleurs du thème actuel ou d'un autre au
+  choix, à retoucher par un `style.css` à la racine du site ; un
+  `script.js` et une icône (`favicon.svg`, `.png` ou `.ico`), facultatifs,
+  y sont pris en compte. Exemple :
   `exemples/site/` ; guide : [docs/site.md](docs/site.md). Hors d'un
   site, `Ctrl+F w` exporte le document seul : `notes.crac` donne
   `notes.html` à côté, page autonome (feuille de style et images dedans).
+- **Mise en ligne du site** (`Ctrl+F m`, ou `cracotte --deploy dossier`) :
+  poussé par `git` sur la branche `gh-pages` du dépôt que donne
+  `@site.deploy` dans `site.crac`, pour GitHub Pages ; guide :
+  [docs/site.md](docs/site.md#mettre-en-ligne).
 - **Export en PDF** (`Ctrl+F p`) : le document seul, mêmes règles que
   l'export en HTML, mais pleine largeur, au format A4 par défaut
   (`pdf_paper` dans les préférences) ; `notes.crac` donne `notes.pdf` à
@@ -245,9 +251,12 @@ elle, un `.crac` aurait l'icône d'un fichier texte. Wasabi a la même.
   d'une lettre, mise en évidence entre crochets (`[e]nregistrer, [n]e pas
   enregistrer, [o]ups`) ; en quittant, chaque document modifié est
   affiché à son tour.
-- Thèmes communs avec Wasabi (projet [tartan](../tartan), feuilles de style
-  à la CSS) : « CDE Emacs » (par défaut) et « CDE Classic » (sable et bleu
-  canard), plus egui clair et sombre, intégrés.
+- Trois thèmes intégrés : « CDE Emacs » (par défaut), « CDE Classic »
+  (sable et bleu canard) et « CDE Solaris » (gris-bleu, cadre rose et
+  papier crème).
+- Cadre de fenêtre de CDE, dessiné par Cracotte à la place de la
+  décoration du bureau : barre de titre, menu de la fenêtre, réduire,
+  agrandir, bordure à saisir pour redimensionner.
 
 ## Configuration
 
@@ -256,15 +265,8 @@ Selon la norme freedesktop, dans `$XDG_CONFIG_HOME/cracotte/` (par défaut
 
 - `preferences.conf` : `clé=valeur` (`theme=`, `pane_height=`,
   `reminder_minutes=`, `agenda=` une ligne par fichier de l'agenda), écrit
-  dès qu'un réglage change (écriture atomique) ;
-- les thèmes sont ceux de tartan, partagés avec Wasabi :
-  `$XDG_DATA_HOME/tartan/<famille>/<variante>.css` (par défaut
-  `~/.local/share/tartan/`), puis `$XDG_DATA_DIRS/tartan/`. Ils décrivent
-  l'habillage (composants communs : `menu`, `button`…) et le document
-  (composants `cracotte-*`). Sans thème installé : egui sombre. Exemple de variante :
-  [`exemples/themes/cde/ocean.css`](exemples/themes/cde/ocean.css). Les
-  composants sont décrits dans l'aide (`Ctrl+H c`). Installation des thèmes
-  livrés : `../tartan/install.sh`.
+  dès qu'un réglage change (écriture atomique). `theme=` vaut `cde/emacs`,
+  `cde/classic` ou `cde/solaris`.
 
 ## Raccourcis composés
 
@@ -274,7 +276,7 @@ touche. Le préfixe en attente s'affiche dans le buffer de raccourcis, en bas
 
 | Préfixe | | Suite |
 |---|---|---|
-| Ctrl+F | Fichier | `n` nouveau, `o` ouvrir, `s` enregistrer, `a` enregistrer sous, `c` chiffrer par un mot de passe, `d` retirer le chiffrement, `w` publier en HTML (le site, ou le document seul sans `site.crac`), `p` exporter en PDF, `f` fermer le document, `→` / `←` document suivant / précédent (en boucle), `l` liste des documents, `q` quitter |
+| Ctrl+F | Fichier | `n` nouveau, `o` ouvrir, `s` enregistrer, `a` enregistrer sous, `c` chiffrer par un mot de passe, `d` retirer le chiffrement, `w` publier en HTML (le site, ou le document seul sans `site.crac`), `m` mettre le site en ligne (GitHub Pages), `p` exporter en PDF, `f` fermer le document, `→` / `←` document suivant / précédent (en boucle), `l` liste des documents, `q` quitter |
 | Ctrl+T | Titre | `d` titre du document, `n` nouveau titre, `1` `2` `3` titre 1/2/3, `+` monter d'un cran (Titre 2 → Titre 1), `-` descendre, `r` replier / déplier la section (comme Tab), `t` plan du document, `↓` / `↑` titre suivant / précédent (comme Ctrl+↓ / Ctrl+↑), `→` / `←` section suivante / précédente ou parente (comme Ctrl+→ / Ctrl+←), `p` revenir à la position d'avant le saut |
 | Ctrl+K | Liste (« checK ») | `k` cocher / décocher, `n` nouvel élément de liste, `t` transformer en case, `p` en liste à puces, `o` en liste numérotée (« ordonnée »), `d` en dialogue (tiret cadratin), `+` imbriquer, `-` désimbriquer (comme Tab / Maj+Tab) |
 | Ctrl+E | Tâche (« État ») | `e` changer d'état, `t` à faire, `f` fait, `s` sans état, `a` `b` `c` priorité A/B/C, `+` `-` monter / baisser la priorité, `p` sans priorité, `%` avancement en pourcentage / fraction, `m` montrer les tâches à faire |
@@ -342,11 +344,9 @@ cracotte = { path = "../cracotte", default-features = false }
 
 ```rust
 let doc = cracotte::parse(&texte);
-// Couleurs du thème tartan installé dans le contexte, sinon egui sombre.
-let theme = match tartan::current(ui.ctx()) {
-    Some(t) => cracotte::theme::DocTheme::from_theme(&t, &cracotte::theme::DocTheme::egui_dark()),
-    None => cracotte::theme::DocTheme::egui_dark(),
-};
+// Couleurs de l'interface de Wasabi ; ou celles d'un thème de Cracotte :
+// cracotte::theme::Theme::Emacs.colors().
+let theme = cracotte::theme::DocTheme::from_visuals(ui.visuals());
 cracotte::style::frame(&theme).show(ui, |ui| {
     // etat : render::ViewState. Renvoie la cible d'un lien cliqué.
     if let Some(cible) = cracotte::render::show(ui, &doc, &theme, &mut etat) {
@@ -383,7 +383,7 @@ src/html.rs             document → HTML (pages du site), feuille de style
 src/site.rs             site statique d'un dossier : menu, liens, images, sortie
 src/export.rs           un document seul → page HTML autonome, ou à imprimer en PDF
 src/style.rs            apparence commune à l'éditeur et au rendu
-src/theme.rs            couleurs des documents (composants cracotte-* d'un thème tartan, egui)
+src/theme.rs            thèmes (CDE Classic, Emacs, Solaris) : couleurs des documents
 src/icon.rs             logo (fenêtre, accueil, À propos)
 src/main.rs             application de bureau (fonctionnalité `app`, par défaut)
 src/app/mod.rs          fenêtre : état (CracotteApp), buffer du bas (Pane), image
@@ -402,7 +402,9 @@ src/app/themes.rs       préférences et thème
 src/app/list.rs         ce que partagent les listes du buffer du bas
 src/app/keymap.rs       table des raccourcis composés (source des menus et de l'aide) et automate
 src/app/menu.rs         barre de menus, tirée de keymap
-src/app/cde.rs          habillage CDE (Chrome), tiré du thème tartan ou d'egui
+src/app/cde.rs          habillage CDE : couleurs, marges, reliefs de la fenêtre
+src/app/window_frame.rs cadre de la fenêtre : titre, boutons, redimensionnement
+src/app/bevel.rs        dessin des reliefs et des flèches de Motif
 src/app/mode_line.rs    lignes de mode et barre d'état
 src/app/prompt.rs       questions et saisies dans la barre d'état
 src/app/scrollbar.rs    barres de défilement de Motif
@@ -420,6 +422,7 @@ src/app/welcome.rs      page d'accueil
 src/app/recent.rs       fichiers récents ($XDG_STATE_HOME)
 src/app/conf.rs         dossiers XDG, écriture atomique
 src/app/publish.rs      publier en HTML (Ctrl+F w) : site ou document seul, compte rendu
+src/app/deploy.rs       mettre le site en ligne (Ctrl+F m) : git, branche gh-pages
 src/app/pdf/mod.rs      exporter en PDF (Ctrl+F p) : format du papier, mise en page dans un fil
 src/app/pdf/markup.rs   document → source Typst (comme html.rs en HTML)
 src/app/pdf/world.rs    ce que voit Typst : polices de l'éditeur, images en mémoire

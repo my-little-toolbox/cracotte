@@ -19,6 +19,14 @@ fn main() -> eframe::Result {
     if args.first().is_some_and(|a| a == "--site") {
         std::process::exit(publish_site(&args[1..]));
     }
+    // `cracotte --deploy dossier` : le met en ligne, sans fenêtre.
+    if args.first().is_some_and(|a| a == "--deploy") {
+        let [_, src] = args.as_slice() else {
+            eprintln!("usage : cracotte --deploy dossier");
+            std::process::exit(2);
+        };
+        std::process::exit(app::deploy_from_terminal(src));
+    }
     // Documents à ouvrir : `cargo run -- a.crac b.crac` (créés s'ils
     // n'existent pas).
     let paths: Vec<PathBuf> = args.into_iter().map(PathBuf::from).collect();
@@ -27,6 +35,8 @@ fn main() -> eframe::Result {
         viewport: eframe::egui::ViewportBuilder::default()
             .with_title("Cracotte")
             .with_app_id(APP_ID)
+            // Le cadre de la fenêtre est celui de CDE (`app/window_frame.rs`).
+            .with_decorations(false)
             .with_icon(icon::window_icon())
             .with_inner_size([1100.0, 700.0])
             .with_min_inner_size([520.0, 320.0]),
@@ -41,7 +51,8 @@ fn main() -> eframe::Result {
 }
 
 /// `--site dossier [sortie]` : site statique du dossier (`cracotte::site`),
-/// dans `dossier/public` par défaut. Code de sortie : 0 si tout s'est
+/// dans `dossier/public` par défaut, aux couleurs du thème des préférences.
+/// Code de sortie : 0 si tout s'est
 /// publié, 1 avec des avertissements, 2 en cas d'échec.
 fn publish_site(args: &[std::ffi::OsString]) -> i32 {
     let (src, out) = match args {
@@ -55,7 +66,7 @@ fn publish_site(args: &[std::ffi::OsString]) -> i32 {
             return 2;
         }
     };
-    match cracotte::site::build(&src, &out) {
+    match cracotte::site::build(&src, &out, app::current_theme()) {
         Ok(report) => {
             for warning in &report.warnings {
                 eprintln!("attention : {warning}");

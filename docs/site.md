@@ -4,7 +4,7 @@
 
 Un dossier de documents Cracotte peut devenir un **site web statique**,
 sobre (du texte, des titres, des listes, des images, une barre de
-navigation, aucun JavaScript), dans l'esprit de
+navigation, aucun JavaScript sauf le vôtre), dans l'esprit de
 [stallman.org](https://stallman.org/). On écrit les pages dans Cracotte,
 comme n'importe quel document ; le HTML n'est qu'un résultat, qu'on ne
 modifie pas.
@@ -15,6 +15,9 @@ Dans l'application, la même aide est dans le manuel : `Ctrl+H s`.
 - [Les trois documents du site](#les-trois-documents-du-site)
 - [Écrire le menu](#écrire-le-menu)
 - [Réglages du site](#réglages-du-site)
+- [Couleurs et style](#couleurs-et-style)
+- [Script](#script)
+- [Icône du site](#icône-du-site)
 - [Réglages d'une page](#réglages-dune-page)
 - [Pages de dossier](#pages-de-dossier)
 - [Publier](#publier)
@@ -47,6 +50,9 @@ Un exemple complet : [`exemples/site/`](../exemples/site/).
 ~/site/
 ├── site.crac          titre du site, réglages, pied de page
 ├── menu.crac          barre de navigation
+├── style.css          vos règles de style, facultatif
+├── script.js          votre script, facultatif
+├── favicon.svg        icône du site, facultative (ou .png, .ico)
 ├── index.crac         accueil              → public/index.html
 ├── a-propos.crac                           → public/a-propos.html
 └── notes/
@@ -110,8 +116,10 @@ Entrée. `Ctrl+D @` les montre, `Ctrl+D i` modifie celle du curseur.
 | Instruction | Effet |
 |---|---|
 | `@site.lang fr` | langue des pages (`fr` par défaut) |
-| `@site.theme cde/emacs` | couleurs d'un thème de Cracotte (ceux du menu Thème, sauf egui) ; sans lui, les couleurs du navigateur |
-| `@site.css perso.css` | votre feuille de style, dans le dossier du site : recopiée et utilisée à la place de `style.css` |
+| `@site.theme cde/emacs` | couleurs d'un thème de Cracotte (`cde/emacs`, `cde/classic` ou `cde/solaris`) ; sans lui, le thème actuel de Cracotte |
+| `@site.css perso.css` | votre feuille de style, dans le dossier du site : recopiée et utilisée à la place de celle que produit Cracotte (voir [Couleurs et style](#couleurs-et-style)) |
+| `@site.deploy git@github.com:compte/depot.git` | dépôt git où [mettre le site en ligne](#mettre-en-ligne) |
+| `@site.domain exemple.org` | nom de domaine du site en ligne, facultatif (fichier `CNAME` de GitHub Pages) |
 
 Dans le fichier, cela donne :
 
@@ -122,6 +130,45 @@ Dans le fichier, cela donne :
 
 Écrit avec Cracotte. [Contact](mailto:moi@exemple.org).
 ```
+
+## Couleurs et style
+
+Le site a les couleurs du **thème actuel** de Cracotte, celui du menu
+*Affichage › Thème* ; avec `cracotte --site`, celui des préférences.
+Changer de thème change donc le site à la publication suivante :
+`@site.theme` le fixe une fois pour toutes.
+
+Pour retoucher ce style, posez un fichier **`style.css` à la racine du
+site**, à côté de `site.crac`. Ses règles sont ajoutées à la fin du
+`style.css` publié, après celles du thème : à sélecteur égal elles
+l'emportent, et tout ce qu'elles ne disent pas reste celui du thème.
+
+```css
+body { max-width: 60em; }
+a { color: #c04000; }
+```
+
+- Pour ne rien garder du style de Cracotte, `@site.css perso.css` : votre
+  feuille est seule employée, et le `style.css` de la racine est ignoré
+  (sauf si c'est lui que `@site.css` désigne).
+- `@import` n'a pas d'effet dans ce `style.css`, puisqu'il n'est pas en
+  tête de la feuille publiée ; les fichiers qu'il cite (`url(…)`) ne sont
+  pas recopiés.
+
+## Script
+
+Cracotte ne met aucun JavaScript dans les pages. Un fichier **`script.js`
+à la racine du site** est pourtant recopié et chargé par toutes les pages,
+s'il existe. Il l'est dans `<head>`, avant le corps : il peut choisir un
+thème sans que la page clignote, mais doit attendre `DOMContentLoaded` pour
+toucher au contenu. Gardez le site utilisable sans lui.
+
+## Icône du site
+
+Posez **`favicon.svg`, `favicon.png` ou `favicon.ico` à la racine du
+site** : l'icône est recopiée, et chaque page la déclare au navigateur, qui
+l'affiche dans l'onglet et les marque-pages. S'il y en a plusieurs, toutes
+sont déclarées et le navigateur choisit.
 
 ## Réglages d'une page
 
@@ -187,6 +234,42 @@ n'est pas réécrit.
 
 ## Mettre en ligne
 
+### Sur GitHub Pages
+
+**`Ctrl+F m`** (menu *Fichier › Mettre le site en ligne…*) refait le site à
+neuf et le pousse, par `git`, sur la branche `gh-pages` du dépôt choisi.
+Dans un terminal, sans question : `cracotte --deploy ~/site` (mêmes codes
+de sortie que `--site`).
+
+La première fois :
+
+1. Créez un dépôt sur GitHub (public avec un compte gratuit). Il peut ne
+   servir qu'au site : seules les pages produites y sont envoyées, jamais
+   les `.crac`.
+2. Dans `site.crac` : `Ctrl+D n`, puis
+   `site.deploy git@github.com:compte/depot.git`, et enregistrez.
+3. `Ctrl+F m`, puis `p`.
+4. Suivez le lien du compte rendu vers les réglages du dépôt (*Settings ›
+   Pages*) : *Deploy from a branch*, `gh-pages`, `/ (root)`.
+
+Ensuite, `Ctrl+F m` puis `p` suffit. À savoir :
+
+- `git` doit être installé et avoir accès au dépôt (clef SSH, ou
+  identifiants HTTPS déjà retenus par git). Cracotte ne demande ni ne
+  retient ni mot de passe ni jeton, et refuse une adresse qui en contient.
+- Le site ne passe pas par `public/` : une page supprimée, renommée ou
+  devenue brouillon disparaît aussi en ligne.
+- La branche n'est qu'un résultat : un seul commit, signé « Cracotte »,
+  remplacé à chaque envoi. Une branche `gh-pages` dont le dernier commit
+  ne vient pas de Cracotte n'est **jamais** remplacée.
+- Un nom de domaine se donne par `@site.domain`. Saisi seulement dans les
+  réglages de GitHub, il ajouterait un commit à la branche, que Cracotte
+  refuserait alors de remplacer.
+- L'adresse du dépôt est en SSH ou en HTTPS. Un autre hébergeur que GitHub
+  convient s'il sert la branche `gh-pages`.
+
+### Ailleurs
+
 `public/` est un site complet, en chemins relatifs : il s'ouvre tel quel
 dans un navigateur et se copie sur n'importe quel hébergement de fichiers
 statiques.
@@ -247,7 +330,7 @@ La publication ne s'arrête pas pour un problème ; elle le signale :
 | `image intégrée sans données` | document abîmé : l'image n'a plus ses données `@data` |
 | `document chiffré, non publié` | un document chiffré n'est jamais publié |
 | `pas de index.crac` | le site n'a pas de page d'accueil |
-| `thème « … » introuvable` | `@site.theme` désigne un thème non installé |
+| `thème « … » introuvable` | `@site.theme` n'est ni `cde/emacs`, ni `cde/classic`, ni `cde/solaris` |
 
 Ne sont pas publiés, sans avertissement : `site.crac`, `menu.crac`, les
 brouillons (`@page.draft`), les dossiers cachés et le dossier de sortie.
@@ -267,7 +350,8 @@ au-dessus —, `Ctrl+F w` exporte **le document courant seul** :
   n'est pas réécrite ;
 - le document devient la page comme [dans un site](#ce-que-devient-le-document)
   (`@page.toc` compris), sans en-tête, menu ni pied de page, en français,
-  avec les couleurs du navigateur.
+  avec les couleurs du thème actuel (ni `@site.theme` ni `style.css`, qui
+  sont ceux d'un site).
 
 | Cible | Dans la page |
 |---|---|

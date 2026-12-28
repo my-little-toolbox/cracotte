@@ -56,7 +56,7 @@ La coloration est calculée à l'affichage (`src/code.rs`), jamais écrite
 dans le fichier. Les portées posées par la grammaire (`keyword.control`,
 `string.quoted`, `constant.language.register`…) se ramènent à six natures
 de passages, chacune sa couleur de thème
-(composants `cracotte-code-*`, voir `manual/configuration.crac`) : mots-clés,
+(`DocTheme::syntax`, dans `src/theme.rs`) : mots-clés,
 types (et registres, variables `$…`, clefs JSON ou YAML, attributs HTML),
 chaînes, commentaires, nombres et constantes, fonctions (et étiquettes
 d'assembleur).

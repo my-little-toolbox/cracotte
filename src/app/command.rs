@@ -61,8 +61,8 @@ pub enum Command {
     OutlineLevel(i32),
     /// Pendant la recherche : occurrence suivante (`1`) ou précédente (`-1`).
     SearchMove(i32),
-    /// Thème choisi, par son identifiant (enregistré dans les préférences).
-    SetTheme(String),
+    /// Thème choisi (enregistré dans les préférences).
+    SetTheme(Theme),
     CycleTheme,
     /// Page du manuel (`manual/<page>.crac`) dans le buffer du bas.
     Help(&'static str),
@@ -196,6 +196,9 @@ pub enum Command {
     /// courant (`site.crac`) dans son dossier `public` ; hors d'un site, le
     /// document seul, en page autonome à côté de son fichier.
     Publish,
+    /// Mettre en ligne le site du document courant, par git (après
+    /// confirmation).
+    Deploy,
     /// Exporter le document courant en PDF, à côté de son fichier.
     ExportPdf,
 }
@@ -224,6 +227,7 @@ impl CracotteApp {
             Command::Encrypt => self.ask_new_password(),
             Command::Decrypt => self.ask_decrypt(),
             Command::Publish => self.publish(),
+            Command::Deploy => self.ask_deploy(),
             Command::ExportPdf => self.export_pdf(),
             Command::SaveAs(path) => {
                 let path = absolute(path);
@@ -305,16 +309,8 @@ impl CracotteApp {
                     n => format!("{n} échéances proches ou dépassées."),
                 };
             }
-            Command::SetTheme(id) => self.set_theme(id),
-            Command::CycleTheme => {
-                let all = self.theme_choices();
-                let next = all
-                    .iter()
-                    .position(|(id, _)| *id == self.settings.theme)
-                    .map_or(0, |i| i + 1);
-                let id = all[next % all.len()].0.clone();
-                self.set_theme(id);
-            }
+            Command::SetTheme(theme) => self.set_theme(theme),
+            Command::CycleTheme => self.set_theme(self.settings.theme.next()),
             Command::Help(page) => {
                 self.pane = Some(Pane::Help(Box::new(HelpPane::page(page))));
                 self.focus_pane();

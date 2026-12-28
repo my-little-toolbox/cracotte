@@ -11,14 +11,14 @@
 use std::io;
 use std::path::{Path, PathBuf};
 
+use cracotte::theme::Theme;
+
 use super::pdf::Paper;
-use tartan::catalog::is_valid_id;
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct Settings {
-    /// Identifiant du thème : `egui-light`, `egui-dark` (intégrés) ou
-    /// `famille/variante` d'un thème tartan (`cde/emacs`).
-    pub theme: String,
+    /// Thème, enregistré par son identifiant (`cde/emacs`).
+    pub theme: Theme,
     /// Hauteur du buffer du bas, en points (réglée en glissant la ligne de
     /// mode du document).
     pub pane_height: f32,
@@ -38,7 +38,7 @@ pub const MIN_PANE_HEIGHT: f32 = 60.0;
 impl Default for Settings {
     fn default() -> Self {
         Self {
-            theme: "cde/emacs".to_owned(),
+            theme: Theme::default(),
             pane_height: 220.0,
             agenda_files: Vec::new(),
             reminder_minutes: 10,
@@ -58,6 +58,11 @@ pub fn load(path: &Path) -> Settings {
         .unwrap_or_default()
 }
 
+/// Thème enregistré, pour ce qui se passe de fenêtre (`cracotte --site`).
+pub fn current_theme() -> Theme {
+    default_path().map(|p| load(&p).theme).unwrap_or_default()
+}
+
 pub fn save(path: &Path, settings: &Settings) -> io::Result<()> {
     super::conf::write_config(path, serialize(settings))
 }
@@ -75,7 +80,7 @@ fn parse(text: &str) -> Settings {
         let value = value.trim();
         match key.trim() {
             "theme" => {
-                if let Some(theme) = theme_id(value) {
+                if let Some(theme) = theme(value) {
                     s.theme = theme;
                 }
             }
@@ -108,23 +113,19 @@ fn parse(text: &str) -> Settings {
     s
 }
 
-/// Identifiant de thème lu : `egui-light`, `egui-dark` ou `famille/variante`
-/// (tartan). Les identifiants d'avant tartan sont repris.
-fn theme_id(value: &str) -> Option<String> {
+/// Thème lu ; `cde` et `emacs` sont ses premiers identifiants.
+fn theme(value: &str) -> Option<Theme> {
     match value {
-        "emacs" => return Some("cde/emacs".to_owned()),
-        "cde" => return Some("cde/classic".to_owned()),
-        "egui-light" | "egui-dark" => return Some(value.to_owned()),
-        _ => {}
+        "cde" => Some(Theme::Classic),
+        "emacs" => Some(Theme::Emacs),
+        id => Theme::from_id(id),
     }
-    let (family, variant) = value.split_once('/')?;
-    (is_valid_id(family) && is_valid_id(variant)).then(|| value.to_owned())
 }
 
 fn serialize(s: &Settings) -> String {
     let mut out = format!(
         "# Préférences de Cracotte\ntheme={}\npane_height={}\nreminder_minutes={}\npdf_paper={}\n",
-        s.theme,
+        s.theme.id(),
         s.pane_height.round(),
         s.reminder_minutes,
         s.pdf_paper.id()
@@ -149,7 +150,7 @@ mod tests {
         let path = dir.join("cracotte/preferences.conf");
         assert_eq!(load(&path), Settings::default());
         let settings = Settings {
-            theme: "cde/ocean".to_owned(),
+            theme: Theme::Classic,
             pane_height: 340.0,
             agenda_files: vec!["/home/a/notes.crac".into(), "/home/a/b c.crac".into()],
             reminder_minutes: 0,
@@ -164,12 +165,13 @@ mod tests {
     fn ignores_invalid_lines() {
         let s = parse("# commentaire\ntheme=../fluo\nn'importe quoi\nfutur=1\n");
         assert_eq!(s, Settings::default());
-        // Identifiants d'avant tartan.
-        assert_eq!(parse(" theme = cde ").theme, "cde/classic");
-        assert_eq!(parse("theme=emacs").theme, "cde/emacs");
-        assert_eq!(parse("theme=egui-light").theme, "egui-light");
-        assert_eq!(parse("theme=chicago/95").theme, "chicago/95");
-        assert_eq!(parse("theme=a/b/c").theme, Settings::default().theme);
+        assert_eq!(parse(" theme = cde/classic ").theme, Theme::Classic);
+        assert_eq!(parse("theme=cde").theme, Theme::Classic);
+        assert_eq!(parse("theme=cde/solaris").theme, Theme::Solaris);
+        // Thèmes retirés : celui par défaut.
+        for old in ["egui-light", "egui-dark", "chicago/95", "cde/ocean"] {
+            assert_eq!(parse(&format!("theme={old}")).theme, Theme::Emacs);
+        }
         assert_eq!(parse("pane_height=5").pane_height, MIN_PANE_HEIGHT);
         assert!(parse("agenda=relatif.crac").agenda_files.is_empty());
         assert_eq!(parse("agenda=/a\nagenda=/a").agenda_files.len(), 1);

@@ -1,215 +1,230 @@
-//! Habillage de la fenêtre, d'après le thème tartan choisi (famille CDE :
-//! reliefs de deux pixels, menus de Motif sur la barre bleu canard…). Aucune
-//! couleur ni marge n'est écrite ici : tout vient des composants du thème
-//! (`tartan/themes/<famille>/style.css`). Sans thème tartan (« egui clair »,
-//! « egui sombre »), le style d'egui, sans relief.
+//! Habillage de la fenêtre, celui de CDE (Common Desktop Environment) :
+//! reliefs de deux pixels, angles droits, menus de Motif dont l'entrée
+//! choisie s'enfonce, cadre de fenêtre de dtwm (`window_frame.rs`). Formes
+//! et marges sont les mêmes pour tous les thèmes ; les couleurs sont celles
+//! d'une palette (`Palette`), comme dans le gestionnaire de styles de CDE :
+//! celle par défaut de CDE (CDE Classic, CDE Emacs) ou celle de Solaris.
 //!
-//! `Chrome` réunit les composants dont l'habillage a besoin ; il est calculé
-//! au changement de thème (`apply`) et rangé dans le contexte d'egui.
+//! Toutes les couleurs et marges de l'interface sont ici, et nulle part
+//! ailleurs dans `src/app/`.
 
-use std::sync::Arc;
-
+use cracotte::theme::Theme;
+use eframe::egui::style::ScrollStyle;
 use eframe::egui::{
-    Color32, Context, CornerRadius, Frame, Id, Margin, Painter, Rect, Shadow, Stroke, Style, Theme,
-    Ui, Visuals, pos2, vec2,
+    self, Color32, Context, CornerRadius, Frame, Id, Margin, Painter, Rect, Sense, Shadow, Stroke,
+    Ui, Vec2, Visuals, pos2, vec2,
 };
-use tartan::ComponentStyle;
 
-/// Composants de l'habillage, tels que le thème les décrit.
-#[derive(Debug, Clone)]
-pub struct Chrome {
-    /// Un thème tartan est choisi (sinon : egui clair ou sombre).
-    pub themed: bool,
+use super::bevel::{self, Bevel, Direction};
+
+const fn rgb(c: u32) -> Color32 {
+    Color32::from_rgb((c >> 16) as u8, (c >> 8) as u8, c as u8)
+}
+
+/// Une surface en relief : fond, arêtes éclairée et dans l'ombre, texte.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Surface {
+    pub fill: Color32,
+    pub light: Color32,
+    pub shadow: Color32,
     pub text: Color32,
-    pub panel: Color32,
-    pub button: ComponentStyle,
-    pub button_active: ComponentStyle,
-    pub status_bar: ComponentStyle,
-    pub menu_bar: ComponentStyle,
-    pub menu_bar_item: ComponentStyle,
-    pub menu_bar_item_hover: ComponentStyle,
-    pub menu: ComponentStyle,
-    pub menu_item: ComponentStyle,
-    pub menu_item_hover: ComponentStyle,
-    pub separator: ComponentStyle,
-    pub arrow: ComponentStyle,
-    pub scrollbar: ComponentStyle,
-    /// Partie du fond maintenue sous le pointeur.
-    pub scrollbar_active: ComponentStyle,
-    pub scrollbar_thumb: ComponentStyle,
-    pub scrollbar_arrow: ComponentStyle,
-    pub scrollbar_arrow_active: ComponentStyle,
-    pub mode_line: ComponentStyle,
 }
 
-fn chrome_id() -> Id {
-    Id::unique("cracotte-chrome")
-}
-
-impl Chrome {
-    pub fn of(ctx: &Context) -> Arc<Chrome> {
-        ctx.data(|d| d.get_temp(chrome_id()))
-            .unwrap_or_else(|| Arc::new(Self::from_visuals(&ctx.global_style().visuals)))
-    }
-
-    fn from_theme(theme: &tartan::Theme) -> Self {
-        // Un thème incomplet se complète d'egui clair, comme le reste.
-        let fallback = Visuals::light();
-        let text = theme.style("window").color.unwrap_or(fallback.text_color());
-        Self {
-            themed: true,
-            text,
-            panel: theme
-                .style("panel")
-                .background
-                .unwrap_or(fallback.panel_fill),
-            button: theme.style("button"),
-            button_active: theme.state("button", "active"),
-            status_bar: theme.style("status-bar"),
-            menu_bar: theme.style("menu-bar"),
-            menu_bar_item: theme.style("menu-bar-item"),
-            menu_bar_item_hover: theme.state("menu-bar-item", "hover"),
-            menu: theme.style("menu"),
-            menu_item: theme.style("menu-item"),
-            menu_item_hover: theme.state("menu-item", "hover"),
-            separator: theme.style("menu-separator"),
-            arrow: theme.style("menu-arrow"),
-            scrollbar: theme.style("scrollbar"),
-            scrollbar_active: theme.state("scrollbar", "active"),
-            scrollbar_thumb: theme.style("scrollbar-thumb"),
-            scrollbar_arrow: theme.style("scrollbar-arrow"),
-            scrollbar_arrow_active: theme.state("scrollbar-arrow", "active"),
-            mode_line: theme.style("cracotte-mode-line"),
-        }
-    }
-
-    /// Style d'egui : couleurs de ses visuels, aucun relief.
-    fn from_visuals(v: &Visuals) -> Self {
-        let plain = |background: Color32, padding: (f32, f32)| ComponentStyle {
-            background: Some(background),
-            color: Some(v.text_color()),
-            padding: Some(tartan::Sides::symmetric(padding.0, padding.1)),
-            ..ComponentStyle::default()
-        };
-        let hover = v.widgets.hovered.weak_bg_fill;
-        Self {
-            themed: false,
-            text: v.text_color(),
-            panel: v.panel_fill,
-            button: plain(v.widgets.inactive.weak_bg_fill, (4.0, 1.0)),
-            button_active: plain(v.widgets.active.weak_bg_fill, (4.0, 1.0)),
-            status_bar: plain(v.panel_fill, (6.0, 3.0)),
-            menu_bar: plain(v.panel_fill, (6.0, 3.0)),
-            menu_bar_item: plain(v.panel_fill, (8.0, 3.0)),
-            menu_bar_item_hover: plain(hover, (8.0, 3.0)),
-            menu: plain(v.window_fill, (3.0, 3.0)),
-            menu_item: plain(v.window_fill, (8.0, 3.0)),
-            menu_item_hover: plain(hover, (8.0, 3.0)),
-            separator: ComponentStyle::default(),
-            arrow: plain(v.text_color(), (0.0, 0.0)),
-            scrollbar: plain(v.extreme_bg_color, (0.0, 0.0)),
-            scrollbar_active: plain(v.extreme_bg_color, (0.0, 0.0)),
-            scrollbar_thumb: plain(v.widgets.inactive.weak_bg_fill, (0.0, 0.0)),
-            scrollbar_arrow: plain(v.widgets.inactive.weak_bg_fill, (0.0, 0.0)),
-            scrollbar_arrow_active: plain(v.widgets.active.weak_bg_fill, (0.0, 0.0)),
-            mode_line: plain(v.widgets.inactive.weak_bg_fill, (6.0, 3.0)),
+impl Surface {
+    /// Relief en saillie, de `width` pixels. Inversé : enfoncé.
+    pub const fn raised(&self, width: u8) -> Bevel {
+        Bevel {
+            width,
+            top_left: self.light,
+            bottom_right: self.shadow,
         }
     }
 }
 
-/// Fond d'un composant, ou `or`.
-pub fn fill(style: &ComponentStyle, or: Color32) -> Color32 {
-    style.background.unwrap_or(or)
+/// Couleurs de l'habillage.
+#[derive(Debug, PartialEq)]
+pub struct Palette {
+    /// Fond de la fenêtre, boutons, curseur des barres de défilement.
+    pub face: Surface,
+    /// Bouton survolé.
+    face_hover: Color32,
+    /// Bouton enfoncé, gouttière des barres de défilement.
+    pub deep: Color32,
+    /// Champ de saisie.
+    field: Color32,
+    /// Sélection dans un champ de saisie, et le texte dessus.
+    selection: Color32,
+    selection_text: Color32,
+    link: Color32,
+    /// Barre de menus et menus.
+    pub menu: Surface,
+    /// Entrée de menu choisie.
+    pub menu_hover: Color32,
+    /// Cadre de la fenêtre qui a le clavier, puis des autres.
+    frame_active: Surface,
+    frame_inactive: Surface,
 }
 
-/// Marges internes d'un composant, ou `or` (x, y).
-pub fn padding(style: &ComponentStyle, or: (f32, f32)) -> eframe::egui::Vec2 {
-    style
-        .padding
-        .map_or(vec2(or.0, or.1), |p| vec2(p.left, p.top))
+impl Palette {
+    fn of(theme: Theme) -> &'static Self {
+        match theme {
+            Theme::Classic | Theme::Emacs => &DEFAULT,
+            Theme::Solaris => &SOLARIS,
+        }
+    }
+
+    /// En saillie : bouton, barre de menus, ligne de mode, curseur et
+    /// flèches des barres de défilement. Inversé : enfoncé, ou gouttière.
+    pub const fn raised(&self) -> Bevel {
+        self.face.raised(2)
+    }
+
+    /// Cadre de la fenêtre.
+    pub fn frame(&self, active: bool) -> &Surface {
+        if active {
+            &self.frame_active
+        } else {
+            &self.frame_inactive
+        }
+    }
 }
 
-/// Applique le thème : visuels d'egui et habillage. `None` : egui clair
-/// (`dark` faux) ou sombre, sans retouche.
-pub fn apply(ctx: &Context, theme: Option<&tartan::Theme>, dark: bool) {
-    tartan::set_app_name(ctx, "Cracotte");
-    let Some(theme) = theme else {
-        tartan::install(ctx, None);
-        let style = Style {
-            visuals: if dark {
-                Visuals::dark()
-            } else {
-                Visuals::light()
-            },
-            ..Style::default()
-        };
-        let chrome = Chrome::from_visuals(&style.visuals);
-        let egui_theme = if dark { Theme::Dark } else { Theme::Light };
-        ctx.set_style_of(egui_theme, style);
-        ctx.set_theme(egui_theme);
-        ctx.data_mut(|d| d.insert_temp(chrome_id(), Arc::new(chrome)));
+/// Palette par défaut de CDE : sable, menus bleu canard, cadre orangé.
+static DEFAULT: Palette = Palette {
+    face: Surface {
+        fill: rgb(0xc4b4a8),
+        light: rgb(0xece2da),
+        shadow: rgb(0x6e625a),
+        text: rgb(0x000000),
+    },
+    face_hover: rgb(0xd2c4ba),
+    deep: rgb(0xa89a90),
+    field: rgb(0xdcd0c6),
+    selection: rgb(0x5496a8),
+    selection_text: rgb(0x000000),
+    link: rgb(0x1e4e8e),
+    menu: Surface {
+        fill: rgb(0x5496a8),
+        light: rgb(0x9cc8d4),
+        shadow: rgb(0x2a5561),
+        text: rgb(0x000000),
+    },
+    menu_hover: rgb(0x488495),
+    frame_active: Surface {
+        fill: rgb(0xeda870),
+        light: rgb(0xf7d8bf),
+        shadow: rgb(0x6b4c32),
+        text: rgb(0x000000),
+    },
+    frame_inactive: Surface {
+        fill: rgb(0x99999b),
+        light: rgb(0xd1d1d2),
+        shadow: rgb(0x454546),
+        text: rgb(0x000000),
+    },
+};
+
+/// Gris-bleu du CDE de Solaris.
+const SOLARIS_FACE: Surface = Surface {
+    fill: rgb(0xadb5c6),
+    light: rgb(0xdedee7),
+    shadow: rgb(0x5a636b),
+    text: rgb(0x000000),
+};
+
+/// Palette du CDE de Solaris, relevée sur une capture d'écran : tout est
+/// gris-bleu, le cadre de la fenêtre active est rose.
+static SOLARIS: Palette = Palette {
+    face: SOLARIS_FACE,
+    face_hover: rgb(0xbdc4d2),
+    deep: rgb(0x9494a5),
+    field: rgb(0xfff7ef),
+    selection: rgb(0xb5b5d6),
+    selection_text: rgb(0x000000),
+    link: rgb(0x2a3fa0),
+    menu: SOLARIS_FACE,
+    menu_hover: rgb(0x9494a5),
+    frame_active: Surface {
+        fill: rgb(0xb54a7b),
+        light: rgb(0xdeadc6),
+        shadow: rgb(0x522139),
+        text: rgb(0xffffff),
+    },
+    frame_inactive: SOLARIS_FACE,
+};
+
+const BUTTON_PADDING: Vec2 = vec2(10.0, 4.0);
+/// Entrée de menu, dans la barre comme dans un menu.
+pub const MENU_ITEM_PADDING: Vec2 = vec2(8.0, 3.0);
+/// Entre le relief d'un menu et ses entrées.
+pub const MENU_MARGIN: i8 = 3;
+/// Barre de menus, lignes de mode, barre d'état.
+const BAR_PADDING: Vec2 = vec2(6.0, 3.0);
+/// Épaisseur des barres de défilement (`scrollbar.rs`).
+const SCROLLBAR_WIDTH: f32 = 16.0;
+
+/// Où la palette en cours est retenue, dans la mémoire d'egui.
+fn palette_id() -> Id {
+    Id::unique("cde-palette")
+}
+
+/// Palette en cours.
+pub fn palette(ctx: &Context) -> &'static Palette {
+    ctx.data(|d| d.get_temp(palette_id())).unwrap_or(&DEFAULT)
+}
+
+/// Applique l'habillage du thème au style d'egui, s'il a changé. À appeler
+/// avant l'image : le style d'une image commencée est déjà pris.
+pub fn apply(ctx: &Context, theme: Theme) {
+    let palette = Palette::of(theme);
+    let current: Option<&'static Palette> = ctx.data(|d| d.get_temp(palette_id()));
+    if current == Some(palette) {
         return;
-    };
-    tartan::install(ctx, Some(Arc::new(theme.clone())));
-    let chrome = Chrome::from_theme(theme);
-    ctx.set_theme(Theme::Light);
+    }
+    ctx.data_mut(|d| d.insert_temp(palette_id(), palette));
+    ctx.set_theme(egui::Theme::Light);
     ctx.all_styles_mut(|style| {
-        style.visuals = visuals(theme, &chrome);
-        style.spacing.button_padding = padding(&chrome.button, (10.0, 4.0));
-        style.spacing.menu_margin = chrome.menu.padding.map_or(Margin::same(3), |p| p.margin());
+        style.visuals = visuals(palette);
+        style.spacing.button_padding = BUTTON_PADDING;
+        style.spacing.menu_margin = Margin::same(MENU_MARGIN);
         style.spacing.item_spacing = vec2(8.0, 4.0);
         // Barres de défilement de Motif (`scrollbar.rs`, dessinées par-dessus
-        // celles d'egui) : toujours là, 16 points, collées au contenu.
-        style.spacing.scroll = eframe::egui::style::ScrollStyle::solid();
-        style.spacing.scroll.bar_width = 16.0;
+        // celles d'egui) : toujours là, collées au contenu.
+        style.spacing.scroll = ScrollStyle::solid();
+        style.spacing.scroll.bar_width = SCROLLBAR_WIDTH;
         style.spacing.scroll.bar_inner_margin = 0.0;
         style.spacing.scroll.bar_outer_margin = 0.0;
         style.spacing.scroll.foreground_color = false;
         style.spacing.scroll.fade.strength = 0.0;
     });
-    ctx.data_mut(|d| d.insert_temp(chrome_id(), Arc::new(chrome)));
 }
 
-/// Visuels d'egui d'après les composants `panel`, `field`, `button` (et ses
-/// états), `list-item:selected`, `link`.
-fn visuals(theme: &tartan::Theme, chrome: &Chrome) -> Visuals {
+fn visuals(p: &Palette) -> Visuals {
     let mut v = Visuals::light();
-    let text = chrome.text;
-    let border = |s: &ComponentStyle| s.border.map_or(Stroke::NONE, |(w, c)| Stroke::new(w, c));
-    let button = &chrome.button;
-    let window_stroke = border(button);
-    v.panel_fill = chrome.panel;
-    v.window_fill = chrome.panel;
-    v.window_stroke = window_stroke;
+    v.panel_fill = p.face.fill;
+    v.window_fill = p.face.fill;
+    v.window_stroke = Stroke::new(1.0, p.face.shadow);
     v.window_corner_radius = CornerRadius::ZERO;
     v.menu_corner_radius = CornerRadius::ZERO;
     v.window_shadow = Shadow::NONE;
     v.popup_shadow = Shadow::NONE;
-    let field = theme
-        .style("field")
-        .background
-        .unwrap_or(v.extreme_bg_color);
-    v.extreme_bg_color = field;
-    v.text_edit_bg_color = Some(field);
-    v.faint_bg_color = fill(&chrome.button_active, v.faint_bg_color);
-    let selected = theme.state("list-item", "selected");
-    v.selection.bg_fill = selected.background.unwrap_or(v.selection.bg_fill);
-    v.selection.stroke = Stroke::new(1.0, selected.color.unwrap_or(text));
-    v.hyperlink_color = theme.style("link").color.unwrap_or(v.hyperlink_color);
-
-    let states = [
-        (&mut v.widgets.noninteractive, button.clone()),
-        (&mut v.widgets.inactive, button.clone()),
-        (&mut v.widgets.hovered, theme.state("button", "hover")),
-        (&mut v.widgets.active, chrome.button_active.clone()),
-        (&mut v.widgets.open, theme.state("button", "open")),
-    ];
-    for (state, style) in states {
-        let background = fill(&style, chrome.panel);
+    v.extreme_bg_color = p.field;
+    v.text_edit_bg_color = Some(p.field);
+    v.faint_bg_color = p.deep;
+    v.selection.bg_fill = p.selection;
+    v.selection.stroke = Stroke::new(1.0, p.selection_text);
+    v.hyperlink_color = p.link;
+    for (state, background, border) in [
+        (&mut v.widgets.noninteractive, p.face.fill, p.face.shadow),
+        (&mut v.widgets.inactive, p.face.fill, p.face.shadow),
+        (&mut v.widgets.hovered, p.face_hover, p.face.shadow),
+        (&mut v.widgets.active, p.deep, p.face.text),
+        (&mut v.widgets.open, p.deep, p.face.shadow),
+    ] {
         state.bg_fill = background;
         state.weak_bg_fill = background;
-        state.bg_stroke = border(&style);
-        state.fg_stroke = Stroke::new(1.0, style.color.unwrap_or(text));
+        state.bg_stroke = Stroke::new(1.0, border);
+        state.fg_stroke = Stroke::new(1.0, p.face.text);
         state.corner_radius = CornerRadius::ZERO;
         state.expansion = 0.0;
     }
@@ -218,36 +233,25 @@ fn visuals(theme: &tartan::Theme, chrome: &Chrome) -> Visuals {
 
 /// Relief d'un bouton : en saillie, ou enfoncé.
 pub fn bevel(painter: &Painter, rect: Rect, raised: bool) {
-    let chrome = Chrome::of(painter.ctx());
-    let style = if raised {
-        &chrome.button
-    } else {
-        &chrome.button_active
-    };
-    tartan::bevel(painter, rect, style.bevels());
+    let relief = palette(painter.ctx()).raised();
+    bevel::paint(painter, rect, pressed(relief, !raised));
 }
 
 /// Relief des menus : cadre du menu (`raised`), ou entrée choisie.
 pub fn menu_bevel(painter: &Painter, rect: Rect, raised: bool) {
-    let chrome = Chrome::of(painter.ctx());
-    let style = if raised {
-        &chrome.menu
-    } else {
-        &chrome.menu_item_hover
-    };
-    tartan::bevel(painter, rect, style.bevels());
+    let relief = palette(painter.ctx()).menu.raised(2);
+    bevel::paint(painter, rect, pressed(relief, !raised));
 }
 
-/// Séparateur d'un menu : gravé (deux traits, haut-gauche puis bas-droite
-/// du relief de `menu-separator`) ; sans relief, celui d'egui.
+/// Un relief, en creux si `down`.
+pub fn pressed(bevel: Bevel, down: bool) -> Bevel {
+    if down { bevel.inverted() } else { bevel }
+}
+
+/// Séparateur d'un menu, gravé : un trait sombre sur un trait clair.
 pub fn menu_separator(ui: &mut Ui) {
-    let chrome = Chrome::of(ui.ctx());
-    let Some(layer) = chrome.separator.bevels().first().copied() else {
-        ui.separator();
-        return;
-    };
     // Pas de largeur propre : le trait suit la largeur finale du menu.
-    let (rect, _) = ui.allocate_exact_size(vec2(0.0, 6.0), eframe::egui::Sense::hover());
+    let (rect, _) = ui.allocate_exact_size(vec2(0.0, 6.0), Sense::hover());
     let (left, right) = (ui.max_rect().left(), ui.max_rect().right());
     let y = rect.center().y.round();
     let line = |y: f32, c| {
@@ -257,107 +261,32 @@ pub fn menu_separator(ui: &mut Ui) {
             c,
         );
     };
-    line(y - 1.0, layer.top_left);
-    line(y, layer.bottom_right);
+    let menu = &palette(ui.ctx()).menu;
+    line(y - 1.0, menu.shadow);
+    line(y, menu.light);
 }
 
-/// Flèche de sous-menu, de la forme de `menu-arrow` (triangle en relief
-/// de Motif).
+/// Flèche de sous-menu : triangle en relief, de la couleur du menu.
 pub fn menu_arrow(painter: &Painter, rect: Rect) {
-    let chrome = Chrome::of(painter.ctx());
-    tartan::arrow(
-        painter,
-        rect,
-        tartan::Direction::Right,
-        &chrome.arrow,
-        chrome.panel,
-        chrome.text,
-    );
+    let menu = &palette(painter.ctx()).menu;
+    bevel::arrow(painter, rect, Direction::Right, menu.fill, menu.raised(1));
 }
 
-/// Barre (barre d'état, lignes de mode) : fond donné, marges de
-/// `status-bar`.
-pub fn bar(ctx: &Context, fill: Color32) -> Frame {
-    let chrome = Chrome::of(ctx);
-    Frame::new().fill(fill).inner_margin(
-        chrome
-            .status_bar
-            .padding
-            .map_or(Margin::symmetric(6, 3), |p| p.margin()),
-    )
-}
-
-/// Ligne de mode : fond donné, marges de `cracotte-mode-line`.
-pub fn mode_line_frame(ctx: &Context, fill: Color32) -> Frame {
-    let chrome = Chrome::of(ctx);
-    Frame::new().fill(fill).inner_margin(
-        chrome
-            .mode_line
-            .padding
-            .map_or(Margin::symmetric(6, 3), |p| p.margin()),
-    )
-}
-
-/// Relief de la ligne de mode, sur toute la barre (marges comprises).
-pub fn mode_line_bevel(ui: &Ui) {
-    let chrome = Chrome::of(ui.ctx());
-    let p = padding(&chrome.mode_line, (6.0, 3.0));
-    tartan::bevel(
-        ui.painter(),
-        ui.max_rect().expand2(p),
-        chrome.mode_line.bevels(),
-    );
-}
-
-/// Barre de menus : fond et marges de `menu-bar`.
-pub fn menu_bar_frame(ctx: &Context) -> Frame {
-    let chrome = Chrome::of(ctx);
+/// Barre (barre d'état, lignes de mode) de fond `fill`.
+pub fn bar(fill: Color32) -> Frame {
     Frame::new()
-        .fill(fill(&chrome.menu_bar, chrome.panel))
-        .inner_margin(
-            chrome
-                .menu_bar
-                .padding
-                .map_or(Margin::symmetric(6, 3), |p| p.margin()),
-        )
+        .fill(fill)
+        .inner_margin(Margin::symmetric(BAR_PADDING.x as i8, BAR_PADDING.y as i8))
 }
 
-/// Relief de la barre de menus, sur toute la barre (marges comprises).
-pub fn menu_bar_bevel(ui: &Ui) {
-    let chrome = Chrome::of(ui.ctx());
-    let p = padding(&chrome.menu_bar, (6.0, 3.0));
-    tartan::bevel(
-        ui.painter(),
-        ui.max_rect().expand2(p),
-        chrome.menu_bar.bevels(),
-    );
+/// Barre de menus.
+pub fn menu_bar_frame(ctx: &Context) -> Frame {
+    bar(palette(ctx).menu.fill)
 }
 
-#[cfg(test)]
-mod tests {
-    /// Le manuel décrit chaque composant propre à Cracotte : un titre pour
-    /// ceux du document, une mention pour les boîtes de dialogue.
-    #[test]
-    fn the_manual_documents_every_component() {
-        let page = super::super::manual::page("configuration").expect("manual/configuration.crac");
-        let headings: Vec<String> = cracotte::parse(page)
-            .blocks
-            .into_iter()
-            .filter(|b| matches!(b.kind, cracotte::document::Kind::Heading(_)))
-            .map(|b| b.text)
-            .collect();
-        for (component, _) in tartan::COMPONENTS
-            .iter()
-            .filter(|(c, _)| c.starts_with("cracotte-"))
-        {
-            if component.starts_with("cracotte-modal-") {
-                assert!(page.contains(component), "{component} absent du manuel");
-            } else {
-                assert!(
-                    headings.iter().any(|h| h == component),
-                    "{component} : pas de titre dans manual/configuration.crac"
-                );
-            }
-        }
-    }
+/// Relief d'une barre de menus ou d'une ligne de mode, sur toute la barre
+/// (marges comprises).
+pub fn bar_bevel(ui: &Ui) {
+    let relief = palette(ui.ctx()).raised();
+    bevel::paint(ui.painter(), ui.max_rect().expand2(BAR_PADDING), relief);
 }

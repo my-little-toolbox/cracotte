@@ -156,6 +156,12 @@ pub const BINDINGS: &[Binding] = &[
         Command::Publish,
     ),
     bind(
+        ('f', 'm'),
+        "Mettre le site en ligne…",
+        Menu::File,
+        Command::Deploy,
+    ),
+    bind(
         ('f', 'p'),
         "Exporter en PDF",
         Menu::File,
@@ -943,6 +949,10 @@ const KEYWORDS: &[((char, char), &str)] = &[
     (('h', 'c'), "préférences réglages couleurs"),
     (('h', 's'), "web html statique"),
     (('f', 'w'), "web html statique exporter export site page"),
+    (
+        ('f', 'm'),
+        "web github pages git pousser déployer envoyer publier internet",
+    ),
     (('f', 'p'), "pdf imprimer impression export papier a4"),
     (('h', 'r'), "commande palette"),
 ];

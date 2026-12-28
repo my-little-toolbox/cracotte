@@ -1,4 +1,5 @@
-//! Application de bureau. De haut en bas : menus, document courant édité
+//! Application de bureau. Dans le cadre de fenêtre de CDE
+//! (`window_frame`), de haut en bas : menus, document courant édité
 //! en WYSIWYG et sa ligne de mode, buffer du bas (`Pane` : aide, liste des
 //! documents ouverts, choix d'un fichier à ouvrir ou enregistrer, agenda ou
 //! formulaire d'une instruction, actions trouvées par Ctrl+Espace, ou plan
@@ -21,6 +22,7 @@
 mod actions;
 mod agenda;
 mod agenda_actions;
+mod bevel;
 mod buffer_list;
 mod buffers;
 mod cde;
@@ -28,6 +30,7 @@ mod code;
 mod command;
 mod conf;
 mod crypt;
+mod deploy;
 mod directives;
 mod file_browser;
 mod files;
@@ -57,8 +60,10 @@ mod session;
 mod table;
 mod themes;
 mod welcome;
+mod window_frame;
 
 pub use command::{Command, Scroll};
+pub use deploy::deploy_from_terminal;
 
 use std::path::PathBuf;
 
@@ -66,9 +71,10 @@ use cracotte::document::{BlockId, Kind};
 use cracotte::editor::{self, EditorState};
 use cracotte::fold::Folds;
 use cracotte::ops::Op;
-use cracotte::theme::DocTheme;
+use cracotte::theme::{DocTheme, Theme};
 use cracotte::{Document, style};
 use eframe::egui::{self, CentralPanel, Frame, Panel, ScrollArea, ViewportCommand};
+pub use preferences::current_theme;
 
 use actions::ActionPane;
 use agenda::{AgendaPane, Span, View};
@@ -111,12 +117,6 @@ pub struct CracotteApp {
     /// Ligne de mode du document quand elle sert de poignée : la saisir ne
     /// change pas la zone qui a le clavier.
     grip_rect: Option<egui::Rect>,
-    /// Thèmes tartan installés (`~/.local/share/tartan/`, puis le système).
-    catalog: tartan::Catalog,
-    /// Couleurs du document pour le thème choisi.
-    colors: DocTheme,
-    /// Le thème a changé : à appliquer au début de l'image suivante.
-    restyle: bool,
     /// Préférences (`~/.config/cracotte/preferences.conf`).
     settings: preferences::Settings,
     settings_path: Option<PathBuf>,
@@ -157,6 +157,10 @@ pub struct CracotteApp {
     locked: Vec<(PathBuf, String)>,
     /// Export en PDF en cours (Ctrl+F p).
     pdf_job: Option<pdf::PdfJob>,
+    /// Mise en ligne du site en cours (Ctrl+F m).
+    deploy_job: Option<deploy::DeployJob>,
+    /// Cadre de la fenêtre, dessiné par Cracotte.
+    window: window_frame::WindowFrame,
 }
 
 impl CracotteApp {
@@ -177,9 +181,6 @@ impl CracotteApp {
             welcome: paths.is_empty(),
             recent: recent::Recent::load(),
             grip_rect: None,
-            catalog: tartan::Catalog::discover(),
-            colors: DocTheme::egui_dark(),
-            restyle: false,
             settings: preferences::Settings::default(),
             settings_path: preferences::default_path(),
             prompt: None,
@@ -196,9 +197,11 @@ impl CracotteApp {
             pasted: None,
             locked: Vec::new(),
             pdf_job: None,
+            deploy_job: None,
+            window: window_frame::WindowFrame::default(),
         };
         app.load_settings();
-        app.apply_theme(&cc.egui_ctx);
+        cde::apply(&cc.egui_ctx, app.settings.theme);
         app.add_buffer(None, Document::default(), None);
         // Fichiers donnés en arguments (le lanceur en passe plusieurs) : le
         // premier remplace le document vide de départ, le dernier est
@@ -293,14 +296,28 @@ enum Pane {
 impl eframe::App for CracotteApp {
     /// Clavier lu avant egui : voir `read_input` (input.rs).
     fn raw_input_hook(&mut self, ctx: &egui::Context, raw_input: &mut egui::RawInput) {
+        cde::apply(ctx, self.settings.theme);
+        self.window.release_pointer(ctx, raw_input);
         self.read_input(ctx, raw_input);
     }
 
     fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
-        let ctx = ui.ctx().clone();
-        if std::mem::take(&mut self.restyle) {
-            self.apply_theme(&ctx);
+        let (inside, close) = self.window.show(ui, &self.title);
+        if close {
+            self.queued.push(Command::Quit);
         }
+        ui.scope_builder(egui::UiBuilder::new().max_rect(inside), |ui| {
+            ui.shrink_clip_rect(inside);
+            self.contents(ui);
+        });
+        self.window.settle_focus(ui.ctx());
+    }
+}
+
+impl CracotteApp {
+    /// Tout ce que le cadre de la fenêtre entoure.
+    fn contents(&mut self, ui: &mut egui::Ui) {
+        let ctx = ui.ctx().clone();
         if let Some(text) = self.clipboard.take() {
             ctx.copy_text(text);
         }
@@ -321,16 +338,17 @@ impl eframe::App for CracotteApp {
             self.message = message;
         }
         self.poll_pdf(&ctx);
+        self.poll_deploy(&ctx);
 
         Panel::top("menu_bar")
             .frame(cde::menu_bar_frame(&ctx))
             .show_separator_line(false)
             .show(ui, |ui| {
                 menu::show(ui, self, &mut commands);
-                cde::menu_bar_bevel(ui);
+                cde::bar_bevel(ui);
             });
         Panel::bottom("status_bar")
-            .frame(cde::bar(&ctx, theme.background))
+            .frame(cde::bar(theme.background))
             .show_separator_line(false)
             .show(ui, |ui| match &mut self.prompt {
                 Some(prompt) => prompt::show(ui, prompt, &theme),
@@ -352,6 +370,7 @@ impl eframe::App for CracotteApp {
                 }
             });
         }
+        let window_height = ui.max_rect().height();
         if self.pane.is_some() {
             // Hauteur choisie en glissant la ligne de mode du document ; le
             // document garde toujours un peu de place.
@@ -369,10 +388,7 @@ impl eframe::App for CracotteApp {
         let document_active = !self.pane_focus;
         let pane_open = self.pane.is_some();
         let grip = Panel::bottom("mode_line")
-            .frame(cde::mode_line_frame(
-                &ctx,
-                theme.mode_line_colors(document_active).0,
-            ))
+            .frame(cde::bar(theme.mode_line_colors(document_active).0))
             .show_separator_line(false)
             .show(ui, |ui| {
                 // Comme dans Emacs, la ligne de mode se saisit pour régler
@@ -396,7 +412,7 @@ impl eframe::App for CracotteApp {
             }
             if grip.dragged() {
                 // Vers le haut (décalage négatif) : le buffer grandit.
-                let max = (ctx.content_rect().height() - 160.0).max(preferences::MIN_PANE_HEIGHT);
+                let max = (window_height - 160.0).max(preferences::MIN_PANE_HEIGHT);
                 self.settings.pane_height = (self.settings.pane_height - grip.drag_delta().y)
                     .clamp(preferences::MIN_PANE_HEIGHT, max);
             }

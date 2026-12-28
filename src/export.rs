@@ -16,6 +16,7 @@ use crate::document::Document;
 use crate::html::{self, Img, Resolve};
 use crate::picture::{self, Picture, Source};
 use crate::site::{self, PageOptions};
+use crate::theme::Theme;
 
 /// Ce qu'a fait un export.
 #[derive(Debug, Default)]
@@ -29,11 +30,11 @@ pub struct Export {
 }
 
 /// Exporte `doc`, enregistré en `source` (`notes.crac`), dans
-/// `notes.html` au même endroit.
-pub fn export(doc: &Document, source: &Path) -> Result<Export, String> {
+/// `notes.html` au même endroit, aux couleurs de `theme`.
+pub fn export(doc: &Document, source: &Path, theme: Theme) -> Result<Export, String> {
     let out = source.with_extension("html");
     let mut warnings = Vec::new();
-    let text = page(doc, source, &mut warnings);
+    let text = page(doc, source, theme, &mut warnings);
     let written = site::write_if_changed(&out, text.as_bytes())
         .map_err(|e| format!("{} : {e}", out.display()))?;
     Ok(Export {
@@ -44,17 +45,19 @@ pub fn export(doc: &Document, source: &Path) -> Result<Export, String> {
 }
 
 /// La page HTML complète de `doc` (lu en `source`).
-pub fn page(doc: &Document, source: &Path, warnings: &mut Vec<String>) -> String {
+pub fn page(doc: &Document, source: &Path, theme: Theme, warnings: &mut Vec<String>) -> String {
     let mut here = Alone::new(source, "html");
     let main = html::body(doc, PageOptions::read(doc).toc, &mut here);
     let title = title(doc, source);
-    let css = html::stylesheet(None);
+    let css = html::stylesheet(&theme.colors());
     let text = html::page(&html::Page {
         lang: "fr",
         site_title: "",
         home: None,
         title: &title,
         css: html::Css::Inline(&css),
+        script: None,
+        icons: &[],
         nav: "",
         main: &main,
         footer: "",
@@ -230,7 +233,7 @@ mod tests {
              Voir [l'autre](crac://autre.crac), [l'absent](crac://absent.crac), \
              [le web](https://exemple.org) et [l'aide](doc://index).\n",
         );
-        let report = export(&doc, &source).unwrap();
+        let report = export(&doc, &source, Theme::Classic).unwrap();
         assert_eq!(report.out, dir.join("notes.html"));
         assert!(report.written);
         let html = fs::read_to_string(&report.out).unwrap();
@@ -246,7 +249,7 @@ mod tests {
             vec!["lien vers un document absent : crac://absent.crac".to_owned()]
         );
         // Rien n'a changé : le fichier n'est pas réécrit.
-        assert!(!export(&doc, &source).unwrap().written);
+        assert!(!export(&doc, &source, Theme::Classic).unwrap().written);
         let _ = fs::remove_dir_all(&dir);
     }
 
@@ -259,7 +262,7 @@ mod tests {
         fs::write(dir.join("point.gif"), gif).unwrap();
         let doc = crate::parse("@image.file point.gif\n@image.file manque.png\n");
         let mut warnings = Vec::new();
-        let html = page(&doc, &dir.join("img.crac"), &mut warnings);
+        let html = page(&doc, &dir.join("img.crac"), Theme::Classic, &mut warnings);
         let data = format!(
             "src=\"data:image/gif;base64,{}\"",
             picture::encode_base64(gif).concat()

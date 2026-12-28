@@ -1405,7 +1405,7 @@ mod tests {
     #[test]
     fn an_empty_block_keeps_the_height_of_a_line() {
         // Sans hauteur, le curseur d'un bloc vide serait invisible.
-        let theme = DocTheme::egui_light();
+        let theme = DocTheme::paper();
         let ctx = egui::Context::default();
         let item = |marker| Kind::Item {
             marker,
@@ -1439,7 +1439,7 @@ mod tests {
 
     #[test]
     fn a_block_lines_up_with_the_text_of_its_heading() {
-        let theme = DocTheme::egui_light();
+        let theme = DocTheme::paper();
         let gap = ITEM_SPACING.x;
         let text_of = |level| planning_indent(Kind::Heading(level), gap, &theme);
         // Un sous-titre commence sous le texte de son titre…
@@ -1460,7 +1460,7 @@ mod tests {
 
     #[test]
     fn everything_follows_the_text_size() {
-        let normal = DocTheme::egui_light();
+        let normal = DocTheme::paper();
         let small = DocTheme {
             text_size: normal.text_size / 2.0,
             ..normal.clone()

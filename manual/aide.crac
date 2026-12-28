@@ -15,7 +15,7 @@ Ce que font les touches dans le texte.
 ** Ctrl+H z — Les zones de la fenêtre
 Document, buffer du bas, lignes de mode, barre d'état.
 ** Ctrl+H c — Configuration et thèmes
-Où Cracotte range ses préférences, et comment écrire un thème.
+Où Cracotte range ses préférences, et ses trois thèmes.
 ** Ctrl+H s — Publier un site
 Comment un dossier de documents devient un site web statique, ou un document seul une page HTML autonome (Ctrl+F w).
 ** Ctrl+H f — Fermer le buffer du bas

@@ -109,7 +109,7 @@ if [ "$action" = uninstall ]; then
         fi
     done
     refresh_caches
-    echo "Cracotte est désinstallé de $prefix (les préférences et les thèmes sont conservés)."
+    echo "Cracotte est désinstallé de $prefix (les préférences sont conservées)."
     exit 0
 fi
 

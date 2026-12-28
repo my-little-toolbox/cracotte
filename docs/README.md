@@ -7,7 +7,7 @@ raccourcis. Dans l'application, le manuel complet s'ouvre par `Ctrl+H h`.
 
 - **[Publier un site](site.md)** : faire d'un dossier de documents un site
   web statique, avec sa barre de navigation (`Ctrl+F w`,
-  `cracotte --site`) ; ou d'un document seul une page HTML autonome
+  `cracotte --site`), le mettre en ligne sur GitHub Pages (`Ctrl+F m`) ; ou d'un document seul une page HTML autonome
   ([Exporter un document seul](site.md#exporter-un-document-seul)).
 - **[Exporter en PDF](pdf.md)** : un document seul en PDF, pleine
   largeur, A4 par défaut (`Ctrl+F p`).

@@ -1,9 +1,6 @@
-//! Barres de défilement dessinées d'après le thème tartan : composants
-//! `scrollbar` (fond, tramé ou non ; `:active` sous le pointeur maintenu),
-//! `scrollbar-thumb`, `scrollbar-arrow` (`arrow-shape` : triangle en relief
-//! de Motif, ou bouton carré à petite flèche de Windows 95). Mécanique
-//! reprise de Wasabi (`theme/scrollbar.rs`). Sans thème tartan, les barres
-//! d'egui.
+//! Barres de défilement de Motif : gouttière en creux, curseur en relief,
+//! flèches en triangles en relief, couleurs et reliefs de `cde.rs`.
+//! Mécanique reprise de Wasabi (`theme/scrollbar.rs`).
 //!
 //! egui ne permet pas de redessiner ses barres. Elles gardent leur place
 //! (même largeur, sans marge) mais ne réagissent plus ;
@@ -15,7 +12,8 @@ use eframe::egui::{
     containers::scroll_area::ScrollAreaOutput, containers::scroll_area::ScrollSource,
 };
 
-use super::cde::Chrome;
+use super::bevel::{self, Direction};
+use super::cde;
 
 /// Défilement d'un clic sur une flèche.
 const LINE: f32 = 20.0;
@@ -34,10 +32,6 @@ pub fn show<R>(
     area: ScrollArea,
     add: impl FnOnce(ScrollArea, &mut Ui) -> ScrollAreaOutput<R>,
 ) -> ScrollAreaOutput<R> {
-    // Sans thème tartan : les barres d'egui, telles quelles.
-    if !Chrome::of(ui.ctx()).themed {
-        return add(area.id_salt(salt), ui);
-    }
     let id = ui.make_persistent_id(salt);
     let memory_id = id.with("classic-bars");
     let mut memory: Memory = ui.data(|d| d.get_temp(memory_id)).unwrap_or_default();
@@ -141,7 +135,7 @@ fn bars<R>(
     }
     if let Some(corner) = corner {
         ui.painter()
-            .rect_filled(corner, 0.0, Chrome::of(ui.ctx()).panel);
+            .rect_filled(corner, 0.0, cde::palette(ui.ctx()).face.fill);
     }
     shown[1].map(|right| Rect::from_x_y_ranges(right, inner.y_range()))
 }
@@ -273,30 +267,16 @@ impl Bar {
             .map(|(_, step)| step);
         let pressed = |step| held == Some(step);
 
-        // Fond (en creux sous Motif, tramé sous Windows 95).
-        let chrome = Chrome::of(ui.ctx());
         let bar = axis.rect(Rangef::new(parts.back.min, parts.forward.max));
-        tartan::background(painter, bar, &chrome.scrollbar, chrome.panel);
-        tartan::component_bevel(painter, bar, &chrome.scrollbar);
-        let inset = chrome.scrollbar.bevel_width();
+        let palette = cde::palette(ui.ctx());
+        let raised = palette.raised();
+        painter.rect_filled(bar, 0.0, palette.deep);
+        bevel::paint(painter, bar, raised.inverted());
+        let inset = f32::from(raised.width);
         if let Some(thumb) = parts.thumb {
-            // Côté du fond maintenu, si le thème le distingue.
-            let held_side = if pressed(Step::PageBack) {
-                Some(Rangef::new(parts.track.min, thumb.min))
-            } else if pressed(Step::PageForward) {
-                Some(Rangef::new(thumb.max, parts.track.max))
-            } else {
-                None
-            };
-            if chrome.scrollbar_active != chrome.scrollbar
-                && let Some(range) = held_side.filter(|r| r.span() > 0.0)
-            {
-                let rect = axis.rect(range).shrink2(cross_inset(axis.d, inset));
-                tartan::background(painter, rect, &chrome.scrollbar_active, chrome.panel);
-            }
             let rect = axis.rect(thumb).shrink2(cross_inset(axis.d, inset));
-            tartan::background(painter, rect, &chrome.scrollbar_thumb, chrome.panel);
-            tartan::component_bevel(painter, rect, &chrome.scrollbar_thumb);
+            painter.rect_filled(rect, 0.0, palette.face.fill);
+            bevel::paint(painter, rect, raised);
         }
         for (range, back, step) in [
             (parts.back, true, Step::LineBack),
@@ -393,37 +373,17 @@ fn offset_for_thumb(track: Rangef, length: f32, start: f32, bar: &Bar) -> f32 {
     ((start - track.min) / room).clamp(0.0, 1.0) * bar.max_offset()
 }
 
-/// Flèche d'une extrémité de la barre, de la forme voulue par le thème :
-/// triangle en relief de Motif (`relief`), ou bouton carré à petite flèche
-/// de Windows 95 (`glyph`), cerné par `border` et décalé d'un pixel une
-/// fois enfoncé.
+/// Flèche d'une extrémité de la barre, en creux une fois enfoncée.
 fn arrow(painter: &Painter, rect: Rect, d: usize, back: bool, down: bool) {
-    let chrome = Chrome::of(painter.ctx());
-    let style = if down {
-        &chrome.scrollbar_arrow_active
-    } else {
-        &chrome.scrollbar_arrow
-    };
     let direction = match (d, back) {
-        (1, true) => tartan::Direction::Up,
-        (1, false) => tartan::Direction::Down,
-        (_, true) => tartan::Direction::Left,
-        (_, false) => tartan::Direction::Right,
+        (1, true) => Direction::Up,
+        (1, false) => Direction::Down,
+        (_, true) => Direction::Left,
+        (_, false) => Direction::Right,
     };
-    let mut glyph = rect;
-    if style.arrow_shape == Some(tartan::ArrowShape::Glyph) {
-        let mut face = rect;
-        if let Some((width, color)) = style.border.filter(|(w, _)| *w > 0.0) {
-            painter.rect_filled(rect, 0.0, color);
-            face = rect.shrink(width);
-        }
-        tartan::background(painter, face, style, chrome.panel);
-        tartan::component_bevel(painter, rect, style);
-        if down {
-            glyph = rect.translate(eframe::egui::vec2(1.0, 1.0));
-        }
-    }
-    tartan::arrow(painter, glyph, direction, style, chrome.panel, chrome.text);
+    let palette = cde::palette(painter.ctx());
+    let relief = cde::pressed(palette.raised(), down);
+    bevel::arrow(painter, rect, direction, palette.face.fill, relief);
 }
 
 #[cfg(test)]
