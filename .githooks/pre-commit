@@ -1,0 +1,10 @@
+#!/bin/sh
+# master et develop ne changent que par des pull requests (docs/versions.md).
+branch=$(git symbolic-ref --quiet --short HEAD) || exit 0
+case "$branch" in
+    master | develop)
+        echo "Pas de commit sur $branch : faire une branche depuis develop." >&2
+        echo "  git switch -c <type>/<issue>-<nom> origin/develop" >&2
+        exit 1
+        ;;
+esac

@@ -9,7 +9,7 @@ L'aide s'affiche dans le buffer du bas, en lecture seule. Elle prend le clavier 
 ** Ctrl+H h — Sommaire de l'aide
 Affiche la page d'accueil de l'aide et son sommaire.
 ** Ctrl+H a — À propos de Cracotte
-Logo et informations techniques (version).
+Logo, version, et comment mettre Cracotte à jour.
 ** Ctrl+H e — Écrire dans la page
 Ce que font les touches dans le texte.
 ** Ctrl+H z — Les zones de la fenêtre
@@ -30,5 +30,9 @@ Pour retrouver une commande dont on a oublié le raccourci. Ctrl+Espace (ou ce m
 Les lettres trouvées sont en évidence dans le libellé. Plusieurs mots s'ajoutent : « date ech », « aide fichier ».
 
 ↑ et ↓ choisissent une action (Pg.préc et Pg.suiv de dix en dix), Entrée ou un clic la lance : la liste se ferme et l'action s'applique au document, là où était le curseur, comme par son raccourci. Échap renonce, ferme la liste et rend le clavier au document.
+** Ctrl+H m — Mettre Cracotte à jour…
+Cherche la dernière version publiée et propose de l'installer ; une fois installée, propose de redémarrer. Voir [Mettre Cracotte à jour](doc://a-propos).
+** Ctrl+H v — Chercher ou non une version au démarrage
+Active ou désactive la recherche d'une nouvelle version à chaque démarrage (désactivée par défaut).
 
 [← Sommaire de l'aide](doc://index)

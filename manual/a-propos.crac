@@ -9,4 +9,24 @@ Cracotte est un traitement de texte à la manière du mode Org d'Emacs, habillé
 ** Version
 {version}
 
+Un numéro seul (0.2.0) est une version publiée ; 0.2.0-dev+314c2c0 est une version de développement, qui mène à la 0.2.0, suivie de son commit.
+** Licence
+Cracotte est un logiciel libre, sous [licence MIT](https://github.com/my-little-toolbox/cracotte/blob/master/LICENSE.md).
+
+* Mettre à jour
+Ctrl+H m demande à GitHub la dernière version publiée de Cracotte. S'il y en a une plus récente, la barre d'état propose de l'installer.
+
+** Installer la nouvelle version
+La question se répond d'une lettre : i l'installe, n ouvre ses nouveautés dans le navigateur, o (ou Échap) y renonce. L'avancement du téléchargement s'affiche dans la barre d'état ; on continue à écrire pendant ce temps.
+
+Une fois la version en place, Ctrl+H m propose de redémarrer : r redémarre sur les mêmes documents, après avoir demandé quoi faire de ceux qui sont modifiés ; p remet à plus tard, la nouvelle version servira au prochain démarrage.
+
+Le fichier reçu est vérifié avant de remplacer l'ancien, dont il garde le nom et la place. Si quelque chose échoue, Cracotte reste tel qu'il était.
+
+** Seulement l'AppImage
+Cracotte ne remplace que son AppImage, le fichier publié avec chaque version. Compilé depuis les sources ou installé par install.sh, il indique la nouvelle version et sa page, à vous de l'installer.
+
+** Au démarrage
+Cracotte ne va sur le réseau que si on le lui demande. Ctrl+H v active la recherche d'une nouvelle version à chaque démarrage, ou la désactive : une version plus récente est alors annoncée dans la barre d'état, sans rien installer. Le réglage est check_updates dans [les préférences](doc://configuration).
+
 [← Sommaire de l'aide](doc://index)

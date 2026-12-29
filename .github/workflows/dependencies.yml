@@ -1,0 +1,42 @@
+# Confronte les crates de Cargo.lock à deny.toml (docs/ci.md) : failles
+# connues et versions retirées (RustSec), licences, provenance. Quand les
+# dépendances changent, et chaque semaine : une faille se découvre aussi dans
+# une crate qui n'a pas bougé.
+name: Dépendances
+
+on:
+  pull_request:
+    branches: [develop, master]
+    paths:
+      - Cargo.toml
+      - Cargo.lock
+      - deny.toml
+      - .github/workflows/dependencies.yml
+  schedule:
+    - cron: "17 6 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: dependencies-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    strategy:
+      fail-fast: false
+      matrix:
+        # Vide : la pull request, ou la branche d'où l'on a lancé. Chaque
+        # semaine, la version publiée et la prochaine.
+        ref: ${{ fromJSON(github.event_name == 'schedule' && '["master", "develop"]' || '[""]') }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ matrix.ref }}
+      - uses: EmbarkStudios/cargo-deny-action@v2
+        with:
+          command: check
+          arguments: --all-features --locked

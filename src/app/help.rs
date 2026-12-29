@@ -6,7 +6,7 @@
 use cracotte::Document;
 use cracotte::editor::EditorState;
 
-use super::manual;
+use super::{manual, version};
 
 pub struct HelpPane {
     /// Nom affiché dans sa ligne de mode (`*Aide*`, `*Aide case*`).
@@ -28,7 +28,7 @@ impl HelpPane {
             ),
         };
         // `{version}` : la version du programme, jamais à recopier à la main.
-        let doc = cracotte::parse(&text.replace("{version}", env!("CARGO_PKG_VERSION")));
+        let doc = cracotte::parse(&text.replace("{version}", &version::text()));
         let logo = doc.directive("logo").is_some();
         Self {
             name: if name == manual::INDEX {
@@ -76,7 +76,7 @@ mod tests {
         let about = HelpPane::page("a-propos");
         assert!(about.logo);
         let texts: Vec<&str> = about.doc.blocks.iter().map(|b| b.text.as_str()).collect();
-        assert!(texts.contains(&env!("CARGO_PKG_VERSION")), "{texts:?}");
+        assert!(texts.contains(&version::text().as_str()), "{texts:?}");
         assert!(!texts.iter().any(|t| t.contains("{version}")));
         assert!(!HelpPane::page("index").logo);
     }

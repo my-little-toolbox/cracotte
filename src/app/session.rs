@@ -122,13 +122,16 @@ impl CracotteApp {
     /// On renonce à quitter ou à fermer un document.
     pub(super) fn give_up(&mut self) {
         self.quitting = None;
+        self.restarting = false;
         self.closing = None;
     }
 
     /// Quitter : chaque document modifié est affiché puis proposé à
     /// l'enregistrement, un à un, dans la barre d'état (`e` enregistrer, `n`
-    /// ne pas enregistrer, `o` oups).
-    pub(super) fn start_quit(&mut self) {
+    /// ne pas enregistrer, `o` oups). `restart` : Cracotte se relance
+    /// ensuite sur les mêmes documents.
+    pub(super) fn start_quit(&mut self, restart: bool) {
+        self.restarting = restart;
         self.quitting = Some(Vec::new());
         self.continue_quit();
     }
@@ -154,6 +157,10 @@ impl CracotteApp {
                 self.prompt = None;
                 self.save_views();
                 self.allow_close = true;
+                if self.restarting {
+                    let paths = self.buffers.iter().filter_map(|b| b.path.clone());
+                    update::restart_at_exit(paths.collect());
+                }
             }
         }
     }
@@ -174,6 +181,8 @@ impl CracotteApp {
                 Question::Decrypt { .. } => "Le document reste chiffré.",
                 Question::Deploy { .. } => "Rien n'a été mis en ligne.",
                 Question::Sort { .. } => "Rien n'a été trié.",
+                Question::Update { .. } => "Cracotte n'a pas été mis à jour.",
+                Question::Restart { .. } => "La nouvelle version servira au prochain démarrage.",
             }
             .to_owned();
             return self.give_up();
@@ -200,6 +209,15 @@ impl CracotteApp {
             (Question::Deploy { deployment }, Answer::Deploy) => {
                 self.start_deploy(deployment);
             }
+            (Question::Update { newer }, Answer::Install) => {
+                if let Some(package) = newer.package {
+                    self.start_update(newer.version, package);
+                }
+            }
+            (Question::Update { newer }, Answer::ShowRelease) => {
+                self.system_open(newer.page.as_ref(), &newer.page);
+            }
+            (Question::Restart { .. }, Answer::Restart) => self.start_quit(true),
             (
                 Question::Image {
                     buffer,
@@ -493,7 +511,7 @@ impl CracotteApp {
         if self.any_dirty() {
             ctx.send_viewport_cmd(ViewportCommand::CancelClose);
             if self.quitting.is_none() {
-                self.start_quit();
+                self.start_quit(false);
             }
         } else {
             self.save_views();

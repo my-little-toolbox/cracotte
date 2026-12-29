@@ -1,0 +1,38 @@
+# Nouvelles versions des crates et des actions GitHub : une pull request
+# groupée par semaine pour chacune, vers develop (docs/ci.md). GitHub lit ce
+# fichier dans master.
+version: 2
+updates:
+  - package-ecosystem: cargo
+    directory: /
+    target-branch: develop
+    schedule:
+      interval: weekly
+    # Aucune : les étiquettes choisissent la rubrique des nouveautés et le
+    # numéro de la version (docs/versions.md).
+    labels: []
+    ignore:
+      # Mêmes versions que Wasabi, qui affiche les .crac : à changer ensemble.
+      - dependency-name: egui
+      - dependency-name: eframe
+      - dependency-name: epaint_default_fonts
+      - dependency-name: resvg
+      # Versions figées : l'API de Typst change à chacune (Cargo.toml).
+      - dependency-name: typst*
+    groups:
+      # À part : une version majeure demande de toucher au code, elle ne doit
+      # pas retenir les autres.
+      crates:
+        update-types: [minor, patch]
+      crates-major:
+        update-types: [major]
+
+  - package-ecosystem: github-actions
+    directory: /
+    target-branch: develop
+    schedule:
+      interval: weekly
+    labels: []
+    groups:
+      actions:
+        patterns: ["*"]

@@ -1,0 +1,25 @@
+#!/bin/sh
+# Refuse d'envoyer master, develop ou l'étiquette d'une version (posée par
+# release.yml), et du code que le CI refuserait pour sa mise en forme.
+status=0
+code=
+while read -r _ local_oid remote_ref _; do
+    case "$remote_ref" in
+        refs/heads/master | refs/heads/develop)
+            echo "Pas d'envoi sur ${remote_ref#refs/heads/} : ouvrir une pull request." >&2
+            status=1
+            ;;
+        refs/tags/v[0-9]*)
+            echo "Pas d'envoi de ${remote_ref#refs/tags/} : le workflow Release pose les étiquettes." >&2
+            status=1
+            ;;
+    esac
+    case "$local_oid" in
+        *[!0]*) code=1 ;;
+    esac
+done
+[ "$status" -eq 0 ] || exit 1
+[ -z "$code" ] || cargo fmt --check >/dev/null || {
+    echo "Code non mis en forme : cargo fmt, puis un commit." >&2
+    exit 1
+}

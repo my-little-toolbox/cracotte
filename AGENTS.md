@@ -120,7 +120,8 @@ doit se blinder là-dessus ») :
 Les essais ne touchent jamais au bureau ni aux préférences de
 l'utilisateur : fichiers donnés par `Places` (`CracotteApp::with_places`),
 `xdg_open` et `notify` sans effet sous `cfg!(test)`. Tout nouveau programme
-lancé par l'application suit la même règle. Un bug corrigé laisse un essai
+lancé par l'application, tout accès au réseau (`app/version.rs`,
+`app/update/`) suit la même règle. Un bug corrigé laisse un essai
 qui échouait avant lui.
 
 ## Règles
@@ -198,8 +199,14 @@ qui échouait avant lui.
 
 Lire le `SKILL.md` concerné avant de travailler (dossier `.agents/skills/`,
 aussi visible sous `.claude/skills`) : `ajouter-raccourci`,
-`interaction-utilisateur`, `modifier-format`, `reglage-theme`,
-`test-visuel`, `verifier-livrer`.
+`interaction-utilisateur`, `modifier-format`, `pull-request`, `release`,
+`reglage-theme`, `test-visuel`, `verifier-livrer`.
+
+## Réseau
+
+Cracotte ne se connecte que si l'utilisateur le demande : mise en ligne d'un
+site (`git`), recherche d'une nouvelle version (Ctrl+H m, ou à chaque
+démarrage si `check_updates` est activé ; non par défaut).
 
 ## Installation
 
@@ -236,5 +243,10 @@ l'utilisateur.
 
 ## Dépôt
 
-Branche `master`, dépôt distant `origin` (GitHub, `my-little-toolbox/cracotte`).
-Ni commit ni envoi sans demande.
+`origin` : GitHub, `my-little-toolbox/cracotte`, **public**. `master` est la
+version publiée, `develop` la prochaine ; toutes deux protégées, elles ne
+changent que par des pull requests. Tout changement a son issue, sa branche
+`<type>/<issue>-<nom>` faite depuis `develop` et sa pull request vers
+`develop` (skill `pull-request`) ; `master` ne reçoit que des versions (skill
+`release`). Numéros, branches, mise à jour : `docs/versions.md` ; CI :
+`docs/ci.md`. Ni commit ni envoi sans demande.

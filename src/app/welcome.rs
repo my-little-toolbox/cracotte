@@ -45,7 +45,7 @@ pub fn show(
 
     let name = layout(name_job(theme, size));
     let version = layout(plain(
-        &format!("version {}", env!("CARGO_PKG_VERSION")),
+        &format!("version {}", super::version::text()),
         theme.directive,
     ));
     let heading = layout(LayoutJob::simple_singleline(
