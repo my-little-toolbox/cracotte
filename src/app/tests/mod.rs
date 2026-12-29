@@ -8,6 +8,7 @@
 
 mod agenda;
 mod context_menu;
+mod desktop;
 mod documents;
 mod editing;
 mod everything;
@@ -108,6 +109,7 @@ impl Bench {
             settings: Some(dir.join("config/preferences.conf")),
             recent: recent::Recent::load_from(Some(dir.join("state/recent-files"))),
             start_dir: dir.to_owned(),
+            desktop: None,
         };
         let paths = open.iter().map(|name| dir.join(name)).collect();
         CracotteApp::with_places(ctx, places, paths)

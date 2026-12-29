@@ -549,6 +549,12 @@ pub enum Answer {
     ShowRelease,
     /// Redémarrer sur la version installée.
     Restart,
+    /// Ajouter Cracotte au menu du bureau.
+    AddLauncher,
+    /// L'en retirer.
+    RemoveLauncher,
+    /// Ne plus poser cette question au démarrage.
+    NeverAsk,
     /// « Oups » (ou Échap) : on renonce à ce qui a posé la question.
     Cancel,
 }
@@ -592,6 +598,11 @@ pub enum Question {
     Update { newer: Newer },
     /// Redémarrer sur la version installée ?
     Restart { version: String },
+    /// Ajouter l'AppImage au menu du bureau (Ctrl+H i, ou au premier
+    /// démarrage) ? `replace` : un autre lanceur de Cracotte y est.
+    AddLauncher { replace: bool },
+    /// L'en retirer ?
+    RemoveLauncher,
 }
 
 /// Lettre, libellé qui commence par elle, réponse.
@@ -633,6 +644,20 @@ const RESTART: &[(char, &str, Answer)] = &[
     ('r', "redémarrer", Answer::Restart),
     ('p', "plus tard", Answer::Cancel),
 ];
+const ADD_LAUNCHER: &[(char, &str, Answer)] = &[
+    ('a', "ajouter", Answer::AddLauncher),
+    ('p', "plus tard", Answer::Cancel),
+    ('n', "ne plus demander", Answer::NeverAsk),
+];
+const REPLACE_LAUNCHER: &[(char, &str, Answer)] = &[
+    ('r', "remplacer", Answer::AddLauncher),
+    ('p', "plus tard", Answer::Cancel),
+    ('n', "ne plus demander", Answer::NeverAsk),
+];
+const REMOVE_LAUNCHER: &[(char, &str, Answer)] = &[
+    ('r', "retirer", Answer::RemoveLauncher),
+    ('o', "oups", Answer::Cancel),
+];
 const REPLACE: &[(char, &str, Answer)] = &[
     ('r', "remplacer", Answer::Replace),
     ('o', "oups", Answer::Cancel),
@@ -655,6 +680,9 @@ impl Question {
             Question::Sort { .. } => fixed(SORT),
             Question::Update { .. } => fixed(UPDATE),
             Question::Restart { .. } => fixed(RESTART),
+            Question::AddLauncher { replace: false } => fixed(ADD_LAUNCHER),
+            Question::AddLauncher { replace: true } => fixed(REPLACE_LAUNCHER),
+            Question::RemoveLauncher => fixed(REMOVE_LAUNCHER),
             // `[1] projet, [2] urgent, [o]ups`.
             Question::Untag { tags, .. } => {
                 let mut choices: Vec<Choice> = tags
@@ -732,6 +760,13 @@ impl Question {
             Question::Restart { version } => {
                 format!("Cracotte {version} est installé. Redémarrer maintenant ? ")
             }
+            Question::AddLauncher { replace: false } => {
+                "Ajouter Cracotte au menu du bureau ? ".to_owned()
+            }
+            Question::AddLauncher { replace: true } => {
+                "Le menu du bureau a déjà un lanceur de Cracotte. Le remplacer ? ".to_owned()
+            }
+            Question::RemoveLauncher => "Retirer Cracotte du menu du bureau ? ".to_owned(),
         }
     }
 

@@ -183,6 +183,9 @@ impl CracotteApp {
                 Question::Sort { .. } => "Rien n'a été trié.",
                 Question::Update { .. } => "Cracotte n'a pas été mis à jour.",
                 Question::Restart { .. } => "La nouvelle version servira au prochain démarrage.",
+                Question::AddLauncher { .. } | Question::RemoveLauncher => {
+                    "Le menu du bureau n'a pas changé."
+                }
             }
             .to_owned();
             return self.give_up();
@@ -218,6 +221,15 @@ impl CracotteApp {
                 self.system_open(newer.page.as_ref(), &newer.page);
             }
             (Question::Restart { .. }, Answer::Restart) => self.start_quit(true),
+            (Question::AddLauncher { .. }, Answer::AddLauncher) => self.add_launcher(),
+            (Question::AddLauncher { .. }, Answer::NeverAsk) => {
+                self.message = format!(
+                    "Le menu du bureau n'a pas changé ; {} pour y ajouter Cracotte.",
+                    keymap::chord_of(&Command::DesktopLauncher)
+                );
+                self.stop_offering_launcher();
+            }
+            (Question::RemoveLauncher, Answer::RemoveLauncher) => self.remove_launcher(),
             (
                 Question::Image {
                     buffer,

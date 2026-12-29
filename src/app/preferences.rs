@@ -33,6 +33,9 @@ pub struct Settings {
     /// Chercher une nouvelle version de Cracotte à chaque démarrage
     /// (Ctrl+H v) ; sans demande, rien ne part sur le réseau.
     pub check_updates: bool,
+    /// Proposer au démarrage d'ajouter l'AppImage au menu du bureau, tant
+    /// qu'on n'a pas répondu (Ctrl+H i).
+    pub offer_launcher: bool,
 }
 
 /// Hauteur la plus petite du buffer du bas.
@@ -47,6 +50,7 @@ impl Default for Settings {
             reminder_minutes: 10,
             pdf_paper: Paper::A4,
             check_updates: false,
+            offer_launcher: true,
         }
     }
 }
@@ -112,6 +116,7 @@ fn parse(text: &str) -> Settings {
                 }
             }
             "check_updates" => s.check_updates = value == "yes",
+            "offer_launcher" => s.offer_launcher = value != "no",
             _ => {}
         }
     }
@@ -129,12 +134,13 @@ fn theme(value: &str) -> Option<Theme> {
 
 fn serialize(s: &Settings) -> String {
     let mut out = format!(
-        "# Préférences de Cracotte\ntheme={}\npane_height={}\nreminder_minutes={}\npdf_paper={}\ncheck_updates={}\n",
+        "# Préférences de Cracotte\ntheme={}\npane_height={}\nreminder_minutes={}\npdf_paper={}\ncheck_updates={}\noffer_launcher={}\n",
         s.theme.id(),
         s.pane_height.round(),
         s.reminder_minutes,
         s.pdf_paper.id(),
-        if s.check_updates { "yes" } else { "no" }
+        if s.check_updates { "yes" } else { "no" },
+        if s.offer_launcher { "yes" } else { "no" }
     );
     for path in &s.agenda_files {
         // Un saut de ligne ferait une autre ligne : un tel chemin n'est pas
@@ -162,6 +168,7 @@ mod tests {
             reminder_minutes: 0,
             pdf_paper: Paper::Letter,
             check_updates: true,
+            offer_launcher: false,
         };
         save(&path, &settings).unwrap();
         assert_eq!(load(&path), settings);

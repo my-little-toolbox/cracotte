@@ -34,5 +34,7 @@ Les lettres trouvées sont en évidence dans le libellé. Plusieurs mots s'ajout
 Cherche la dernière version publiée et propose de l'installer ; une fois installée, propose de redémarrer. Voir [Mettre Cracotte à jour](doc://a-propos).
 ** Ctrl+H v — Chercher ou non une version au démarrage
 Active ou désactive la recherche d'une nouvelle version à chaque démarrage (désactivée par défaut).
+** Ctrl+H i — Ajouter ou retirer du menu du bureau…
+Ajoute l'AppImage au menu des applications, avec son icône, et ouvre les documents .crac avec elle ; si elle y est déjà, propose de l'en retirer. Voir [Dans le menu du bureau](doc://a-propos).
 
 [← Sommaire de l'aide](doc://index)
