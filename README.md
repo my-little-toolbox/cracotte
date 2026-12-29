@@ -38,7 +38,8 @@ Le plus simple : l'**AppImage** de la
 [dernière version](https://github.com/my-little-toolbox/cracotte/releases/latest),
 un seul fichier à rendre exécutable et à lancer (glibc 2.34 ou plus : Debian
 12, Ubuntu 22.04, RHEL 9 et suivantes). Elle se met à jour depuis Cracotte
-(`Ctrl+H m`).
+(`Ctrl+H m`) et s'ajoute au menu du bureau, avec son icône et l'ouverture des
+`.crac` : elle le propose au premier lancement (`Ctrl+H i` ensuite).
 
 Depuis les sources, comme Wasabi, selon les emplacements freedesktop :
 
@@ -309,7 +310,7 @@ touche. Le préfixe en attente s'affiche dans le buffer de raccourcis, en bas
 | Ctrl+J | Date (« Jour ») | `.` date au curseur (ou la modifier), `!` date inactive, `p` prévoir, `e` échéance, `r` retirer la date prévue ou l'échéance, `→` / `←` jour suivant / précédent, `a` active / inactive, `m` montrer les échéances proches |
 | Ctrl+R | Agenda (« Rendez-vous ») | `a` semaine, `j` jour, `m` calendrier du mois, `→` / `←` période suivante / précédente, `.` aujourd'hui, `p` rappels du jour, `t` tâches à faire, `g` titres par étiquettes, `r` rechercher, `+` / `-` ajouter / retirer le document de l'agenda, `l` fichiers de l'agenda |
 | Ctrl+D | Document | `f` rechercher (↑ ↓ d'une occurrence à l'autre, Entrée y va), `o` autre zone (document ↔ buffer du bas), `r` tout replier, `d` tout déplier, `c` vue d'ensemble → titres → tout (comme Maj+Tab), `t` thème suivant, `@` afficher ou cacher les instructions, `i` modifier l'instruction du curseur, `n` nouvelle instruction du document (`site.lang fr`) |
-| Ctrl+H | Aide | `h` sommaire de l'aide, `a` à propos (logo, version), `e` écrire dans la page, `z` les zones de la fenêtre, `c` configuration et thèmes, `s` publier un site, `f` fermer le buffer du bas, `r` rechercher une action (comme Ctrl+Espace), `m` mettre Cracotte à jour, `v` chercher ou non une version au démarrage |
+| Ctrl+H | Aide | `h` sommaire de l'aide, `a` à propos (logo, version), `e` écrire dans la page, `z` les zones de la fenêtre, `c` configuration et thèmes, `s` publier un site, `f` fermer le buffer du bas, `r` rechercher une action (comme Ctrl+Espace), `m` mettre Cracotte à jour, `v` chercher ou non une version au démarrage, `i` ajouter l'AppImage au menu du bureau ou l'en retirer |
 
 Après **n'importe quel** préfixe, `h` affiche ses commandes dans le buffer
 d'aide (`Ctrl+K h`). Les menus portent chaque raccourci en face de son
@@ -451,6 +452,7 @@ src/app/pdf/world.rs    ce que voit Typst : polices de l'éditeur, images en mé
 src/app/version.rs      version du programme, dernière publiée sur GitHub
 src/app/update/mod.rs   mettre à jour (Ctrl+H m) : questions, avancement, redémarrage
 src/app/update/install.rs télécharger, vérifier et remplacer l'AppImage
+src/app/desktop.rs      l'AppImage dans le menu du bureau (Ctrl+H i) : lanceur, icônes, type MIME
 src/app/crypt.rs        documents chiffrés (Argon2id, XChaCha20-Poly1305)
 src/app/preferences.rs  preferences.conf
 manual/                 le manuel, en .crac (sommaire : index.crac)

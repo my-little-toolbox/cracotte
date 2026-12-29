@@ -71,6 +71,21 @@ plus : RHEL 9, Debian 12, Ubuntu 22.04 et suivantes. Les licences de tout ce
 qu'elle contient y sont jointes (`packaging/notices.py`, qui échoue s'il en
 manque une).
 
+## Dans le menu du bureau
+
+`Ctrl+H i` (`src/app/desktop.rs`) écrit dans `$XDG_DATA_HOME` le lanceur, les
+icônes et le type MIME que contient le programme, aux mêmes places
+qu'`install.sh`. L'AppImage le propose quand on la lance sans document, tant
+qu'on n'a pas répondu (`offer_launcher`).
+
+- **Le lanceur porte son AppImage** (`X-Cracotte-AppImage`). Au démarrage, ses
+  fichiers se mettent à jour avec elle ; si elle n'existe plus à cet endroit,
+  il suit celle qui tourne. Une autre AppImage, qu'on essaie, n'y touche pas.
+- **Sans cette marque, il n'est pas à nous** (`install.sh`, modifié à la
+  main) : il n'est remplacé qu'après une question.
+- **`install.sh --uninstall` retire les mêmes fichiers** : après lui,
+  `Ctrl+H i` les remet.
+
 ## Mise à jour depuis l'application
 
 `Ctrl+H m` (`src/app/update/`) demande à GitHub la dernière version publiée,
