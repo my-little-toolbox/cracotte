@@ -34,12 +34,25 @@ fn config_dir_from(xdg: Option<PathBuf>, home: Option<PathBuf>) -> Option<PathBu
     base_dir(xdg, home, ".config")
 }
 
-/// Variable XDG si elle est absolue, sinon `~/<default>` ; puis `cracotte`.
+/// Données de l'utilisateur, communes aux applications : lanceurs, icônes,
+/// types MIME (`$XDG_DATA_HOME`, par défaut `~/.local/share`).
+pub fn data_home() -> Option<PathBuf> {
+    xdg_home(
+        std::env::var_os("XDG_DATA_HOME").map(PathBuf::from),
+        std::env::var_os("HOME").map(PathBuf::from),
+        ".local/share",
+    )
+}
+
+/// `xdg_home`, puis `cracotte`.
 fn base_dir(xdg: Option<PathBuf>, home: Option<PathBuf>, default: &str) -> Option<PathBuf> {
-    let base = xdg
-        .filter(|p| p.is_absolute())
-        .or_else(|| Some(home.filter(|p| p.is_absolute())?.join(default)))?;
-    Some(base.join("cracotte"))
+    Some(xdg_home(xdg, home, default)?.join("cracotte"))
+}
+
+/// Variable XDG si elle est absolue, sinon `~/<default>`.
+fn xdg_home(xdg: Option<PathBuf>, home: Option<PathBuf>, default: &str) -> Option<PathBuf> {
+    xdg.filter(|p| p.is_absolute())
+        .or_else(|| Some(home.filter(|p| p.is_absolute())?.join(default)))
 }
 
 /// Écrit un fichier de configuration : son dossier est créé au besoin, le

@@ -849,6 +849,12 @@ pub const BINDINGS: &[Binding] = &[
         Menu::Help,
         Command::ToggleCheckUpdates,
     ),
+    bind(
+        ('h', 'i'),
+        "Ajouter ou retirer du menu du bureau…",
+        Menu::Help,
+        Command::DesktopLauncher,
+    ),
 ];
 
 /// Mots clefs de la recherche d'actions (Ctrl+Espace), en plus du libellé
@@ -1002,6 +1008,10 @@ const KEYWORDS: &[((char, char), &str)] = &[
     (
         ('h', 'v'),
         "update nouvelle automatique lancement vérifier github",
+    ),
+    (
+        ('h', 'i'),
+        "installer enregistrer lanceur icône application appimage extension raccourci",
     ),
 ];
 

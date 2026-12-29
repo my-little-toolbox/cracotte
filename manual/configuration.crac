@@ -5,7 +5,7 @@
 Cracotte range sa configuration selon la norme freedesktop, dans le dossier $XDG_CONFIG_HOME/cracotte/, c'est-à-dire ~/.config/cracotte/ en général : un simple fichier texte, une ligne clé=valeur par réglage ; une ligne qui commence par # est un commentaire.
 
 * Les préférences
-Le fichier preferences.conf retient le thème choisi, la hauteur du buffer du bas, les rappels, le format du papier des PDF, la recherche de nouvelles versions et les fichiers de l'agenda. Cracotte l'écrit dès qu'un réglage change ; inutile de le modifier à la main.
+Le fichier preferences.conf retient le thème choisi, la hauteur du buffer du bas, les rappels, le format du papier des PDF, la recherche de nouvelles versions, la question du menu du bureau et les fichiers de l'agenda. Cracotte l'écrit dès qu'un réglage change ; inutile de le modifier à la main.
 
 ** theme
 Identifiant du thème : cde/emacs (par défaut), cde/classic ou cde/solaris. Voir les thèmes, plus bas.
@@ -17,6 +17,8 @@ Rappel d'un rendez-vous d'aujourd'hui, tant de minutes avant son heure (10 par d
 Format du papier de l'export en PDF (Ctrl+F p) : a4 (par défaut), a3, a5, letter ou legal. Le texte occupe toute la largeur de la page, marges comprises.
 ** check_updates
 yes : chercher une nouvelle version de Cracotte à chaque démarrage ; no (par défaut) : seulement par Ctrl+H m. Se change par Ctrl+H v. Voir [Mettre Cracotte à jour](doc://a-propos).
+** offer_launcher
+yes (par défaut) : proposer au démarrage d'ajouter l'AppImage au menu du bureau ; no : on y a répondu. Ctrl+H i pose la question dans les deux cas. Voir [Dans le menu du bureau](doc://a-propos).
 ** agenda
 Un fichier de l'agenda, par son chemin complet ; une ligne agenda= par fichier. Ctrl+R + et Ctrl+R - les ajoutent et les retirent.
 

@@ -13,6 +13,21 @@ Un numéro seul (0.2.0) est une version publiée ; 0.2.0-dev+314c2c0 est une ver
 ** Licence
 Cracotte est un logiciel libre, sous [licence MIT](https://github.com/my-little-toolbox/cracotte/blob/master/LICENSE.md).
 
+* Dans le menu du bureau
+L'AppImage s'ajoute elle-même au menu des applications, sans rien installer d'autre : son lanceur, son icône, et le type des documents .crac, qui s'ouvrent alors avec elle. Tout se range dans ~/.local/share ($XDG_DATA_HOME), l'AppImage reste où elle est.
+
+** Ajouter
+Cracotte le propose quand on le lance sans document. La question se répond d'une lettre : a ajoute, p (ou Échap) remet à la prochaine fois, n ne le propose plus. Ctrl+H i pose la question à tout moment. Si le menu a déjà un autre lanceur de Cracotte, celui d'install.sh par exemple, il n'est remplacé que par la réponse r.
+
+** Déplacer l'AppImage
+Déplacée ou renommée, l'AppImage n'est plus trouvée par le menu : la lancer une fois soi-même corrige son lanceur. Il se met aussi à jour avec elle.
+
+** Retirer
+Ctrl+H i, puis r, retire du menu le lanceur, l'icône et le type des documents. À faire avant de supprimer l'AppImage.
+
+** Seulement l'AppImage
+Compilé depuis les sources, Cracotte s'ajoute au menu par packaging/linux/install.sh.
+
 * Mettre à jour
 Ctrl+H m demande à GitHub la dernière version publiée de Cracotte. S'il y en a une plus récente, la barre d'état propose de l'installer.
 

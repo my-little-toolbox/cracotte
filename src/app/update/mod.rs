@@ -17,6 +17,7 @@ use super::version::{self, Latest, Newer, Package};
 use super::*;
 
 pub use install::clean as clean_updates;
+pub(super) use install::running_appimage;
 
 /// Où en est la mise à jour.
 #[derive(Default)]

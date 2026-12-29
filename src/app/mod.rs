@@ -19,7 +19,8 @@
 //! `pdf` et `deploy` (exports et mise en ligne, dans leur fil : `job`),
 //! `navigation`
 //! (plan du document, d'un titre à l'autre), `themes` (préférences et
-//! thème) et `update` (mise à jour du programme).
+//! thème), `update` (mise à jour du programme) et `desktop` (lanceur du menu
+//! du bureau).
 
 mod actions;
 mod agenda;
@@ -35,6 +36,7 @@ mod context_actions;
 mod context_menu;
 mod crypt;
 mod deploy;
+mod desktop;
 mod directives;
 mod file_browser;
 mod files;
@@ -182,6 +184,9 @@ pub struct CracotteApp {
     deploy_job: Option<deploy::DeployJob>,
     /// Mise à jour du programme (Ctrl+H m).
     update: update::Update,
+    /// L'AppImage et le menu du bureau (Ctrl+H i) ; `None` hors d'une
+    /// AppImage.
+    desktop: Option<desktop::Desktop>,
     /// Cadre de la fenêtre, dessiné par Cracotte.
     window: window_frame::WindowFrame,
 }
@@ -194,6 +199,8 @@ struct Places {
     recent: recent::Recent,
     /// Dossier de départ du choix d'un fichier.
     start_dir: PathBuf,
+    /// Où s'ajoute le lanceur de l'AppImage (`~/.local/share`).
+    desktop: Option<desktop::Desktop>,
 }
 
 impl CracotteApp {
@@ -202,8 +209,10 @@ impl CracotteApp {
             settings: preferences::default_path(),
             recent: recent::Recent::load(),
             start_dir: start_dir(),
+            desktop: desktop::Desktop::current(),
         };
         let mut app = Self::with_places(&cc.egui_ctx, places, paths);
+        app.check_desktop();
         if app.settings.check_updates {
             app.check_updates(update::Asked::AtStart);
         }
@@ -249,6 +258,7 @@ impl CracotteApp {
             pdf_job: None,
             deploy_job: None,
             update: update::Update::default(),
+            desktop: places.desktop,
             window: window_frame::WindowFrame::default(),
         };
         app.load_settings();

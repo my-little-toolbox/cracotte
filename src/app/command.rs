@@ -217,6 +217,8 @@ pub enum Command {
     Update,
     /// La chercher ou non à chaque démarrage.
     ToggleCheckUpdates,
+    /// Ajouter l'AppImage au menu du bureau, ou l'en retirer.
+    DesktopLauncher,
 }
 
 /// Défilement du buffer du bas au clavier.
@@ -247,6 +249,7 @@ impl CracotteApp {
             Command::ExportPdf => self.export_pdf(),
             Command::Update => self.update(),
             Command::ToggleCheckUpdates => self.toggle_check_updates(),
+            Command::DesktopLauncher => self.ask_desktop(),
             Command::SaveAs(path) => {
                 let path = absolute(path);
                 if path.exists() && self.buffer().path.as_ref() != Some(&path) {
