@@ -24,7 +24,7 @@
 use argon2::{Algorithm, Argon2, Version};
 use base64::Engine;
 use base64::engine::general_purpose::STANDARD as BASE64;
-use chacha20poly1305::aead::{Aead, AeadCore, KeyInit, OsRng, Payload};
+use chacha20poly1305::aead::{Aead, Generate, KeyInit, Payload};
 use chacha20poly1305::{XChaCha20Poly1305, XNonce};
 use zeroize::{Zeroize, Zeroizing};
 
@@ -95,9 +95,7 @@ impl std::fmt::Display for Error {
 impl Key {
     /// Nouvelle clef (sel tiré au hasard) pour chiffrer un document.
     pub fn new(password: &str) -> Self {
-        let mut salt = [0; SALT_LEN];
-        getrandom(&mut salt);
-        Self::derive(password, salt, COST).expect("coût par défaut valide")
+        Self::derive(password, Generate::generate(), COST).expect("coût par défaut valide")
     }
 
     fn derive(password: &str, salt: [u8; SALT_LEN], cost: Cost) -> Result<Self, Error> {
@@ -112,7 +110,7 @@ impl Key {
 
     /// Texte du fichier : `plain` chiffré, nonce neuf.
     pub fn seal(&self, plain: &str) -> String {
-        let nonce = XChaCha20Poly1305::generate_nonce(&mut OsRng);
+        let nonce = XNonce::generate();
         let header = header(self.cost, &self.salt, &nonce);
         let cipher = XChaCha20Poly1305::new((&*self.key).into());
         let sealed = cipher
@@ -167,9 +165,10 @@ pub fn open(password: &str, text: &str) -> Result<(Zeroizing<String>, Key), Erro
         .ok_or_else(|| bad("sel"))?;
     let cipher =
         fields(cipher, "cipher", "xchacha20poly1305").ok_or_else(|| bad("ligne cipher"))?;
-    let nonce: [u8; NONCE_LEN] = decode(cipher.get("nonce"))
-        .and_then(|s| s.try_into().ok())
-        .ok_or_else(|| bad("nonce"))?;
+    let nonce: XNonce = decode(cipher.get("nonce"))
+        .and_then(|s| <[u8; NONCE_LEN]>::try_from(s).ok())
+        .ok_or_else(|| bad("nonce"))?
+        .into();
     if !next().is_empty() {
         return Err(bad("ligne vide attendue après l'en-tête"));
     }
@@ -177,10 +176,10 @@ pub fn open(password: &str, text: &str) -> Result<(Zeroizing<String>, Key), Erro
     let sealed = BASE64.decode(body).map_err(|_| bad("base64"))?;
 
     let key = Key::derive(password, salt, cost)?;
-    let header = header(cost, &salt, XNonce::from_slice(&nonce));
+    let header = header(cost, &salt, &nonce);
     let plain = XChaCha20Poly1305::new((&*key.key).into())
         .decrypt(
-            XNonce::from_slice(&nonce),
+            &nonce,
             Payload {
                 msg: &sealed,
                 aad: header.as_bytes(),
@@ -223,11 +222,6 @@ fn decode(value: Option<&&str>) -> Option<Vec<u8>> {
     BASE64.decode(value?).ok()
 }
 
-fn getrandom(bytes: &mut [u8]) {
-    use chacha20poly1305::aead::rand_core::RngCore;
-    OsRng.fill_bytes(bytes);
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -255,6 +249,30 @@ mod tests {
         // La clef rendue resserre sans redemander le mot de passe.
         let (twice, _) = open("correct horse", &again.seal("autre\n")).unwrap();
         assert_eq!(twice.as_str(), "autre\n");
+    }
+
+    /// Écrit par la version 0.1.0 (argon2 0.5, chacha20poly1305 0.10) : une
+    /// mise à jour de ces crates ne doit jamais empêcher de l'ouvrir.
+    #[test]
+    fn a_document_from_the_first_version_still_opens() {
+        let text = "\
+@encrypted 1
+kdf argon2id m=65536 t=3 p=1 salt=AmYLq9xOIO5QPsoJzZTJBw==
+cipher xchacha20poly1305 nonce=ecf+MP2tX34r8b1bXPLeDYnPbTkY7Daz
+
+ygzbGYeU4XRZJa8HucJKEvrIWPqGZmmj3ENht76/yaA/RYC8CPEKTQ==
+";
+        let (plain, key) = open("mot de passe é", text).unwrap();
+        assert_eq!(plain.as_str(), "* Secret\nécrit par old\n");
+        assert_eq!(key.cost, COST);
+    }
+
+    /// L'effacement est une option de la crate : sans elle, ceci ne compile
+    /// pas.
+    #[test]
+    fn the_cipher_erases_its_key() {
+        fn erased<T: zeroize::ZeroizeOnDrop>() {}
+        erased::<XChaCha20Poly1305>();
     }
 
     #[test]
